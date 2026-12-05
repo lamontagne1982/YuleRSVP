@@ -146,6 +146,7 @@ export function InviteEmailButton({
   email,
   emailed,
   configured,
+  optedOut = false,
 }: {
   cardId: string;
   invitationId: string;
@@ -153,10 +154,14 @@ export function InviteEmailButton({
   email: string | null;
   emailed: boolean;
   configured: boolean;
+  /** The guest unsubscribed from email: never send (also enforced server-side). */
+  optedOut?: boolean;
 }) {
   const { pending, send } = useSend((key) => sendInvitationEmail(cardId, invitationId, key));
   const [confirming, setConfirming] = useState(false);
-  const tip = !configured
+  const tip = optedOut
+    ? `${name} unsubscribed from YuleRSVP emails. Share their link another way.`
+    : !configured
     ? "Email sending isn't set up yet. Add RESEND_API_KEY to your environment."
     : !email
       ? `Add an email address for ${name} on the Contacts page to send this invite.`

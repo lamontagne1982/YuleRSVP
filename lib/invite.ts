@@ -1,8 +1,12 @@
 import { DEFAULT_TIME_ZONE, opensMinutes, safeTimeZone } from "@/lib/party-time";
+import { isEffect, isIntensity } from "@/lib/occasions";
 import type { PublicGift, PublicInvite } from "@/lib/types";
 
 const NO_GIFT: PublicGift = {
   mode: "none",
+  grab_bag: false,
+  secret_santa: false,
+  shipping_address: null,
   budget: null,
   currency: "USD",
   note: null,
@@ -21,17 +25,47 @@ const NO_GIFT: PublicGift = {
  * so the invite page renders instead of crashing.
  */
 export function normalizeInvite(raw: Partial<PublicInvite> & Record<string, unknown>): PublicInvite {
+  const inPerson = raw.in_person ?? true;
+  const virtual = raw.live_room_enabled === true;
+  const rawGift = (raw.gift ?? {}) as Partial<PublicGift>;
+  const gift: PublicGift = {
+    ...NO_GIFT,
+    ...rawGift,
+    grab_bag: rawGift.grab_bag ?? rawGift.mode === "grab_bag",
+    secret_santa: rawGift.secret_santa ?? rawGift.mode === "secret_santa",
+    shipping_address: rawGift.shipping_address ?? null,
+  };
+  const address = typeof raw.party_address === "string" && raw.party_address.trim() ? raw.party_address : null;
   return {
     ...(raw as PublicInvite),
-    party_address: typeof raw.party_address === "string" ? raw.party_address : "",
+    category: typeof raw.category === "string" ? raw.category : "christmas",
+    design: typeof raw.design === "string" ? raw.design : "snowman",
+    effect: isEffect(raw.effect) ? raw.effect : "snow",
+    effect_intensity: isIntensity(raw.effect_intensity) ? raw.effect_intensity : "medium",
+    effect_sound: raw.effect_sound === true,
+    honoree_name: raw.honoree_name ?? null,
+    honoree_age: typeof raw.honoree_age === "number" ? raw.honoree_age : null,
+    party_address: address,
+    party_in_person: raw.party_in_person ?? inPerson,
+    invite_type: raw.invite_type ?? {
+      name: null,
+      note: null,
+      in_person: inPerson,
+      virtual,
+      sees_address: inPerson && !!address,
+      grab_bag: gift.grab_bag,
+      secret_santa: gift.secret_santa,
+    },
+    sms: raw.sms ?? { opted_in: false, phone_last4: null, opted_out: false },
+    email_opted_out: raw.email_opted_out === true,
     party_end_time: raw.party_end_time ?? null,
     timezone: safeTimeZone(raw.timezone ?? DEFAULT_TIME_ZONE),
     rsvp_status: raw.rsvp_status ?? "pending",
     rsvp_mode: raw.rsvp_mode ?? (raw.rsvp_status === "accepted" ? (raw.in_person === false ? "virtual" : "in_person") : null),
     rsvp_note: raw.rsvp_note ?? null,
-    in_person: raw.in_person ?? true,
-    live_room_enabled: raw.live_room_enabled === true,
+    in_person: inPerson,
+    live_room_enabled: virtual,
     virtual_opens_minutes: opensMinutes(raw.virtual_opens_minutes),
-    gift: { ...NO_GIFT, ...(raw.gift ?? {}) },
+    gift,
   };
 }

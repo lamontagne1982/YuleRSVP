@@ -1,3 +1,4 @@
+import { DESIGNS } from "@/lib/occasions";
 import type { Attendance, AttendMode, CardDesign, DeliveryStyle, RsvpStatus } from "@/lib/types";
 
 export const ATTENDANCE_LABELS: Record<Attendance, string> = {
@@ -14,10 +15,7 @@ export function attendanceFrom(status: RsvpStatus | null | undefined, mode: Atte
   return status ?? "pending";
 }
 
-export const DESIGN_LABELS: Record<CardDesign, string> = {
-  snowman: "Snowman",
-  christmas_tree: "Christmas Tree",
-};
+export const DESIGN_LABELS: Record<CardDesign, string> = Object.fromEntries(DESIGNS.map((d) => [d.id, d.label]));
 
 export const DELIVERY_LABELS: Record<DeliveryStyle, string> = {
   static_image: "Show the card right away",

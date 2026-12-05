@@ -1,4 +1,18 @@
+import type { CategoryId, EffectId, EffectIntensity } from "@/lib/occasions";
 import type { CardDesign, DeliveryStyle, GiftDelivery, GiftMode } from "@/lib/types";
+
+/** One invite type as edited in the card form (id is set for saved types). */
+export type InviteTypeDraft = {
+  id?: string;
+  name: string;
+  can_attend_in_person: boolean;
+  can_join_virtually: boolean;
+  sees_address: boolean;
+  gift_grab_bag: boolean;
+  gift_secret_santa: boolean;
+  guest_note: string;
+  is_default: boolean;
+};
 
 export type ContactFormState = {
   error: string | null;
@@ -16,7 +30,13 @@ export type DeleteContactState = { error: string | null };
 
 export type CardFormValues = {
   title: string;
+  category: CategoryId;
   design: CardDesign;
+  effect: EffectId;
+  effect_intensity: EffectIntensity;
+  effect_sound: boolean;
+  honoree_name: string;
+  honoree_age: string;
   delivery_style: DeliveryStyle;
   greeting: string;
   party_address: string;
@@ -30,12 +50,18 @@ export type CardFormValues = {
   in_person: boolean;
   virtual_opens_minutes: string;
   gift_mode: GiftMode;
+  gift_grab_bag: boolean;
+  gift_secret_santa: boolean;
   gift_budget: string;
   gift_currency: string;
   gift_note: string;
   ss_delivery: GiftDelivery;
   ss_send_days_before: string;
   contact_ids: string[];
+  /** Who-gets-what groups. Empty = one default type matching the card. */
+  invite_types: InviteTypeDraft[];
+  /** Index into invite_types for guests picked on the create form. */
+  new_guest_type: string;
 };
 
 export type CardFormState = {
@@ -47,7 +73,13 @@ export const defaultCardForm: CardFormState = {
   error: null,
   values: {
     title: "Christmas party",
+    category: "christmas",
     design: "snowman",
+    effect: "snow",
+    effect_intensity: "medium",
+    effect_sound: false,
+    honoree_name: "",
+    honoree_age: "",
     delivery_style: "animated_envelope",
     greeting: "You're invited to our Christmas party!",
     party_address: "",
@@ -60,12 +92,16 @@ export const defaultCardForm: CardFormState = {
     in_person: true,
     virtual_opens_minutes: "30",
     gift_mode: "none",
+    gift_grab_bag: false,
+    gift_secret_santa: false,
     gift_budget: "",
     gift_currency: "USD",
     gift_note: "",
     ss_delivery: "manual",
     ss_send_days_before: "14",
     contact_ids: [],
+    invite_types: [],
+    new_guest_type: "0",
   },
 };
 

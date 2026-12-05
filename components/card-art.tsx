@@ -1,4 +1,16 @@
-import type { CardDesign } from "@/lib/types";
+import { CakeArt, BalloonsArt, NumberArt, HatsArt, CupcakeArt, GardenArt, WishStarArt } from "@/components/designs/birthday";
+import { WreathArt, VillageArt, GingerbreadArt, OrnamentsArt, FireplaceArt, SleighArt, PoinsettiaArt } from "@/components/designs/christmas";
+import {
+  FireworksArt,
+  ChampagneArt,
+  MenorahArt,
+  DreidelArt,
+  AutumnWreathArt,
+  PumpkinsArt,
+  LanternsArt,
+  FloralsArt,
+} from "@/components/designs/seasonal";
+import type { SceneProps } from "@/components/designs/shared";
 
 type ArtProps = { className?: string };
 
@@ -184,16 +196,46 @@ export function ChristmasTreeArt({ className }: ArtProps) {
   );
 }
 
+const SCENES: Record<string, (props: SceneProps) => React.ReactElement> = {
+  snowman: SnowmanArt,
+  christmas_tree: ChristmasTreeArt,
+  xmas_wreath: WreathArt,
+  xmas_village: VillageArt,
+  xmas_gingerbread: GingerbreadArt,
+  xmas_ornaments: OrnamentsArt,
+  xmas_fireplace: FireplaceArt,
+  xmas_sleigh: SleighArt,
+  xmas_poinsettia: PoinsettiaArt,
+  bday_cake: CakeArt,
+  bday_balloons: BalloonsArt,
+  bday_number: NumberArt,
+  bday_hats: HatsArt,
+  bday_cupcake: CupcakeArt,
+  bday_garden: GardenArt,
+  bday_stars: WishStarArt,
+  ny_fireworks: FireworksArt,
+  ny_champagne: ChampagneArt,
+  hanukkah_menorah: MenorahArt,
+  hanukkah_dreidel: DreidelArt,
+  fall_wreath: AutumnWreathArt,
+  fall_pumpkins: PumpkinsArt,
+  general_lanterns: LanternsArt,
+  general_florals: FloralsArt,
+};
+
+/** Renders any registered design (lib/occasions.ts). Unknown ids fall back to the snowman. */
 export function CardArt({
   design,
   className,
+  age,
+  name,
 }: {
-  design: CardDesign;
+  design: string;
   className?: string;
+  /** Birthday designs show the age. */
+  age?: number | null;
+  name?: string | null;
 }) {
-  return design === "christmas_tree" ? (
-    <ChristmasTreeArt className={className} />
-  ) : (
-    <SnowmanArt className={className} />
-  );
+  const Art = SCENES[design] ?? SnowmanArt;
+  return <Art className={className} age={age} name={name} />;
 }

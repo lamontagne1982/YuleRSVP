@@ -40,8 +40,19 @@ async function GuestLive({ params }: PageProps) {
     );
   }
 
-  const title = access.host_name ? `${access.host_name}'s Christmas party` : "Christmas party";
+  const title = access.title?.trim() || (access.host_name ? `${access.host_name}'s party` : "The party");
 
+  if (!access.live_room_enabled && access.party_has_room) {
+    return (
+      <LiveUnavailable
+        title={title}
+        heading="See you in person!"
+        message="Your invitation is for the in-person party, so the video room isn't included. Your invitation has the address and details."
+        backHref={backHref}
+        backLabel="Back to invitation"
+      />
+    );
+  }
   if (!access.live_room_enabled) {
     return (
       <LiveUnavailable
@@ -100,6 +111,7 @@ async function GuestLive({ params }: PageProps) {
       locked={access.live_room_locked}
       backHref={backHref}
       backLabel="Back to invitation"
+      category={access.category}
     />
   );
 }

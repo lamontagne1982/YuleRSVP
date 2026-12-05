@@ -19,6 +19,8 @@ export type EmailMessage = {
   replyTo?: string | null;
   /** ASCII letters, numbers, _ and - only. */
   tags?: { name: string; value: string }[];
+  /** One-click unsubscribe page for this recipient (adds List-Unsubscribe headers). */
+  unsubscribeUrl?: string | null;
 };
 
 let client: Resend | null = null;
@@ -46,6 +48,9 @@ function toPayload(msg: EmailMessage) {
     text: msg.text,
     ...(replyTo ? { replyTo } : {}),
     ...(msg.tags?.length ? { tags: msg.tags } : {}),
+    ...(msg.unsubscribeUrl
+      ? { headers: { "List-Unsubscribe": `<${msg.unsubscribeUrl}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } }
+      : {}),
   };
 }
 

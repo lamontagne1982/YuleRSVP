@@ -24,6 +24,10 @@ export async function createLiveToken(opts: {
   name: string;
   role: "host" | "guest";
   ttlSeconds: number;
+  /** "Grandma · Boston": shown under the name. Set here so guests can't change it. */
+  from?: string | null;
+  /** This device is the host's party cam. */
+  partyCam?: boolean;
 }): Promise<string> {
   const env = liveEnv();
   if (!env) throw new Error("LiveKit is not configured");
@@ -32,7 +36,11 @@ export async function createLiveToken(opts: {
     name: opts.name,
     ttl: Math.max(300, Math.min(opts.ttlSeconds, 12 * 3600)),
     metadata: JSON.stringify({ role: opts.role }),
-    attributes: { role: opts.role },
+    attributes: {
+      role: opts.role,
+      ...(opts.from ? { from: opts.from } : {}),
+      ...(opts.partyCam ? { cam: "party" } : {}),
+    },
   });
   token.addGrant({
     room: opts.room,
@@ -43,7 +51,8 @@ export async function createLiveToken(opts: {
     canPublishSources: [TrackSource.CAMERA, TrackSource.MICROPHONE],
     canSubscribe: true,
     canPublishData: true,
-    canUpdateOwnMetadata: false,
+    // Hosts set their own "spotlight" attribute; guests can't rename themselves.
+    canUpdateOwnMetadata: opts.role === "host",
   });
   return token.toJwt();
 }
@@ -61,6 +70,26 @@ export async function muteParticipantMic(room: string, identity: string): Promis
   const mics = participant.tracks.filter((t) => t.source === TrackSource.MICROPHONE && !t.muted);
   await Promise.all(mics.map((t) => svc.mutePublishedTrack(room, identity, t.sid, true)));
   return mics.length > 0;
+}
+
+/** Mute every unmuted microphone in the room except the hosts'. Returns how many were muted. */
+export async function muteEveryone(room: string, hostPrefix: string): Promise<number> {
+  const svc = roomService();
+  const list = await svc.listParticipants(room);
+  let muted = 0;
+  await Promise.all(
+    list
+      .filter((p) => !p.identity.startsWith(hostPrefix))
+      .flatMap((p) =>
+        p.tracks
+          .filter((t) => t.source === TrackSource.MICROPHONE && !t.muted)
+          .map(async (t) => {
+            await svc.mutePublishedTrack(room, p.identity, t.sid, true);
+            muted++;
+          }),
+      ),
+  );
+  return muted;
 }
 
 export async function removeParticipant(room: string, identity: string): Promise<void> {
@@ -90,4 +119,11 @@ export async function pingLiveServer(): Promise<{ ok: true } | { ok: false; reas
     }
     return { ok: false, reason: "unreachable" };
   }
+}
+
+/** Clean a "joining from" label: plain text, 40 characters. */
+export function cleanFrom(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const v = value.replace(/[\u0000-\u001f\u007f<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 40);
+  return v || null;
 }

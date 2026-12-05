@@ -7,7 +7,7 @@ import { Icon } from "@/components/icons";
 import { PageFallback } from "@/components/page-fallback";
 import { requireUser } from "@/lib/auth";
 import type { Profile } from "@/lib/types";
-import { EmailForm, ProfileForm } from "./account-forms";
+import { DeleteAccountForm, EmailForm, ProfileForm, ReplayTourButton } from "./account-forms";
 
 export const metadata: Metadata = { title: "Account" };
 
@@ -79,6 +79,23 @@ async function Account({ searchParams }: PageProps) {
                 A one-time link by email
               </li>
             </ul>
+          </section>
+          <section className="surface p-6">
+            <h2 className="font-display text-xl font-semibold">Getting started</h2>
+            <p className="mt-1 text-sm text-muted">A one-minute walkthrough of cards, guests and the virtual room.</p>
+            <div className="mt-4">
+              <ReplayTourButton />
+            </div>
+          </section>
+          <section className="surface p-6">
+            <h2 className="font-display text-xl font-semibold">Privacy</h2>
+            <p className="mt-1 text-sm text-muted">
+              <Link href="/privacy" className="font-semibold text-berry hover:underline">Privacy Policy</Link> ·{" "}
+              <Link href="/terms" className="font-semibold text-berry hover:underline">Terms</Link>
+            </p>
+            <div className="mt-4">
+              <DeleteAccountForm />
+            </div>
           </section>
         </aside>
       </div>

@@ -70,14 +70,15 @@ async function HostLive({ params }: PageProps) {
     <LiveParty
       mode="host"
       cardId={card.id}
-      displayName="Party cam"
+      displayName="You"
       title={card.title}
-      subtitle={`Point the camera at the fun. Virtual guests can join ${opensText}, and you can open the room any time.`}
+      subtitle={`Virtual guests can join ${opensText}; you can open the room any time. Tip: set up one device as the party cam to show the room.`}
       opensAt={win ? win.startsAt - opens * 60_000 : null}
       endsAt={win?.endsAt ?? null}
       locked={card.live_room_locked}
       backHref={backHref}
       backLabel="Back to card"
+      category={card.category}
     />
   );
 }

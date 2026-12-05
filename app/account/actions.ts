@@ -82,3 +82,29 @@ export async function updatePasswordAction(password: string, confirm: string): P
   }
   return { ok: true, message: "Your password was updated." };
 }
+
+/** Permanently deletes the host's cards, guests, contacts, profile and login (migration 004). */
+export async function deleteAccountAction(confirmText: string): Promise<AccountResult> {
+  if (confirmText.trim().toUpperCase() !== "DELETE") return { ok: false, message: "Type DELETE to confirm." };
+  const { supabase } = await requireUser();
+  const { data, error } = await supabase.rpc("delete_my_account");
+  if (error) {
+    if (isSchemaOutdated(error)) return { ok: false, message: "Run migrations/004_v6.sql in Supabase to turn on account deletion." };
+    return { ok: false, message: friendlyDbError(error, "We couldn't delete your account. Please try again.") };
+  }
+  await supabase.auth.signOut();
+  const r = data as { cards_deleted: number; login_deleted: boolean } | null;
+  return {
+    ok: true,
+    message: r?.login_deleted === false
+      ? "Your cards, guests and contacts were deleted. Your sign-in will be removed shortly."
+      : "Your account was deleted.",
+  };
+}
+
+/** First-run tour: mark done, or replay from Account. */
+export async function setTutorialDoneAction(done: boolean): Promise<void> {
+  const { supabase, userId } = await requireUser();
+  await supabase.from("profiles").update({ tutorial_done_at: done ? new Date().toISOString() : null }).eq("id", userId);
+  revalidatePath("/dashboard");
+}

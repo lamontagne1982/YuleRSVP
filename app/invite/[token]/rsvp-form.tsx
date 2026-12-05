@@ -45,6 +45,7 @@ export function RsvpForm({
   initialNote,
   inPerson,
   virtual,
+  partyInPerson = inPerson,
 }: {
   token: string;
   initialStatus: RsvpStatus;
@@ -54,13 +55,22 @@ export function RsvpForm({
   inPerson: boolean;
   /** The host added a virtual gathering. */
   virtual: boolean;
+  /** The party itself has an in-person gathering (even if this guest's invitation doesn't). */
+  partyInPerson?: boolean;
 }) {
   const router = useRouter();
   // Online-only gathering: the "virtual" choice simply means "I'll be there".
-  const virtualChoice: Choice = inPerson ? VIRTUAL : { ...VIRTUAL, label: "I'll be there", hint: "Joining by video" };
+  const virtualChoice: Choice = inPerson
+    ? VIRTUAL
+    : partyInPerson
+      ? { ...VIRTUAL, label: "I'll join by video", hint: "See you on screen" }
+      : { ...VIRTUAL, label: "I'll be there", hint: "Joining by video" };
   const choices = [inPerson && IN_PERSON, virtual && virtualChoice, DECLINED].filter(Boolean) as Choice[];
   const alreadyResponded = initialStatus !== "pending";
-  const [pick, setPick] = useState<RsvpPick | null>(currentPick(initialStatus, initialMode));
+  const [pick, setPick] = useState<RsvpPick | null>(() => {
+    const p = currentPick(initialStatus, initialMode);
+    return p && choices.some((c) => c.pick === p) ? p : null;
+  });
   const [note, setNote] = useState(initialNote ?? "");
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -105,7 +115,7 @@ export function RsvpForm({
       </div>
 
       <div
-        className={`grid gap-2 ${choices.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}
+        className={`grid gap-2 ${choices.length === 3 ? "grid-cols-3" : choices.length === 2 ? "grid-cols-2" : "grid-cols-1"}`}
         role="radiogroup"
         aria-label="Your reply"
       >

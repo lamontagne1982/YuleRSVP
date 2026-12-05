@@ -4,11 +4,13 @@ import { opensMinutes, partyWindow } from "@/lib/party-time";
 import { createClient } from "@/lib/supabase/server";
 import type { LiveAccess } from "@/lib/types";
 import { isUuid } from "@/lib/validation";
-import { createLiveToken, isLiveConfigured, liveRoomName, liveServerUrl, HOST_IDENTITY_PREFIX } from "@/lib/live";
+import { cleanFrom, createLiveToken, isLiveConfigured, liveRoomName, liveServerUrl, HOST_IDENTITY_PREFIX } from "@/lib/live";
 
 /**
  * POST { inviteToken } → a guest token (identity = invitation id, name = guest name)
- * POST { cardId }      → the signed-in host's token ("Party cam", room admin)
+ * POST { cardId, partyCam? } → the signed-in host's token (room admin). Party cam
+ *   is a second device showing the room; otherwise the host joins under their name.
+ * Optional { from } on either: "Grandma · Boston", shown under the name.
  * No admin database key: guests are checked by the get_live_access RPC, hosts by RLS.
  */
 export async function POST(request: NextRequest) {
@@ -19,7 +21,7 @@ export async function POST(request: NextRequest) {
     return json({ error: "Video isn't set up yet.", code: "not_configured" }, 503);
   }
 
-  let body: { inviteToken?: unknown; cardId?: unknown };
+  let body: { inviteToken?: unknown; cardId?: unknown; from?: unknown; partyCam?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -50,12 +52,18 @@ export async function POST(request: NextRequest) {
 
     const win = partyWindow(card);
     const ttl = win && win.endsAt > now ? (win.endsAt - now) / 1000 + 3600 : 4 * 3600;
+    const partyCam = body.partyCam === true;
+    const { data: profile } = await supabase.from("profiles").select("display_name").eq("id", userId).maybeSingle();
+    const hostName = (profile?.display_name as string | null)?.trim() || "Host";
     const token = await createLiveToken({
       room: liveRoomName(card.id),
-      identity: `${HOST_IDENTITY_PREFIX}${userId}`,
-      name: "Party cam",
+      // Two host devices (party cam + phone) need different identities.
+      identity: `${HOST_IDENTITY_PREFIX}${userId}${partyCam ? ":cam" : ""}`,
+      name: partyCam ? "Party cam" : hostName,
       role: "host",
       ttlSeconds: ttl,
+      from: partyCam ? hostName : cleanFrom(body.from) ?? "Host",
+      partyCam,
     });
     return json({ token, serverUrl, role: "host" });
   }
@@ -65,6 +73,10 @@ export async function POST(request: NextRequest) {
     const { data, error } = await supabase.rpc("get_live_access", { p_token: body.inviteToken });
     const access = (data ?? null) as LiveAccess | null;
     if (error || !access) return json({ error: "Invite not found" }, 404);
+    // Migration 004: live_room_enabled already reflects this guest's invite type.
+    if (access.can_join_virtually === false) {
+      return json({ error: "The video room isn't part of your invitation.", code: "not_invited" }, 403);
+    }
     if (!access.live_room_enabled) return json({ error: "This party doesn't have a virtual gathering.", code: "disabled" }, 403);
     if (access.rsvp_status === "declined") {
       return json({ error: "You replied that you can't make it. Update your reply to join.", code: "declined" }, 403);
@@ -87,6 +99,7 @@ export async function POST(request: NextRequest) {
       identity: access.invitation_id,
       name: access.recipient_name,
       role: "guest",
+      from: cleanFrom(body.from),
       ttlSeconds: (endsAt - now) / 1000 + 600,
     });
     return json({ token, serverUrl, role: "guest" });

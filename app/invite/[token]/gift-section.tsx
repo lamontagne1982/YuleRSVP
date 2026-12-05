@@ -6,7 +6,7 @@ import { Icon } from "@/components/icons";
 import { toast } from "@/components/toaster";
 import { formatBudget, linkHost } from "@/lib/gift";
 import type { PublicGift, RsvpStatus, SecretSantaMatch, WishlistItem } from "@/lib/types";
-import { revealMatch, saveWishlist, setGiftOptIn } from "./actions";
+import { revealMatch, saveShipping, saveWishlist, setGiftOptIn } from "./actions";
 
 const MAX_ITEMS = 10;
 const PLACEHOLDERS = ["Cozy wool socks", "A good mystery novel", "Fancy hot chocolate", "Anything with cats on it"];
@@ -208,6 +208,13 @@ function Reveal({ token }: { token: string }) {
                   <Icon name="sparkle" className="h-3 w-3" />
                   <span className="h-px w-10 bg-gold/60" />
                 </div>
+                {match.ship_to && (
+                  <div className="mb-3 rounded-xl bg-white px-3 py-2.5 text-left text-sm ring-1 ring-line/50">
+                    <p className="text-[10px] font-semibold tracking-[0.2em] text-muted uppercase">Mail the gift to</p>
+                    <p className="mt-0.5 whitespace-pre-wrap">{match.ship_to}</p>
+                    <p className="mt-1 text-[11px] text-muted">{match.recipient_name} is joining from afar. Only you can see this address.</p>
+                  </div>
+                )}
                 {match.wishlist.length ? (
                   <ul className="space-y-1.5 text-left">
                     {match.wishlist.map((w, i) => (
@@ -250,14 +257,61 @@ function Reveal({ token }: { token: string }) {
 
 /* -------------------------------------------------------------------------- */
 
+function ShippingForm({ token, initial }: { token: string; initial: string | null }) {
+  const [value, setValue] = useState(initial ?? "");
+  const [saved, setSaved] = useState(initial ?? "");
+  const [pending, startTransition] = useTransition();
+  const dirty = value.trim() !== saved.trim();
+  return (
+    <form
+      className="mt-5 rounded-2xl border border-line/60 bg-white/70 p-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        startTransition(async () => {
+          const result = await saveShipping(token, value);
+          if (result.error) {
+            toast(result.error, "error");
+            return;
+          }
+          setSaved(result.data ?? "");
+          toast(result.data ? "Mailing address saved" : "Mailing address removed");
+        });
+      }}
+    >
+      <label className="field-label">
+        Mailing address for your gift <span className="font-normal text-muted">(optional)</span>
+        <textarea
+          value={value}
+          onChange={(event) => setValue(event.target.value)}
+          rows={3}
+          maxLength={500}
+          autoComplete="shipping street-address"
+          placeholder={"Name\nStreet\nCity, State ZIP"}
+          className="input"
+        />
+      </label>
+      <p className="mt-1.5 flex items-start gap-1.5 text-xs text-muted">
+        <Icon name="lock" className="mt-0.5 h-3 w-3 shrink-0" />
+        Since you&apos;re joining from afar, your Secret Santa can mail your gift. Only the person who draws you sees this, after names are locked. Your host doesn&apos;t.
+      </p>
+      <button type="submit" disabled={pending || !dirty} className="btn btn-sm btn-outline mt-3">
+        {pending ? "Saving…" : saved && !value.trim() ? "Remove address" : "Save address"}
+      </button>
+    </form>
+  );
+}
+
 export function GiftSection({
   token,
   gift,
   rsvpStatus,
   hostName,
+  remote = false,
 }: {
   token: string;
   gift: PublicGift;
+  /** Guest is joining from afar (virtual): offer a private shipping address. */
+  remote?: boolean;
   rsvpStatus: RsvpStatus;
   hostName: string | null;
 }) {
@@ -349,6 +403,7 @@ export function GiftSection({
       )}
 
       {joined || (gift.locked && gift.has_match) ? <WishlistEditor token={token} initial={gift.wishlist} /> : null}
+      {joined && remote ? <ShippingForm token={token} initial={gift.shipping_address} /> : null}
     </section>
   );
 }

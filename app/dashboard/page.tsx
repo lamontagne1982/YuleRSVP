@@ -11,11 +11,12 @@ import { tallies } from "@/lib/rsvp";
 import type { Profile } from "@/lib/types";
 import { suggestUsername } from "@/lib/username";
 import { FlashToast } from "@/components/flash-toast";
+import { HostTour } from "@/components/host-tour";
 import { UsernamePrompt } from "./username-prompt";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
-export default function DashboardPage({ searchParams }: { searchParams: Promise<{ notice?: string | string[] }> }) {
+export default function DashboardPage({ searchParams }: { searchParams: Promise<{ notice?: string | string[]; tour?: string }> }) {
   return (
     <Suspense fallback={<PageFallback label="Loading your invitations…" />}>
       <Dashboard searchParams={searchParams} />
@@ -23,8 +24,8 @@ export default function DashboardPage({ searchParams }: { searchParams: Promise<
   );
 }
 
-async function Dashboard({ searchParams }: { searchParams: Promise<{ notice?: string | string[] }> }) {
-  const { notice } = await searchParams;
+async function Dashboard({ searchParams }: { searchParams: Promise<{ notice?: string | string[]; tour?: string }> }) {
+  const { notice, tour } = await searchParams;
   const { supabase, email } = await requireUser();
 
   const [{ data: profile }, { cards, error }, contactsRes] = await Promise.all([
@@ -36,6 +37,8 @@ async function Dashboard({ searchParams }: { searchParams: Promise<{ notice?: st
   const name = profile?.display_name || email?.split("@")[0] || "there";
   const contactCount = contactsRes.count ?? 0;
   // Only once migration 003 has added usernames, and only until they choose one or say "Not now".
+  // First-run tour once migration 004 adds tutorial_done_at (or when replayed from Account).
+  const showTour = tour === "1" || (profile != null && "tutorial_done_at" in profile && !profile.tutorial_done_at);
   const askForUsername =
     profile != null && "username" in profile && !profile.username && !profile.username_prompt_dismissed_at;
   const overall = tallies(cards.flatMap((card) => card.invitations ?? []));
@@ -53,7 +56,7 @@ async function Dashboard({ searchParams }: { searchParams: Promise<{ notice?: st
     {
       done: cards.length > 0,
       title: "Design your first card",
-      body: "Pick the Snowman or the Christmas Tree and add your party details.",
+      body: "Choose an occasion, one of 24 designs and how it opens, then add your party details.",
       href: "/cards/new",
       cta: "Create a card",
     },
@@ -87,7 +90,7 @@ async function Dashboard({ searchParams }: { searchParams: Promise<{ notice?: st
     <HostShell
       eyebrow="Dashboard"
       title={`Welcome back, ${name}`}
-      subtitle="Here's how your holiday invitations are doing."
+      subtitle="Here's how your invitations are doing."
       actions={
         <Link href="/cards/new" className="btn btn-primary">
           <Icon name="plus" className="h-4 w-4" />
@@ -96,7 +99,8 @@ async function Dashboard({ searchParams }: { searchParams: Promise<{ notice?: st
       }
     >
       {notice === "welcome" && <FlashToast message="You're all set. Welcome to YuleRSVP!" tone="success" />}
-      {askForUsername && <UsernamePrompt suggestion={suggestUsername(profile?.display_name || email || "")} />}
+      {showTour && <HostTour initiallyOpen />}
+      {askForUsername && !showTour && <UsernamePrompt suggestion={suggestUsername(profile?.display_name || email || "")} />}
       <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         {stats.map((stat) => (
           <div key={stat.label} className="surface flex items-center gap-4 p-5">

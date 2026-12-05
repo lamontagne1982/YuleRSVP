@@ -17,9 +17,12 @@ type AvailableContact = {
 export function AddGuestsForm({
   cardId,
   contacts,
+  types = [],
 }: {
   cardId: string;
   contacts: AvailableContact[];
+  /** The card's invite types (first = default). */
+  types?: { id: string; name: string; is_default: boolean; summary: string }[];
 }) {
   const [state, formAction, pending] = useActionState(addInvitations, emptyAddGuests);
 
@@ -31,6 +34,20 @@ export function AddGuestsForm({
     <form action={formAction} className="space-y-4">
       <input type="hidden" name="card_id" value={cardId} />
       <ContactPicker contacts={contacts} />
+      {types.length > 1 && (
+        <label className="field-label max-w-md">
+          Invite them as
+          <select name="invite_type_id" defaultValue={types.find((t) => t.is_default)?.id ?? types[0].id} className="input">
+            {types.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+                {t.summary ? ` (${t.summary})` : ""}
+              </option>
+            ))}
+          </select>
+          <span className="mt-1 block text-xs font-normal text-muted">You can change anyone&apos;s invitation later in the guest list.</span>
+        </label>
+      )}
 
       {state.error && (
         <p role="alert" className="rounded-xl bg-berry/10 px-4 py-2.5 text-sm text-berry">

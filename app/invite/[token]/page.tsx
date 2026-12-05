@@ -7,7 +7,9 @@ import { Snowfall } from "@/components/snowfall";
 import { createClient } from "@/lib/supabase/server";
 import { normalizeInvite } from "@/lib/invite";
 import type { PublicInvite } from "@/lib/types";
+import { categoryOf, isEffect, isIntensity, isLightPage, occasionHeadline } from "@/lib/occasions";
 import { EnvelopeReveal } from "./envelope-reveal";
+import { StaticReveal } from "./static-reveal";
 import { InviteCard } from "./invite-card";
 
 export const metadata: Metadata = {
@@ -15,16 +17,25 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-function Backdrop({ children }: { children: React.ReactNode }) {
+function Backdrop({ children, category = "christmas" }: { children: React.ReactNode; category?: string }) {
+  const cat = categoryOf(category);
+  const light = isLightPage(category);
+  const christmas = cat.id === "christmas";
   return (
-    <div className="relative flex min-h-screen flex-col overflow-hidden bg-pine-950 text-cream">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(45,92,69,0.55),transparent_60%),radial-gradient(ellipse_at_bottom,rgba(122,31,31,0.3),transparent_60%)]" />
-      <Snowfall count={30} />
+    <div
+      className={`relative flex min-h-screen flex-col overflow-hidden ${christmas ? "bg-pine-950" : ""} ${light ? "text-pine" : "text-cream"}`}
+      style={christmas ? undefined : { background: cat.theme.pageBg }}
+      data-category={cat.id}
+    >
+      {christmas && (
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(45,92,69,0.55),transparent_60%),radial-gradient(ellipse_at_bottom,rgba(122,31,31,0.3),transparent_60%)]" />
+      )}
+      {christmas && <Snowfall count={30} />}
       <main className="relative flex flex-1 flex-col items-center px-4 pt-8 pb-12">{children}</main>
       <footer className="relative flex justify-center pb-6">
         <Link href="/" className="opacity-70 transition hover:opacity-100" aria-label="Made with YuleRSVP">
-          <span className="flex items-center gap-2 text-xs text-cream/70">
-            Made with <Logo tone="light" size="sm" />
+          <span className={`flex items-center gap-2 text-xs ${light ? "text-pine/70" : "text-cream/70"}`}>
+            Made with <Logo tone={light ? "dark" : "light"} size="sm" />
           </span>
         </Link>
       </footer>
@@ -71,15 +82,27 @@ async function PublicInviteView({ params }: { params: Promise<{ token: string }>
   }
 
   const card = <InviteCard invite={invite} token={token} />;
+  const effect = isEffect(invite.effect) ? invite.effect : "none";
+  const intensity = isIntensity(invite.effect_intensity) ? invite.effect_intensity : "medium";
 
   return (
-    <Backdrop>
+    <Backdrop category={invite.category}>
       {invite.delivery_style === "animated_envelope" ? (
-        <EnvelopeReveal recipientName={invite.recipient_name} hostName={invite.host_name}>
+        <EnvelopeReveal
+          recipientName={invite.recipient_name}
+          hostName={invite.host_name}
+          category={invite.category}
+          headline={occasionHeadline(invite.category, invite.honoree_name, invite.honoree_age)}
+          effect={effect}
+          intensity={intensity}
+          sound={invite.effect_sound}
+        >
           {card}
         </EnvelopeReveal>
       ) : (
-        <div className="mt-4 w-full max-w-[32rem] motion-safe:animate-rise-in">{card}</div>
+        <StaticReveal effect={effect} intensity={intensity}>
+          {card}
+        </StaticReveal>
       )}
     </Backdrop>
   );

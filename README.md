@@ -93,21 +93,46 @@ unknown rules. Everything else builds unchanged on 15.5 (checked with 15.5.29).
 | `/forgot-password` | Email or username → reset link (same answer whether or not the account exists) |
 | `/auth/confirm` | Where email links land (`token_hash` + `verifyOtp`): confirm sign-up, magic link, reset password, change email, invite |
 | `/auth/callback` | Older PKCE links (`?code=`), with a friendly message if opened in another browser |
-| `/account` | Display name, username, change email, link to change password |
+| `/account` | Display name, username, change email, link to change password, **Replay the quick tour**, **Delete my account** |
 | `/account/password` | Choose a new password (also where the reset link lands) |
 | `/check` | Test camera & mic (device pickers, mic meter, preview). Signed-in hosts also get **Start test room**, a real solo video connection test |
-| `/dashboard` | Totals (invited, coming in person, joining virtually, awaiting), a one-time "Pick a username" prompt for older accounts, a "Get your party ready" checklist, your cards |
+| `/dashboard` | First-run **quick tour** (skippable; replay from Account), totals (invited, coming in person, joining virtually, awaiting), a one-time "Pick a username" prompt for older accounts, a "Get your party ready" checklist, your cards |
 | `/contacts` | Add contacts (form on the left), searchable list with delete |
 | `/cards` | All your cards with reply bars |
-| `/cards/new` | Create a card with a **live preview**, and optionally pick guests (searchable) |
+| `/cards/new` | Create a card: **occasion** (Christmas, Birthday, New Year's, Hanukkah, Thanksgiving/Friendsgiving, General) and 24 designs, **opening effect** (snow, sparkles, confetti, gold dust, petals, balloons, none) with intensity, optional chime and **Preview opening**, when/where, gift exchange, **Who gets what** (invite types), and optionally pick guests. Live preview with "Preview as" each invite type |
 | `/cards/[id]` | Card summary (art, greeting, When, Where), countdown, replies split **in person / virtually**, gift exchange panel, virtual gathering panel (video status, Open the room, Start test room, Test camera & mic, lock), guest list with **Send invite / Resend** (emailed from YuleRSVP) plus Copy · Open · Email · Text per guest, **Email everyone not yet sent**, add or remove guests, Preview as guest, delete card |
 | `/cards/[id]/edit` | Edit everything on a card, including time zone, end time, gift exchange, and how people gather: **In person** (address) and/or **Add a virtual gathering** (with when the room opens) |
-| `/cards/[id]/live` | Host live room ("Party cam", mute/remove guests, lock the room) |
+| `/cards/[id]/live` | Host live room: join as yourself or as the **Party cam** (rear camera, shown big to everyone); mute one or everyone, spotlight, lower hands, remove, lock |
 | `/invite/[token]` | Public guest page: wax-sealed envelope that opens to the real card (or the card directly), live countdown, **Coming in person / Joining virtually / Can't make it** with a note (choices match the host's format), grab bag or Secret Santa (opt in, wishlist, reveal), a "Your seat" block with **Join the gathering** for virtual guests (active when the room opens) and Test camera & mic, Track Santa |
-| `/invite/[token]/live` | Guest live room: lobby with camera/mic preview, then the party grid |
+| `/invite/[token]/live` | Guest live room: lobby with camera/mic preview and an optional name tag ("Grandma · Boston"), then the room: gallery (paged: 6/9/16 per page) or speaker view, raise hand, reactions, chat, people list |
+| `/optout/[token]` | Guest preferences: unsubscribe from emails, turn off texts, erase my details |
+| `/privacy`, `/terms`, `/sms-terms` | Legal pages (placeholder text marked for legal review) |
+| `/api/twilio/inbound` | Twilio inbound webhook (signature-checked): STOP/START/HELP |
 | `/api/live/token` | Issues LiveKit tokens (guest by invite token, host by session) |
 | `/api/cron/gift-reminders` | Daily Vercel Cron: Secret Santa match and reminder emails/texts |
 | `/santa` | Christmas Eve Santa tracker: 3D globe, live position, nine reindeer. `?from=/invite/<token>` adds a "Back to your invitation" link |
+
+## Invite types ("Who gets what")
+
+Each card has 1–8 invite types; every guest belongs to one (new guests get the
+default). A type says whether its guests are invited **in person** (they see the
+address and can use the virtual room as a backup if the card has one), **virtual**
+(they never receive the address; the database leaves it out of their invite), and
+whether they're in the **grab bag** and/or **Secret Santa**. A type can also carry a
+private note ("Park on Maple St"). What a guest can do is always the type's
+switches AND what the card offers, computed in the database (`private.guest_caps`)
+and used by `get_public_invite`, `respond_to_invite`, `get_live_access`, the Secret
+Santa RPCs and invitation emails. Change a guest's type from the guest list. Virtual
+Secret Santa guests can add a private mailing address that only their Santa sees,
+after names are locked (never the host).
+
+## Privacy and opt-outs
+
+Every invitation links to `/optout/<token>`: guests can unsubscribe from all
+YuleRSVP emails (honored for every host, and checked before every send; emails
+also carry `List-Unsubscribe` headers), turn off texts, or erase their note,
+wishlist, mailing address and phone. Hosts can delete their account from Account
+(cards, guests, replies, contacts, then the login).
 
 ## Behavior worth knowing
 
@@ -231,18 +256,32 @@ the official `resend` SDK. Invitations and Secret Santa mail share it.
 
 ## Setting up texts (Twilio)
 
-1. Create a Twilio account and buy a phone number with SMS.
-2. **A2P 10DLC (US):** carriers block app-to-person texts from unregistered 10-digit
-   numbers. In Twilio, go to **Messaging > Regulatory Compliance** and register a
-   Brand and a Campaign (use case: "Mixed" or "Account notifications"; sample
-   message: "You're Secret Santa for Ben. Details: https://..."). Then add the
-   number to a **Messaging Service**. Approval can take days to a few weeks, so start
-   early. A toll-free number with toll-free verification is the alternative. Each
-   text ends with "Reply STOP to opt out", and Twilio handles STOP automatically.
-3. Set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_FROM_NUMBER` (the
-   `+1...` number, or the Messaging Service SID `MG...`).
-4. Phone numbers in contacts are sent as E.164. US and Canada numbers like
-   "(555) 123-4567" are converted automatically. Other countries need a leading `+`.
+**Who gets texts:** only guests who tick the (unchecked) "Text me about this party"
+box on their own invitation and enter their number. The consent time and wording
+version are stored (`invitations.sms_opt_in_at`, `sms_consent_version`). Phone
+numbers hosts type into Contacts are never texted by YuleRSVP; the host's **Text**
+button opens the host's own Messages app. See `sms-compliance.md` for the exact
+opt-in wording, sample messages and URLs for the A2P 10DLC campaign.
+
+Texts sent: one opt-in confirmation, the Secret Santa match and reminder (if they
+joined), and a party-day reminder (with the room link for virtual guests). At most
+6 per event. Every text starts with "YuleRSVP:" and ends with "Reply STOP to opt out".
+
+1. Create a Twilio account, buy an SMS number and put it in a **Messaging Service**.
+2. **A2P 10DLC (US):** register a Brand and a Campaign under **Messaging >
+   Regulatory Compliance** (details in `sms-compliance.md`). Approval can take
+   days to weeks. Don't send until it's approved.
+3. Set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_MESSAGING_SERVICE_SID`
+   (or `TWILIO_FROM_NUMBER`).
+4. In the Messaging Service (Integration), set **Incoming messages > Send a webhook**
+   to `https://www.yulersvp.com/api/twilio/inbound` (HTTP POST). The route checks
+   Twilio's signature with your auth token, records STOP / UNSUBSCRIBE / CANCEL /
+   END / QUIT / STOPALL / REVOKE / OPTOUT (and plain "stop texting me") as an
+   opt-out, START / UNSTOP to resubscribe, and answers HELP. Twilio's own
+   Advanced Opt-Out also blocks the number at the carrier level; keep it on. If
+   you customize its replies there, set `SMS_KEYWORD_REPLIES=twilio` so guests
+   don't get two answers.
+5. Sends skip any number that has opted out (`sms_opt_outs`), even on other cards.
 
 ## Setting up the daily cron (Vercel)
 

@@ -10,6 +10,8 @@ export async function inviteContacts(
   supabase: ServerClient,
   cardId: string,
   contactIds: string[],
+  /** Invite type for the new guests (null = the card's default type). */
+  inviteTypeId: string | null = null,
 ): Promise<{ added: number; error: string | null }> {
   const ids = [...new Set(contactIds.filter(isUuid))];
   if (ids.length === 0) return { added: 0, error: null };
@@ -33,6 +35,7 @@ export async function inviteContacts(
       card_id: cardId,
       contact_id: contact.id,
       recipient_name: contact.name,
+      ...(inviteTypeId && isUuid(inviteTypeId) ? { invite_type_id: inviteTypeId } : {}),
     }));
 
   if (rows.length === 0) return { added: 0, error: null };

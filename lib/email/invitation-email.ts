@@ -1,5 +1,6 @@
 import { formatPartyDate, formatPartyTime, formatPartyWhen } from "@/lib/format";
 import { formatZonedTime, partyWindow, timeZoneAbbreviation, timeZoneCity } from "@/lib/party-time";
+import { categoryOf, designOf, occasionHeadline } from "@/lib/occasions";
 import { firstName } from "@/lib/share";
 import type { Card } from "@/lib/types";
 
@@ -14,7 +15,11 @@ export type InvitationEmailInput = {
     Card,
     "title" | "design" | "greeting" | "party_address" | "party_date" | "party_time" | "party_end_time" | "timezone" | "special_instructions"
   > &
-    Partial<Pick<Card, "in_person" | "live_room_enabled" | "virtual_opens_minutes">>;
+    Partial<Pick<Card, "in_person" | "live_room_enabled" | "virtual_opens_minutes" | "category" | "honoree_name" | "honoree_age">>;
+  /** What this guest's invite type allows (null = everything the card offers). */
+  access?: { in_person: boolean; virtual: boolean; sees_address: boolean; note: string | null } | null;
+  /** One-click unsubscribe page for this guest. */
+  unsubscribeUrl?: string | null;
   recipientName: string;
   hostName: string | null;
   /** Absolute https URL of the guest's private invite. */
@@ -44,21 +49,38 @@ export function partyWhenLabel(card: InvitationEmailInput["card"]) {
 }
 
 export function invitationSubject(input: Pick<InvitationEmailInput, "hostName" | "card">): string {
-  const title = input.card.title.trim() || "a Christmas party";
+  const headline = occasionHeadline(input.card.category ?? "christmas", input.card.honoree_name, input.card.honoree_age);
+  const title = headline ?? (input.card.title.trim() || "a party");
   return input.hostName ? `${firstName(input.hostName)} invited you to ${title}` : `You're invited: ${title}`;
 }
 
-/** In person / virtual lines for the email, from the host's format choice. */
-function formatLines(card: InvitationEmailInput["card"]) {
-  const inPerson = card.in_person ?? true;
-  const virtual = card.live_room_enabled === true;
+/**
+ * In person / virtual lines for the email: the card's formats limited by the
+ * guest's invite type. The address is left out entirely unless the type may see it.
+ */
+function formatLines(input: Pick<InvitationEmailInput, "card" | "access">) {
+  const { card, access } = input;
+  const partyInPerson = card.in_person ?? true;
+  const inPerson = partyInPerson && (access?.in_person ?? true);
+  const virtual = card.live_room_enabled === true && (access?.virtual ?? true);
+  const seesAddress = partyInPerson && (access?.sees_address ?? true) && card.party_address.trim().length > 0;
   return {
-    inPerson: inPerson && card.party_address.trim().length > 0,
+    inPerson,
+    seesAddress,
     virtual,
+    virtualOnlyGuest: virtual && !inPerson,
     virtualText: inPerson
-      ? "Can't travel? Join the virtual gathering by video. Choose “Joining virtually” when you RSVP."
-      : "Online. A private video room just for this gathering. RSVP to save your seat.",
+      ? "Can't make it in person? Join the virtual gathering by video. Choose “Joining virtually” when you RSVP."
+      : partyInPerson
+        ? "You're invited to join by video. A private room just for this gathering. RSVP to save your seat."
+        : "Online. A private video room just for this gathering. RSVP to save your seat.",
+    note: access?.note?.trim() || null,
   };
+}
+
+/** Email art file for a design: public/email/<design-with-dashes>.jpg. */
+export function emailArtPath(design: string): string {
+  return `/email/${designOf(design).id.replace(/_/g, "-")}.jpg`;
 }
 
 function mapsHref(address: string): string {
@@ -69,7 +91,7 @@ export function invitationEmailText(input: InvitationEmailInput): string {
   const { card } = input;
   const { when, zone } = partyWhenLabel(card);
   const host = input.hostName?.trim() || "Your host";
-  const fmt = formatLines(card);
+  const fmt = formatLines(input);
   return [
     `Dear ${firstName(input.recipientName)},`,
     "",
@@ -78,8 +100,9 @@ export function invitationEmailText(input: InvitationEmailInput): string {
     card.greeting.trim(),
     "",
     `WHEN   ${when} (${zone})`,
-    ...(fmt.inPerson ? [`WHERE  ${card.party_address.trim().replace(/\r?\n/g, ", ")}`] : []),
-    ...(fmt.virtual ? [`${fmt.inPerson ? "ONLINE" : "WHERE "} ${fmt.virtualText}`] : []),
+    ...(fmt.seesAddress ? [`WHERE  ${card.party_address.trim().replace(/\r?\n/g, ", ")}`] : []),
+    ...(fmt.virtual ? [`${fmt.seesAddress ? "ONLINE" : "WHERE "} ${fmt.virtualText}`] : []),
+    ...(fmt.note ? [`FOR YOU ${fmt.note}`] : []),
     ...(card.special_instructions?.trim() ? [`NOTE   ${card.special_instructions.trim()}`] : []),
     "",
     "Open your invitation and RSVP:",
@@ -89,6 +112,7 @@ export function invitationEmailText(input: InvitationEmailInput): string {
     input.repliesGoToHost ? `Reply to this email to reach ${host}.` : "",
     "",
     "Sent with YuleRSVP",
+    ...(input.unsubscribeUrl ? [`Don't want emails from YuleRSVP? ${input.unsubscribeUrl}`] : []),
   ]
     .filter((line, i, all) => !(line === "" && all[i - 1] === ""))
     .join("\n")
@@ -101,11 +125,13 @@ export function invitationEmailHtml(input: InvitationEmailInput): string {
   const serif = "Fraunces, Georgia, 'Times New Roman', serif";
   const sans = "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
   const host = input.hostName?.trim() ? esc(input.hostName.trim()) : "Your host";
-  const art = `${input.siteUrl}/email/${card.design === "christmas_tree" ? "christmas-tree" : "snowman"}.jpg`;
-  const artAlt = card.design === "christmas_tree" ? "A glowing Christmas tree with presents" : "A smiling snowman in a red scarf";
+  const art = `${input.siteUrl}${emailArtPath(card.design)}`;
+  const artAlt = `${designOf(card.design).label} card`;
+  const cat = categoryOf(card.category);
+  const headline = occasionHeadline(cat.id, card.honoree_name, card.honoree_age);
   const preheader = `${input.hostName?.trim() || "You're"} ${input.hostName?.trim() ? "invited you" : "invited"} to ${card.title}, ${formatPartyWhen(card.party_date, card.party_time)}. Tap to RSVP.`;
   const url = esc(input.inviteUrl);
-  const fmt = formatLines(card);
+  const fmt = formatLines(input);
 
   const label = (text: string) =>
     `<div style="font:600 10px/1 ${sans};letter-spacing:.22em;text-transform:uppercase;color:#8a6d1f;padding-bottom:6px;">${text}</div>`;
@@ -139,7 +165,7 @@ export function invitationEmailHtml(input: InvitationEmailInput): string {
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#0c1c14;background-image:radial-gradient(120% 60% at 50% 0%,#1d4030 0%,#0c1c14 70%);">
 <tr><td align="center" style="padding:36px 12px 28px;">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;">
-    <tr><td align="center" style="padding-bottom:18px;font:600 11px/1 ${sans};letter-spacing:.34em;text-transform:uppercase;color:#e3c976;">&#10022;&nbsp; You&rsquo;re invited &nbsp;&#10022;</td></tr>
+    <tr><td align="center" style="padding-bottom:18px;font:600 11px/1 ${sans};letter-spacing:.34em;text-transform:uppercase;color:#e3c976;">&#10022;&nbsp; ${headline ? esc(headline) : "You&rsquo;re invited"} &nbsp;&#10022;</td></tr>
     <tr><td style="background:#f7f1e3;border-radius:24px;padding:6px;">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #d9c27a;border-radius:19px;background:#fbf7ec;">
         <tr><td style="padding:6px 6px 0;">
@@ -160,8 +186,9 @@ export function invitationEmailHtml(input: InvitationEmailInput): string {
         <tr><td class="px" style="padding:12px 40px 4px;">
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
 ${row("&#9719;", "When", `<div style="font:600 16px/1.4 ${sans};color:#12261c;">${esc(date)}</div>${time ? `<div style="font:600 16px/1.4 ${sans};color:#12261c;">${esc(time)}</div>` : ""}<div style="font:13px/1.5 ${sans};color:#6b7568;">${esc(zone)}</div>`, true)}
-${fmt.inPerson ? row("&#8962;", "Where", `<div style="font:600 16px/1.4 ${sans};color:#12261c;">${lines(card.party_address)}</div><a href="${esc(mapsHref(card.party_address))}" style="font:600 13px/1.8 ${sans};color:#7a1f1f;text-decoration:none;">Open in Maps &rarr;</a>`) : ""}
-${fmt.virtual ? row("&#9673;", fmt.inPerson ? "Near or far" : "Where", `<div style="font:600 16px/1.4 ${sans};color:#12261c;">${fmt.inPerson ? "Join in person or virtually" : "A virtual gathering"}</div><div style="font:14px/1.5 ${sans};color:#4a5748;">${esc(fmt.virtualText)}</div>`) : ""}
+${fmt.seesAddress ? row("&#8962;", "Where", `<div style="font:600 16px/1.4 ${sans};color:#12261c;">${lines(card.party_address)}</div><a href="${esc(mapsHref(card.party_address))}" style="font:600 13px/1.8 ${sans};color:#7a1f1f;text-decoration:none;">Open in Maps &rarr;</a>`) : ""}
+${fmt.virtual ? row("&#9673;", fmt.inPerson ? "Near or far" : "Where", `<div style="font:600 16px/1.4 ${sans};color:#12261c;">${fmt.inPerson ? "Join in person or virtually" : fmt.virtualOnlyGuest && (card.in_person ?? true) ? "Your invitation is for the virtual gathering" : "A virtual gathering"}</div><div style="font:14px/1.5 ${sans};color:#4a5748;">${esc(fmt.virtualText)}</div>`) : ""}
+${fmt.note ? row("&#9733;", "Just for you", `<div style="font:15px/1.5 ${sans};color:#12261c;">${lines(fmt.note)}</div>`) : ""}
 ${card.special_instructions?.trim() ? row("&#10052;&#xFE0E;", "Good to know", `<div style="font:15px/1.5 ${sans};color:#12261c;">${lines(card.special_instructions)}</div>`) : ""}
           </table>
         </td></tr>
@@ -185,6 +212,7 @@ ${card.special_instructions?.trim() ? row("&#10052;&#xFE0E;", "Good to know", `<
     </td></tr>
     <tr><td align="center" style="padding:20px 18px 0;font:12px/1.6 ${sans};color:#8fa597;">
       This invitation link is just for you. Please don&rsquo;t forward it.${input.repliesGoToHost ? `<br>Reply to this email to reach ${host}.` : ""}
+      ${input.unsubscribeUrl ? `<br><a href="${esc(input.unsubscribeUrl)}" style="color:#8fa597;text-decoration:underline;">Unsubscribe</a> &middot; <a href="${esc(input.siteUrl)}/privacy" style="color:#8fa597;text-decoration:underline;">Privacy</a>` : ""}
     </td></tr>
     <tr><td align="center" style="padding:14px 0 0;font:600 12px/1 ${serif};color:#e3c976;letter-spacing:.04em;">Yule<span style="font:600 9px/1 ${sans};letter-spacing:.2em;">RSVP</span></td></tr>
   </table>

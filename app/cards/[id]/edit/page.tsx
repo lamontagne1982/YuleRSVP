@@ -8,6 +8,8 @@ import { Icon } from "@/components/icons";
 import { PageFallback } from "@/components/page-fallback";
 import { requireUser } from "@/lib/auth";
 import { cardToFormValues } from "@/lib/card-input";
+import { typeToDraft } from "@/lib/invite-types";
+import { loadInviteTypes } from "@/lib/invite-types-server";
 import type { Card } from "@/lib/types";
 import { isUuid } from "@/lib/validation";
 
@@ -30,6 +32,15 @@ async function EditCard({ params }: PageProps) {
   const { supabase } = await requireUser();
   const { data: card } = await supabase.from("cards").select("*").eq("id", id).maybeSingle<Card>();
   if (!card) notFound();
+  const [types, guests] = await Promise.all([
+    loadInviteTypes(supabase, card.id),
+    supabase.from("invitations").select("invite_type_id").eq("card_id", card.id),
+  ]);
+  const guestCounts: Record<string, number> = {};
+  for (const g of (guests.data ?? []) as { invite_type_id: string | null }[]) {
+    if (g.invite_type_id) guestCounts[g.invite_type_id] = (guestCounts[g.invite_type_id] ?? 0) + 1;
+  }
+  const initialValues = { ...cardToFormValues(card), invite_types: types.map(typeToDraft) };
 
   return (
     <HostShell
@@ -45,7 +56,8 @@ async function EditCard({ params }: PageProps) {
       <CardForm
         mode="edit"
         cardId={card.id}
-        initialValues={cardToFormValues(card)}
+        initialValues={initialValues}
+        guestCounts={guestCounts}
         giftLocked={card.gift_mode === "secret_santa" && Boolean(card.ss_locked_at)}
       />
     </HostShell>

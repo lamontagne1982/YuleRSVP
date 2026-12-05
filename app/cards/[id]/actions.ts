@@ -7,6 +7,7 @@ import { readCardForm, validateCard } from "@/lib/card-input";
 import { friendlyDbError } from "@/lib/db-error";
 import type { ActionResult, AddGuestsState, CardFormState } from "@/lib/form-state";
 import { inviteContacts } from "@/lib/invitations";
+import { saveInviteTypes } from "@/lib/invite-types-server";
 import { sendAllUnsent, sendOneInvitation } from "@/lib/email/send-invitations";
 import { formString, isUuid } from "@/lib/validation";
 
@@ -25,9 +26,11 @@ export async function addInvitations(
   if (contactIds.length === 0) {
     return { error: "Select at least one contact to invite.", message: null };
   }
+  const typeId = formString(formData, "invite_type_id");
 
-  // RLS and the invitations_prepare trigger reject contacts or cards that aren't yours.
-  const result = await inviteContacts(supabase, cardId, contactIds);
+  // RLS and the invitations_prepare / invitations_type_guard triggers reject contacts,
+  // cards or invite types that aren't yours.
+  const result = await inviteContacts(supabase, cardId, contactIds, isUuid(typeId) ? typeId : null);
   if (result.error) {
     return { error: result.error, message: null };
   }
@@ -108,6 +111,13 @@ export async function updateCard(_prev: CardFormState, formData: FormData): Prom
   if (error || !data?.length) {
     console.error("updateCard", error);
     return { error: friendlyDbError(error, "Could not save the card. Please try again."), values };
+  }
+  if (values.invite_types.length > 0) {
+    const saved = await saveInviteTypes(supabase, cardId, values.invite_types);
+    if (saved.error) {
+      console.error("updateCard save_invite_types", saved.error);
+      return { error: friendlyDbError(saved.error, "The card was saved, but the invite types couldn't be. Please try again."), values };
+    }
   }
 
   revalidatePath(`/cards/${cardId}`);
@@ -231,4 +241,22 @@ export async function sendInvitationEmailsToUnsent(cardId: string, sendKey: stri
   const outcome = await sendAllUnsent({ supabase, userId, email }, cardId, sendKey);
   revalidatePath(`/cards/${cardId}`);
   return outcome.ok ? { ok: true, message: outcome.message, error: null } : { ok: false, message: null, error: outcome.error };
+}
+
+/** Move one guest to another invite type (RLS + invitations_type_guard check ownership and the card). */
+export async function setGuestInviteType(cardId: string, invitationId: string, typeId: string): Promise<ActionResult> {
+  if (!isUuid(cardId) || !isUuid(invitationId) || !isUuid(typeId)) return fail("That guest could not be found.");
+  const { supabase } = await requireUser();
+  const { data, error } = await supabase
+    .from("invitations")
+    .update({ invite_type_id: typeId })
+    .eq("id", invitationId)
+    .eq("card_id", cardId)
+    .select("id");
+  if (error || !data?.length) {
+    console.error("setGuestInviteType", error);
+    return fail(friendlyDbError(error, "Could not change that guest's invitation. Please try again."));
+  }
+  revalidatePath(`/cards/${cardId}`);
+  return ok("Invitation updated. Their link shows the change right away.");
 }

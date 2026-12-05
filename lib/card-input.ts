@@ -2,18 +2,24 @@ import type { CardFormValues } from "@/lib/form-state";
 import { defaultCardForm } from "@/lib/form-state";
 import { CURRENCIES } from "@/lib/gift";
 import { isValidTimeZone } from "@/lib/party-time";
+import { parseTypeDrafts } from "@/lib/invite-types";
+import { categoryOf, designOf, isCategory, isDesign, isEffect, isIntensity, type CategoryId, type EffectId, type EffectIntensity } from "@/lib/occasions";
 import type { CardDesign, DeliveryStyle, GiftDelivery, GiftMode } from "@/lib/types";
 import { formString, isClockTime, isIsoDate, isUuid } from "@/lib/validation";
 
-const DESIGNS: readonly CardDesign[] = ["snowman", "christmas_tree"];
 const DELIVERY_STYLES: readonly DeliveryStyle[] = ["static_image", "animated_envelope"];
-const GIFT_MODES: readonly GiftMode[] = ["none", "grab_bag", "secret_santa"];
 const GIFT_DELIVERY: readonly GiftDelivery[] = ["manual", "automatic"];
 
 /** Columns a host may write on public.cards (never the ss_drawn_at / ss_locked_at draw state). */
 export type CardWrite = {
   title: string;
+  category: CategoryId;
   design: CardDesign;
+  effect: EffectId;
+  effect_intensity: EffectIntensity;
+  effect_sound: boolean;
+  honoree_name: string | null;
+  honoree_age: number | null;
   delivery_style: DeliveryStyle;
   greeting: string;
   party_address: string;
@@ -26,6 +32,8 @@ export type CardWrite = {
   in_person: boolean;
   virtual_opens_minutes: number;
   gift_mode: GiftMode;
+  gift_grab_bag: boolean;
+  gift_secret_santa: boolean;
   gift_budget: number | null;
   gift_currency: string;
   gift_note: string | null;
@@ -33,13 +41,32 @@ export type CardWrite = {
   ss_send_days_before: number;
 };
 
+/** Gift flags → the legacy single gift_mode (Secret Santa wins). */
+export function giftModeOf(grabBag: boolean, secretSanta: boolean): GiftMode {
+  return secretSanta ? "secret_santa" : grabBag ? "grab_bag" : "none";
+}
+
 export function readCardForm(formData: FormData): CardFormValues {
   const pick = <T extends string>(list: readonly T[], key: string, fallback: T) =>
     list.find((v) => v === formString(formData, key)) ?? fallback;
   const d = defaultCardForm.values;
+  const category = isCategory(formString(formData, "category")) ? (formString(formData, "category") as CategoryId) : d.category;
+  const design = formString(formData, "design");
+  const effect = formString(formData, "effect");
+  const intensity = formString(formData, "effect_intensity");
+  const grabBag = formString(formData, "gift_grab_bag") === "on";
+  const secretSanta = formString(formData, "gift_secret_santa") === "on";
+  const typesJson = formString(formData, "invite_types");
+  const parsedTypes = parseTypeDrafts(typesJson);
   return {
     title: formString(formData, "title").trim(),
-    design: pick(DESIGNS, "design", d.design),
+    category,
+    design: isDesign(design) ? design : designOf(null).id,
+    effect: isEffect(effect) ? effect : categoryOf(category).defaultEffect,
+    effect_intensity: isIntensity(intensity) ? intensity : "medium",
+    effect_sound: formString(formData, "effect_sound") === "on",
+    honoree_name: formString(formData, "honoree_name").trim(),
+    honoree_age: formString(formData, "honoree_age").trim(),
     delivery_style: pick(DELIVERY_STYLES, "delivery_style", d.delivery_style),
     greeting: formString(formData, "greeting").trim(),
     party_address: formString(formData, "party_address").trim(),
@@ -51,18 +78,32 @@ export function readCardForm(formData: FormData): CardFormValues {
     live_room_enabled: formString(formData, "live_room_enabled") === "on",
     in_person: formString(formData, "in_person") === "on",
     virtual_opens_minutes: formString(formData, "virtual_opens_minutes").trim() || "30",
-    gift_mode: pick(GIFT_MODES, "gift_mode", d.gift_mode),
+    gift_mode: giftModeOf(grabBag, secretSanta),
+    gift_grab_bag: grabBag,
+    gift_secret_santa: secretSanta,
     gift_budget: formString(formData, "gift_budget").trim().replace(/^[$£€]/, ""),
     gift_currency: formString(formData, "gift_currency").trim().toUpperCase() || "USD",
     gift_note: formString(formData, "gift_note").trim(),
     ss_delivery: pick(GIFT_DELIVERY, "ss_delivery", d.ss_delivery),
     ss_send_days_before: formString(formData, "ss_send_days_before").trim() || "14",
     contact_ids: [...new Set(formData.getAll("contact_ids").filter(isUuid))],
-  };
+    invite_types: "types" in parsedTypes ? parsedTypes.types : [],
+    new_guest_type: formString(formData, "new_guest_type") || "0",
+    // A JSON error is reported by validateCard via this marker.
+    ...("error" in parsedTypes ? { _typesError: parsedTypes.error } : {}),
+  } as CardFormValues;
 }
 
 export function validateCard(v: CardFormValues): { error: string } | { row: CardWrite } {
+  const typesError = (v as CardFormValues & { _typesError?: string })._typesError;
+  if (typesError) return { error: typesError };
   if (!v.title) return { error: "Please give the card a title." };
+  if (v.honoree_name.length > 60) return { error: "The birthday person's name is too long (60 characters max)." };
+  let age: number | null = null;
+  if (v.category === "birthday" && v.honoree_age) {
+    age = Number(v.honoree_age);
+    if (!Number.isInteger(age) || age < 0 || age > 130) return { error: "Enter the age as a whole number, like 7." };
+  }
   if (v.title.length > 120) return { error: "That title is too long." };
   if (!v.greeting) return { error: "Please write a greeting." };
   if (v.greeting.length > 500) return { error: "That greeting is too long (500 characters max)." };
@@ -81,15 +122,16 @@ export function validateCard(v: CardFormValues): { error: string } | { row: Card
   if (!isValidTimeZone(v.timezone)) return { error: "Please choose the party's time zone." };
   if (v.special_instructions.length > 1000) return { error: "The special instructions are too long (1,000 characters max)." };
 
+  const giftOn = v.gift_grab_bag || v.gift_secret_santa;
   let budget: number | null = null;
-  if (v.gift_mode !== "none" && v.gift_budget) {
+  if (giftOn && v.gift_budget) {
     budget = Number(v.gift_budget.replace(/,/g, ""));
     if (!Number.isFinite(budget) || budget <= 0 || budget > 100000) {
       return { error: "Enter a gift budget like 25 (or leave it blank)." };
     }
     budget = Math.round(budget * 100) / 100;
   }
-  if (v.gift_mode === "secret_santa" && budget === null) {
+  if (v.gift_secret_santa && budget === null) {
     return { error: "Set a budget limit for the Secret Santa." };
   }
   if (!(CURRENCIES as readonly string[]).includes(v.gift_currency)) return { error: "Choose a currency." };
@@ -102,7 +144,13 @@ export function validateCard(v: CardFormValues): { error: string } | { row: Card
   return {
     row: {
       title: v.title,
+      category: v.category,
       design: v.design,
+      effect: v.effect,
+      effect_intensity: v.effect_intensity,
+      effect_sound: v.effect_sound,
+      honoree_name: v.category === "birthday" ? v.honoree_name || null : null,
+      honoree_age: v.category === "birthday" ? age : null,
       delivery_style: v.delivery_style,
       greeting: v.greeting,
       party_address: v.party_address,
@@ -114,10 +162,12 @@ export function validateCard(v: CardFormValues): { error: string } | { row: Card
       live_room_enabled: v.live_room_enabled,
       in_person: v.in_person,
       virtual_opens_minutes: opens,
-      gift_mode: v.gift_mode,
-      gift_budget: v.gift_mode === "none" ? null : budget,
+      gift_mode: giftModeOf(v.gift_grab_bag, v.gift_secret_santa),
+      gift_grab_bag: v.gift_grab_bag,
+      gift_secret_santa: v.gift_secret_santa,
+      gift_budget: giftOn ? budget : null,
       gift_currency: v.gift_currency,
-      gift_note: v.gift_mode === "none" ? null : v.gift_note || null,
+      gift_note: giftOn ? v.gift_note || null : null,
       ss_delivery: v.ss_delivery,
       ss_send_days_before: days,
     },
@@ -127,6 +177,14 @@ export function validateCard(v: CardFormValues): { error: string } | { row: Card
 /** Card row → form values (edit page). */
 export function cardToFormValues(card: {
   title: string;
+  category?: string | null;
+  effect?: string | null;
+  effect_intensity?: string | null;
+  effect_sound?: boolean | null;
+  honoree_name?: string | null;
+  honoree_age?: number | null;
+  gift_grab_bag?: boolean | null;
+  gift_secret_santa?: boolean | null;
   design: CardDesign;
   delivery_style: DeliveryStyle;
   greeting: string;
@@ -146,9 +204,16 @@ export function cardToFormValues(card: {
   ss_delivery: GiftDelivery;
   ss_send_days_before: number;
 }): CardFormValues {
+  const category = isCategory(card.category) ? card.category : "christmas";
   return {
     title: card.title,
+    category,
     design: card.design,
+    effect: isEffect(card.effect) ? card.effect : categoryOf(category).defaultEffect,
+    effect_intensity: isIntensity(card.effect_intensity) ? card.effect_intensity : "medium",
+    effect_sound: card.effect_sound === true,
+    honoree_name: card.honoree_name ?? "",
+    honoree_age: card.honoree_age == null ? "" : String(card.honoree_age),
     delivery_style: card.delivery_style,
     greeting: card.greeting,
     party_address: card.party_address,
@@ -161,11 +226,15 @@ export function cardToFormValues(card: {
     in_person: card.in_person ?? true,
     virtual_opens_minutes: String(card.virtual_opens_minutes ?? 30),
     gift_mode: card.gift_mode,
+    gift_grab_bag: card.gift_grab_bag ?? card.gift_mode === "grab_bag",
+    gift_secret_santa: card.gift_secret_santa ?? card.gift_mode === "secret_santa",
     gift_budget: card.gift_budget === null ? "" : String(Number(card.gift_budget)),
     gift_currency: card.gift_currency,
     gift_note: card.gift_note ?? "",
     ss_delivery: card.ss_delivery,
     ss_send_days_before: String(card.ss_send_days_before),
     contact_ids: [],
+    invite_types: [],
+    new_guest_type: "0",
   };
 }

@@ -8,13 +8,34 @@ import { CardArt } from "@/components/card-art";
 import { ContactPicker } from "@/components/contact-picker";
 import { Icon, type IconName } from "@/components/icons";
 import { TimezoneSelect } from "@/components/timezone-select";
+import { InviteTypesEditor } from "@/components/invite-types-editor";
+import { OpeningEffect, playOpeningSound } from "@/components/opening-effect";
 import { WhenText } from "@/components/when-text";
-import { defaultCardForm, type CardFormValues } from "@/lib/form-state";
+import { defaultCardForm, type CardFormValues, type InviteTypeDraft } from "@/lib/form-state";
 import { CURRENCIES, grabBagLine } from "@/lib/gift";
-import { DESIGN_LABELS } from "@/lib/rsvp";
-import type { CardDesign, DeliveryStyle, GiftDelivery, GiftMode } from "@/lib/types";
+import { defaultTypeFor, effective, type CardOffers } from "@/lib/invite-types";
+import {
+  CATEGORIES,
+  EFFECTS,
+  INTENSITIES,
+  categoryOf,
+  designsFor,
+  honoreeLine,
+  type CategoryId,
+  type EffectId,
+  type EffectIntensity,
+} from "@/lib/occasions";
+import type { DeliveryStyle, GiftDelivery } from "@/lib/types";
 
-const DESIGNS: CardDesign[] = ["snowman", "christmas_tree"];
+const EFFECT_ICONS: Record<EffectId, IconName> = {
+  snow: "sparkle",
+  sparkles: "star",
+  confetti: "sparkle",
+  gold_dust: "sparkle",
+  petals: "heart",
+  balloons: "smile",
+  none: "x",
+};
 const DELIVERY: { value: DeliveryStyle; title: string; hint: string }[] = [
   {
     value: "animated_envelope",
@@ -26,11 +47,6 @@ const DELIVERY: { value: DeliveryStyle; title: string; hint: string }[] = [
     title: "Straight to the card",
     hint: "Guests see the card as soon as they open the link.",
   },
-];
-const GIFT_MODES: { value: GiftMode; title: string; hint: string; icon: IconName }[] = [
-  { value: "none", title: "None", hint: "No gifts this year.", icon: "x" },
-  { value: "grab_bag", title: "Grab bag", hint: "Everyone brings one wrapped gift.", icon: "gift" },
-  { value: "secret_santa", title: "Secret Santa", hint: "Guests opt in, you draw names.", icon: "shuffle" },
 ];
 
 const OPENS_OPTIONS = [
@@ -90,19 +106,6 @@ function FormatToggle({
   );
 }
 
-type FormContact = { id: string; name: string; email: string | null; phone: string | null };
-
-type Preview = {
-  design: CardDesign;
-  greeting: string;
-  party_date: string;
-  party_time: string;
-  party_address: string;
-  gift_mode: GiftMode;
-  gift_budget: string;
-  gift_currency: string;
-};
-
 function Section({
   title,
   step,
@@ -161,39 +164,116 @@ function OptionCard({
   );
 }
 
+type FormContact = { id: string; name: string; email: string | null; phone: string | null };
+
+function Seg<T extends string>({
+  name,
+  value,
+  options,
+  onChange,
+  label,
+}: {
+  name: string;
+  value: T;
+  options: { id: T; label: string }[];
+  onChange: (next: T) => void;
+  label: string;
+}) {
+  return (
+    <div role="radiogroup" aria-label={label} className="inline-flex rounded-xl bg-cream-50 p-1 ring-1 ring-line/60">
+      {options.map((o) => (
+        <label key={o.id} className="cursor-pointer">
+          <input type="radio" name={name} value={o.id} checked={value === o.id} onChange={() => onChange(o.id)} className="peer sr-only" />
+          <span className="block rounded-lg px-3 py-1.5 text-xs font-semibold text-muted transition peer-checked:bg-white peer-checked:text-pine peer-checked:shadow-sm peer-focus-visible:ring-2 peer-focus-visible:ring-gold/50">
+            {o.label}
+          </span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
 export function CardForm({
   contacts = [],
   mode = "create",
   cardId,
   initialValues,
   giftLocked = false,
+  guestCounts,
 }: {
   contacts?: FormContact[];
   mode?: "create" | "edit";
   cardId?: string;
   initialValues?: CardFormValues;
-  /** Secret Santa draw is locked: the gift mode cannot change. */
+  /** Secret Santa draw is locked: Secret Santa can't be switched off. */
   giftLocked?: boolean;
+  /** Guests per invite type id (edit mode). */
+  guestCounts?: Record<string, number>;
 }) {
   const [state, formAction, pending] = useActionState(mode === "edit" ? updateCard : createCard, {
     error: null,
     values: initialValues ?? defaultCardForm.values,
   });
   const v = state.values;
-  const [giftMode, setGiftMode] = useState<GiftMode>(v.gift_mode);
+  const [category, setCategory] = useState<CategoryId>(v.category);
+  const [design, setDesign] = useState<string>(v.design);
+  const [title, setTitle] = useState(v.title);
+  const [greeting, setGreeting] = useState(v.greeting);
+  const [honoreeName, setHonoreeName] = useState(v.honoree_name);
+  const [honoreeAge, setHonoreeAge] = useState(v.honoree_age);
+  const [effect, setEffect] = useState<EffectId>(v.effect);
+  const [intensity, setIntensity] = useState<EffectIntensity>(v.effect_intensity);
+  const [sound, setSound] = useState(v.effect_sound);
+  const [playKey, setPlayKey] = useState(0);
+  const [grabBag, setGrabBag] = useState(v.gift_grab_bag);
+  const [secretSanta, setSecretSanta] = useState(v.gift_secret_santa || giftLocked);
   const [ssDelivery, setSsDelivery] = useState<GiftDelivery>(v.ss_delivery);
   const [inPerson, setInPerson] = useState(v.in_person);
   const [virtual, setVirtual] = useState(v.live_room_enabled);
-  const [preview, setPreview] = useState<Preview>({
-    design: v.design,
-    greeting: v.greeting,
+  const [types, setTypes] = useState<InviteTypeDraft[]>(() =>
+    v.invite_types.length ? v.invite_types : [defaultTypeFor(v.in_person, v.live_room_enabled)],
+  );
+  const [previewType, setPreviewType] = useState(0);
+  const [newGuestType, setNewGuestType] = useState(v.new_guest_type);
+  const [details, setDetails] = useState({
     party_date: v.party_date,
     party_time: v.party_time,
     party_address: v.party_address,
-    gift_mode: v.gift_mode,
     gift_budget: v.gift_budget,
     gift_currency: v.gift_currency,
   });
+
+  const cat = categoryOf(category);
+  const designs = designsFor(category);
+  const offers: CardOffers = { in_person: inPerson, virtual, grab_bag: grabBag, secret_santa: secretSanta };
+  const giftOn = grabBag || secretSanta;
+  const shownType = types[Math.min(previewType, types.length - 1)] ?? types[0];
+  const shown = shownType ? effective(shownType, offers) : { in_person: inPerson, virtual, sees_address: inPerson, grab_bag: grabBag, secret_santa: secretSanta };
+
+  function chooseCategory(next: CategoryId) {
+    if (next === category) return;
+    const prev = categoryOf(category);
+    const nc = categoryOf(next);
+    // Swap in the new occasion's wording only where the host hasn't typed their own.
+    if (!title.trim() || title === prev.defaultTitle) setTitle(nc.defaultTitle);
+    if (!greeting.trim() || greeting === prev.defaultGreeting) setGreeting(nc.defaultGreeting);
+    if (effect === prev.defaultEffect) setEffect(nc.defaultEffect);
+    if (!designsFor(next).some((d) => d.id === design)) setDesign(designsFor(next)[0].id);
+    setCategory(next);
+  }
+
+  /** Keep a single untouched default type in step with the card's formats. */
+  function setFormats(nextInPerson: boolean, nextVirtual: boolean) {
+    setInPerson(nextInPerson);
+    setVirtual(nextVirtual);
+    if (types.length === 1 && !types[0].id) {
+      const was = defaultTypeFor(inPerson, virtual);
+      const t = types[0];
+      const untouched =
+        t.name === was.name && t.can_attend_in_person === was.can_attend_in_person && t.can_join_virtually === was.can_join_virtually && !t.guest_note;
+      if (untouched) setTypes([defaultTypeFor(nextInPerson, nextVirtual)]);
+    }
+  }
 
   function onFormChange(event: React.FormEvent<HTMLFormElement>) {
     const data = new FormData(event.currentTarget);
@@ -201,48 +281,126 @@ export function CardForm({
       const value = data.get(key);
       return typeof value === "string" ? value : "";
     };
-    setPreview({
-      design: read("design") === "christmas_tree" ? "christmas_tree" : "snowman",
-      greeting: read("greeting"),
+    setDetails({
       party_date: read("party_date"),
       party_time: read("party_time"),
       party_address: read("party_address"),
-      gift_mode: (read("gift_mode") || giftMode) as GiftMode,
       gift_budget: read("gift_budget"),
       gift_currency: read("gift_currency") || "USD",
     });
   }
 
+  function preview() {
+    setPlayKey((k) => k + 1);
+    if (sound) playOpeningSound(effect);
+  }
+
   const cancelHref = mode === "edit" && cardId ? `/cards/${cardId}` : "/cards";
+  const ageNum = /^\d{1,3}$/.test(honoreeAge) ? Number(honoreeAge) : null;
+  const honoree = honoreeLine(category, honoreeName, ageNum);
+  let step = 0;
 
   return (
     <form action={formAction} onChange={onFormChange} className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
       {cardId && <input type="hidden" name="card_id" value={cardId} />}
-      {giftLocked && <input type="hidden" name="gift_mode" value={giftMode} />}
+      <input type="hidden" name="category" value={category} />
+      <input type="hidden" name="invite_types" value={JSON.stringify(types)} />
+      {giftLocked && <input type="hidden" name="gift_secret_santa" value="on" />}
       <div className="min-w-0 space-y-6">
-        <Section step={1} title="Card">
-          <label className="field-label">
-            Title <span className="font-normal text-muted">(only you see this)</span>
-            <input name="title" required maxLength={120} defaultValue={v.title} className="input" />
-          </label>
+        <Section step={++step} title="Occasion and design">
+          <fieldset>
+            <legend className="field-label">Occasion</legend>
+            <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {CATEGORIES.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  aria-pressed={category === c.id}
+                  onClick={() => chooseCategory(c.id)}
+                  className={`flex items-center gap-3 rounded-2xl border-2 p-2.5 text-left transition ${
+                    category === c.id ? "border-berry bg-white shadow-card" : "border-line/60 bg-cream-50 hover:border-pine/40"
+                  }`}
+                >
+                  <CardArt design={designsFor(c.id)[0].id} age={7} className="h-11 w-11 shrink-0 rounded-lg" />
+                  <span className="min-w-0">
+                    <span className="block text-sm leading-tight font-semibold">{c.label}</span>
+                    <span className="block truncate text-[11px] text-muted">{c.blurb}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          </fieldset>
+
+          {cat.honoree && (
+            <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_8rem]">
+              <label className="field-label">
+                Whose birthday?
+                <input
+                  name="honoree_name"
+                  value={honoreeName}
+                  onChange={(e) => setHonoreeName(e.target.value)}
+                  maxLength={60}
+                  placeholder="Maya"
+                  className="input"
+                />
+              </label>
+              <label className="field-label">
+                Turning <span className="font-normal text-muted">(optional)</span>
+                <input
+                  name="honoree_age"
+                  value={honoreeAge}
+                  onChange={(e) => setHonoreeAge(e.target.value.replace(/\D/g, "").slice(0, 3))}
+                  inputMode="numeric"
+                  placeholder="7"
+                  className="input"
+                />
+              </label>
+            </div>
+          )}
 
           <fieldset>
             <legend className="field-label">Design</legend>
-            <div className="mt-2 grid grid-cols-2 gap-3">
-              {DESIGNS.map((design) => (
-                <label key={design} className="cursor-pointer">
-                  <input type="radio" name="design" value={design} defaultChecked={v.design === design} className="peer sr-only" />
-                  <span className="flex flex-col items-center gap-2 rounded-2xl border-2 border-line/70 bg-cream-50 p-3 text-sm font-semibold transition peer-checked:border-berry peer-checked:bg-white peer-checked:shadow-card peer-focus-visible:ring-4 peer-focus-visible:ring-gold/40">
-                    <CardArt design={design} className="h-28 w-28 rounded-xl" />
-                    {DESIGN_LABELS[design]}
+            <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3">
+              {designs.map((d) => (
+                <label key={d.id} className="cursor-pointer">
+                  <input
+                    type="radio"
+                    name="design"
+                    value={d.id}
+                    checked={design === d.id}
+                    onChange={() => setDesign(d.id)}
+                    className="peer sr-only"
+                  />
+                  <span className="flex flex-col items-center gap-2 rounded-2xl border-2 border-line/70 bg-cream-50 p-2.5 text-center text-xs font-semibold transition peer-checked:border-berry peer-checked:bg-white peer-checked:shadow-card peer-focus-visible:ring-4 peer-focus-visible:ring-gold/40">
+                    <CardArt design={d.id} age={ageNum} name={honoreeName || null} className="aspect-square w-full rounded-xl" />
+                    {d.label}
                   </span>
                 </label>
               ))}
             </div>
           </fieldset>
 
+          <label className="field-label">
+            Title <span className="font-normal text-muted">(shown small above the card)</span>
+            <input name="title" required maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} className="input" />
+          </label>
+          <label className="field-label">
+            Greeting
+            <textarea
+              name="greeting"
+              required
+              rows={2}
+              maxLength={500}
+              value={greeting}
+              onChange={(e) => setGreeting(e.target.value)}
+              className="input"
+            />
+          </label>
+        </Section>
+
+        <Section step={++step} title="The opening" hint="What guests see the moment they open their link.">
           <fieldset>
-            <legend className="field-label">How guests open it</legend>
+            <legend className="field-label">Presentation</legend>
             <div className="mt-2 grid gap-3 sm:grid-cols-2">
               {DELIVERY.map((option) => (
                 <OptionCard key={option.value} name="delivery_style" value={option.value} checked={v.delivery_style === option.value}>
@@ -255,14 +413,54 @@ export function CardForm({
               ))}
             </div>
           </fieldset>
-
-          <label className="field-label">
-            Greeting
-            <textarea name="greeting" required rows={2} maxLength={500} defaultValue={v.greeting} className="input" />
-          </label>
+          <fieldset>
+            <legend className="field-label">Opening effect</legend>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {EFFECTS.map((e) => (
+                <label key={e.id} className="cursor-pointer">
+                  <input
+                    type="radio"
+                    name="effect"
+                    value={e.id}
+                    checked={effect === e.id}
+                    onChange={() => setEffect(e.id)}
+                    className="peer sr-only"
+                  />
+                  <span className="flex items-center gap-1.5 rounded-full border border-line/70 bg-cream-50 px-3.5 py-2 text-sm font-semibold text-pine transition peer-checked:border-pine peer-checked:bg-pine peer-checked:text-cream peer-focus-visible:ring-4 peer-focus-visible:ring-gold/40">
+                    <Icon name={EFFECT_ICONS[e.id]} className="h-3.5 w-3.5" />
+                    {e.label}
+                  </span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          {effect !== "none" && (
+            <div className="flex flex-wrap items-center gap-4">
+              <Seg name="effect_intensity" value={intensity} options={INTENSITIES} onChange={setIntensity} label="Intensity" />
+              <label className="flex cursor-pointer items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  name="effect_sound"
+                  checked={sound}
+                  onChange={(e) => setSound(e.target.checked)}
+                  className="h-4 w-4 accent-[var(--color-pine)]"
+                />
+                <Icon name="volume" className="h-4 w-4 text-berry" />
+                Soft chime when it opens
+              </label>
+              <button type="button" onClick={preview} className="btn btn-sm btn-outline">
+                <Icon name="play" className="h-3.5 w-3.5" />
+                Preview opening
+              </button>
+            </div>
+          )}
+          {effect === "none" && <input type="hidden" name="effect_intensity" value={intensity} />}
+          <p className="text-xs text-muted">
+            Sound is off unless you turn it on, and only plays after the guest taps. Guests who prefer reduced motion see a still card.
+          </p>
         </Section>
 
-        <Section step={2} title="When and where" hint="Invite the people you love, near and far.">
+        <Section step={++step} title="When and where" hint="Invite the people you love, near and far.">
           <div className="grid gap-4 sm:grid-cols-3">
             <label className="field-label">
               Date
@@ -280,15 +478,16 @@ export function CardForm({
           <label className="field-label">
             Time zone
             <TimezoneSelect defaultValue={v.timezone} />
+            <span className="mt-1 block text-xs font-normal text-muted">Guests in other time zones also see the time in their own.</span>
           </label>
           <fieldset>
             <legend className="field-label">How will everyone gather?</legend>
-            <p className="mt-0.5 text-xs text-muted">Pick one or both. Guests choose how they&apos;ll join when they RSVP.</p>
+            <p className="mt-0.5 text-xs text-muted">Pick one or both. Invite types below decide who gets which.</p>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <FormatToggle
                 name="in_person"
                 checked={inPerson}
-                onChange={setInPerson}
+                onChange={(next) => setFormats(next, virtual)}
                 icon="pin"
                 title="In person"
                 hint="At your home or a venue."
@@ -304,15 +503,19 @@ export function CardForm({
                     className="input"
                     placeholder={"12 Holly Lane\nMaplewood, NJ"}
                   />
+                  <span className="mt-1 flex items-center gap-1.5 text-xs font-normal text-muted">
+                    <Icon name="lock" className="h-3 w-3" />
+                    Only sent to invite types that include in person. Virtual guests never receive it.
+                  </span>
                 </label>
               </FormatToggle>
               <FormatToggle
                 name="live_room_enabled"
                 checked={virtual}
-                onChange={setVirtual}
+                onChange={(next) => setFormats(inPerson, next)}
                 icon="video"
                 title="Add a virtual gathering"
-                hint="A private video room for family who can't be there. It closes when the party ends."
+                hint="A cozy private video room for family who can't be there. It closes when the party ends."
               >
                 <label className="field-label">
                   Room opens
@@ -335,41 +538,55 @@ export function CardForm({
             {!virtual && <input type="hidden" name="virtual_opens_minutes" value={v.virtual_opens_minutes} />}
           </fieldset>
           <label className="field-label">
-            Special instructions <span className="font-normal text-muted">(optional, e.g. parking or what to bring)</span>
-            <textarea name="special_instructions" rows={2} maxLength={1000} defaultValue={v.special_instructions} className="input" />
+            Special instructions <span className="font-normal text-muted">(optional, shown to every guest)</span>
+            <textarea
+              name="special_instructions"
+              rows={2}
+              maxLength={1000}
+              defaultValue={v.special_instructions}
+              className="input"
+              placeholder={inPerson ? "Dress cozy! Bring a dish to share." : "Grab a mug of cocoa and join us."}
+            />
+            <span className="mt-1 block text-xs font-normal text-muted">
+              Directions or parking for in-person guests? Put them in the in-person invite type&apos;s note instead.
+            </span>
           </label>
         </Section>
 
-        <Section step={3} title="Gift exchange" hint="Shown on every invitation. You can change this until names are locked.">
-          <div className="grid gap-3 sm:grid-cols-3">
-            {GIFT_MODES.map((option) => (
-              <OptionCard
-                key={option.value}
-                name={giftLocked ? "gift_mode_locked" : "gift_mode"}
-                value={option.value}
-                checked={v.gift_mode === option.value}
-                onSelect={() => setGiftMode(option.value)}
-                disabled={giftLocked && option.value !== giftMode}
-              >
-                <span className="flex items-center gap-2 font-semibold">
-                  <Icon name={option.icon} className="h-4 w-4 text-berry" />
-                  {option.title}
-                </span>
-                <span className="mt-1 block text-xs leading-relaxed text-muted">{option.hint}</span>
-              </OptionCard>
-            ))}
+        <Section step={++step} title="Gift exchange" hint="Optional. Choose which invite types take part in the next step.">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <FormatToggle
+              name="gift_grab_bag"
+              checked={grabBag}
+              onChange={setGrabBag}
+              icon="gift"
+              title="Grab bag"
+              hint="Everyone at the party brings one wrapped gift."
+            />
+            <FormatToggle
+              name={giftLocked ? "gift_secret_santa_locked" : "gift_secret_santa"}
+              checked={secretSanta}
+              onChange={(next) => !giftLocked && setSecretSanta(next)}
+              icon="shuffle"
+              title="Secret Santa"
+              hint={
+                category === "christmas"
+                  ? "Guests opt in, you draw names. Far-away guests can share a mailing address."
+                  : "A secret gift swap: guests opt in, you draw names."
+              }
+            />
           </div>
           {giftLocked && (
             <p className="flex items-center gap-2 rounded-xl bg-parchment/70 px-4 py-2.5 text-sm text-muted">
               <Icon name="lock" className="h-4 w-4 text-berry" />
-              Names are locked, so the gift exchange type can&apos;t change. Reset the draw on the card page to change it.
+              Names are locked, so Secret Santa stays on. Reset the draw on the card page to change it.
             </p>
           )}
 
-          {giftMode !== "none" && (
+          {giftOn && (
             <div className="grid gap-4 sm:grid-cols-[12rem_minmax(0,1fr)]">
               <label className="field-label">
-                {giftMode === "secret_santa" ? "Budget limit" : "Budget"}
+                {secretSanta ? "Budget limit" : "Budget"}
                 <span className="mt-1 flex overflow-hidden rounded-xl border border-line/80 bg-white focus-within:border-pine focus-within:ring-4 focus-within:ring-pine/10">
                   <select
                     name="gift_currency"
@@ -386,7 +603,7 @@ export function CardForm({
                     inputMode="decimal"
                     placeholder="25"
                     defaultValue={v.gift_budget}
-                    required={giftMode === "secret_santa"}
+                    required={secretSanta}
                     className="w-full min-w-0 px-3 py-2.5 outline-none"
                   />
                 </span>
@@ -397,14 +614,14 @@ export function CardForm({
                   name="gift_note"
                   maxLength={300}
                   defaultValue={v.gift_note}
-                  placeholder={giftMode === "grab_bag" ? "Cozy things: mugs, socks, cocoa" : "Handmade gifts welcome"}
+                  placeholder={secretSanta ? "Handmade gifts welcome" : "Cozy things: mugs, socks, cocoa"}
                   className="input"
                 />
               </label>
             </div>
           )}
 
-          {giftMode === "secret_santa" && (
+          {secretSanta && (
             <div className="space-y-4 rounded-2xl border border-line/60 bg-cream-50/70 p-4">
               <p className="text-sm font-semibold">How should guests get their match?</p>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -423,7 +640,7 @@ export function CardForm({
                     Email and text them
                   </span>
                   <span className="mt-1 block text-xs leading-relaxed text-muted">
-                    We send each guest a link to their reveal, plus a reminder 3 days before.
+                    We email each guest a link to their reveal, plus a reminder 3 days before. Texts go only to guests who opted in.
                   </span>
                 </OptionCard>
               </div>
@@ -441,24 +658,50 @@ export function CardForm({
                     />
                     days before the party
                   </span>
-                  <span className="mt-1 block text-xs font-normal text-muted">
-                    Sent once names are locked, to each participant&apos;s saved email and phone.
-                  </span>
                 </label>
               ) : (
                 <input type="hidden" name="ss_send_days_before" value={v.ss_send_days_before} />
               )}
             </div>
           )}
+          {!secretSanta && (
+            <>
+              <input type="hidden" name="ss_delivery" value={ssDelivery} />
+              <input type="hidden" name="ss_send_days_before" value={v.ss_send_days_before} />
+            </>
+          )}
         </Section>
 
+        <section id="invite-types" className="scroll-mt-24">
+          <Section
+            step={++step}
+            title="Who gets what"
+            hint="Invite types let one card send different invitations: who sees the address, who joins by video, and who's in the gift exchange."
+          >
+            <InviteTypesEditor types={types} onChange={setTypes} offers={offers} guestCounts={guestCounts} />
+          </Section>
+        </section>
+
         {mode === "create" && (
-          <Section step={4} title="Guests">
+          <Section step={++step} title="Guests">
             {contacts.length > 0 ? (
               <>
                 <p className="-mt-2 text-sm text-muted">
                   Pick who to invite now. Each guest gets their own private link, and you can add more later.
                 </p>
+                {types.length > 1 && (
+                  <label className="field-label">
+                    Invite them as
+                    <select name="new_guest_type" value={newGuestType} onChange={(e) => setNewGuestType(e.target.value)} className="input">
+                      {types.map((t, i) => (
+                        <option key={i} value={String(i)}>
+                          {t.name || `Type ${i + 1}`}
+                        </option>
+                      ))}
+                    </select>
+                    <span className="mt-1 block text-xs font-normal text-muted">You can change anyone&apos;s type later on the card page.</span>
+                  </label>
+                )}
                 <ContactPicker contacts={contacts} defaultSelected={v.contact_ids} />
               </>
             ) : (
@@ -491,37 +734,83 @@ export function CardForm({
 
       {/* Live preview */}
       <aside className="lg:sticky lg:top-24">
-        <p className="eyebrow mb-3">Live preview</p>
-        <div className="rounded-[1.6rem] bg-cream p-1.5 shadow-lift ring-1 ring-gold/40">
-          <div className="rounded-[1.25rem] border border-gold/40 bg-white/40 px-5 pt-6 pb-6 text-center">
-            <p className="text-[10px] font-semibold tracking-[0.3em] text-berry uppercase">You&apos;re invited</p>
-            <CardArt design={preview.design} className="mx-auto mt-4 h-36 w-36 rounded-2xl shadow-md ring-2 ring-gold/40" />
-            <p className="mt-4 font-display text-2xl leading-snug text-pine">{preview.greeting.trim() || "Your greeting"}</p>
-            <div className="mt-4 rounded-xl bg-pine px-3 py-2.5 text-cream">
-              <p className="text-[10px] font-semibold tracking-[0.2em] text-gold-300 uppercase">When</p>
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <p className="eyebrow">Live preview</p>
+          {effect !== "none" && (
+            <button type="button" onClick={preview} className="inline-flex items-center gap-1 text-xs font-semibold text-berry hover:underline">
+              <Icon name="play" className="h-3 w-3" />
+              Play opening
+            </button>
+          )}
+        </div>
+        {types.length > 1 && (
+          <label className="mb-3 flex items-center gap-2 text-xs whitespace-nowrap text-muted">
+            Preview as
+            <select
+              value={String(Math.min(previewType, types.length - 1))}
+              onChange={(e) => setPreviewType(Number(e.target.value))}
+              className="input mt-0 py-1.5 text-xs"
+            >
+              {types.map((t, i) => (
+                <option key={i} value={i}>
+                  {t.name || `Type ${i + 1}`}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <div className="relative overflow-hidden rounded-[1.6rem] p-1.5 shadow-lift ring-1 ring-gold/40" style={{ background: cat.theme.pageBg }}>
+          <div className="rounded-[1.25rem] border border-gold/40 bg-cream px-5 pt-6 pb-6 text-center">
+            <p className="text-[10px] font-semibold tracking-[0.3em] uppercase" style={{ color: cat.theme.accent }}>
+              {cat.eyebrow}
+            </p>
+            {title.trim() && <p className="mt-1 text-sm text-pine/70">{title}</p>}
+            <CardArt design={design} age={ageNum} name={honoreeName || null} className="mx-auto mt-4 h-36 w-36 rounded-2xl shadow-md ring-2 ring-gold/40" />
+            {honoree && <p className="mt-3 font-display text-lg font-semibold text-pine">{honoree}</p>}
+            <p className="mt-3 font-display text-2xl leading-snug text-pine">{greeting.trim() || "Your greeting"}</p>
+            <div className="mt-4 rounded-xl px-3 py-2.5" style={{ background: cat.theme.panel, color: cat.theme.panelText }}>
+              <p className="text-[10px] font-semibold tracking-[0.2em] uppercase" style={{ color: cat.theme.panelLabel }}>
+                When
+              </p>
               <p className="mt-0.5 font-display text-lg">
-                {preview.party_date ? (
-                  <WhenText date={preview.party_date} time={preview.party_time || null} />
+                {details.party_date ? (
+                  <WhenText date={details.party_date} time={details.party_time || null} />
                 ) : (
-                  <span className="text-cream/60">Pick a date</span>
+                  <span className="opacity-60">Pick a date</span>
                 )}
               </p>
             </div>
-            {inPerson && (
-              <p className="mt-3 text-sm whitespace-pre-wrap text-muted">{preview.party_address.trim() || "Party address"}</p>
-            )}
-            {virtual && (
+            {shown.sees_address ? (
+              <p className="mt-3 text-sm whitespace-pre-wrap text-muted">{details.party_address.trim() || "Party address"}</p>
+            ) : inPerson ? (
+              <p className="mt-3 rounded-xl bg-frost/10 px-3 py-2 text-xs text-frost">Virtual invitation: no address shown</p>
+            ) : null}
+            {shown.virtual && (
               <p className="mt-3 flex items-center justify-center gap-2 rounded-xl bg-frost/10 px-3 py-2 text-xs font-medium text-frost">
                 <Icon name="video" className="h-3.5 w-3.5" />
-                {inPerson ? "Join in person or virtually" : "A virtual gathering"}
+                {shown.in_person ? "In person, with a virtual backup" : "Joining by video"}
               </p>
             )}
-            {giftMode !== "none" && (
+            {shown.grab_bag && (
               <p className="mt-3 flex items-center justify-center gap-2 rounded-xl bg-parchment/80 px-3 py-2 text-xs font-medium text-pine">
-                <Icon name={giftMode === "secret_santa" ? "shuffle" : "gift"} className="h-3.5 w-3.5 text-berry" />
-                {giftMode === "secret_santa" ? "Secret Santa" : grabBagLine(preview.gift_budget, preview.gift_currency)}
+                <Icon name="gift" className="h-3.5 w-3.5 text-berry" />
+                {grabBagLine(details.gift_budget, details.gift_currency)}
               </p>
             )}
+            {shown.secret_santa && (
+              <p className="mt-3 flex items-center justify-center gap-2 rounded-xl bg-parchment/80 px-3 py-2 text-xs font-medium text-pine">
+                <Icon name="shuffle" className="h-3.5 w-3.5 text-berry" />
+                Secret Santa
+              </p>
+            )}
+            {shownType?.guest_note.trim() && (
+              <p className="mt-3 rounded-xl bg-parchment/70 px-3 py-2 text-left text-xs whitespace-pre-wrap text-pine">
+                {shownType.guest_note}
+              </p>
+            )}
+          </div>
+          <div className="pointer-events-none absolute inset-0 z-10">
+            <OpeningEffect effect={effect} intensity={intensity} playKey={playKey} contained origin={{ x: 0.5, y: 0.3 }} />
           </div>
         </div>
       </aside>

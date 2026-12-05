@@ -321,6 +321,16 @@ export function LoginForm() {
           </p>
         )}
 
+        {mode === "signup" && (
+          <label className="flex cursor-pointer items-start gap-2.5 text-xs leading-relaxed text-muted">
+            <input type="checkbox" required name="terms" className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-pine)]" />
+            <span>
+              I&apos;m 13 or older and agree to the{" "}
+              <Link href="/terms" target="_blank" className="font-semibold text-berry hover:underline">Terms</Link> and{" "}
+              <Link href="/privacy" target="_blank" className="font-semibold text-berry hover:underline">Privacy Policy</Link>.
+            </span>
+          </label>
+        )}
         <button type="submit" disabled={pending} className="btn btn-primary w-full py-3">
           {pending ? copy.busy : copy.cta}
         </button>

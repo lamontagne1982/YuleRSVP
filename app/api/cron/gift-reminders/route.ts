@@ -3,6 +3,9 @@ import { NextResponse, type NextRequest } from "next/server";
 import { emailConfigured, emailSiteUrl, sendEmail, type SendResult } from "@/lib/email/resend";
 import { sendSms, smsConfigured, toE164 } from "@/lib/messaging/providers";
 import { giftEmailHtml, giftEmailText, giftSms, giftSubject, type DueSend } from "@/lib/messaging/gift-messages";
+import { partyDaySms } from "@/lib/messaging/sms-copy";
+import { formatPartyTime } from "@/lib/format";
+import { timeZoneAbbreviation } from "@/lib/party-time";
 import { createJobClient } from "@/lib/supabase/job";
 
 export const maxDuration = 60;
@@ -15,8 +18,11 @@ function authorized(request: NextRequest, secret: string): boolean {
 }
 
 /**
- * Daily Vercel Cron: sends Secret Santa matches N days before each party and a
- * reminder 3 days before. Claims are recorded in gift_sends, so a send never repeats.
+ * Daily Vercel Cron: sends Secret Santa matches N days before each party, a
+ * reminder 3 days before, and a party-day text to guests who opted in to texts.
+ * Claims are recorded in gift_sends, so a send never repeats. The database only
+ * returns guest-consented phone numbers that haven't replied STOP, and emails
+ * that haven't unsubscribed.
  */
 export async function GET(request: NextRequest) {
   const secret = process.env.CRON_SECRET;
@@ -52,15 +58,28 @@ export async function GET(request: NextRequest) {
 
   for (const item of due) {
     const link = `${origin}/invite/${encodeURIComponent(item.token)}`;
+    const unsubscribe = `${origin}/optout/${encodeURIComponent(item.token)}`;
     let result: SendResult;
-    if (item.channel === "email" && item.to_email) {
+    if (item.kind === "party_day") {
+      const to = item.channel === "sms" && item.to_phone ? toE164(item.to_phone) : null;
+      const when = item.party_time
+        ? `at ${formatPartyTime(item.party_time)} ${timeZoneAbbreviation(item.timezone, Date.now())}`
+        : "today";
+      result = to
+        ? await sendSms({
+            to,
+            body: partyDaySms({ title: item.title || "The party", when, virtual: item.attend_mode === "virtual", opensMinutes: item.virtual_opens_minutes ?? 30, link }),
+          })
+        : { ok: false, error: "No consented phone" };
+    } else if (item.channel === "email" && item.to_email) {
       result = await sendEmail(
         {
           to: item.to_email,
           subject: giftSubject(item),
-          html: giftEmailHtml(item, link),
-          text: giftEmailText(item, link),
+          html: giftEmailHtml(item, link, unsubscribe),
+          text: `${giftEmailText(item, link)}\n\nUnsubscribe: ${unsubscribe}`,
           tags: [{ name: "category", value: item.kind === "match" ? "secret_santa_match" : "secret_santa_reminder" }],
+          unsubscribeUrl: unsubscribe,
         },
         `gift-${item.send_id}`,
       );

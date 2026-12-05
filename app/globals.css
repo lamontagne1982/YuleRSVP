@@ -486,3 +486,78 @@ body:has([data-live-shell]) [data-toaster] {
   from { opacity: 0; transform: translateY(8px) scale(0.98); }
   to { opacity: 1; transform: none; }
 }
+
+/* v6: category-themed envelopes (Christmas keeps the original kraft + red wax). */
+.env-stage[data-themed] .env-back {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--env-edge) 85%, #000 8%) 0%, var(--env-edge) 60%, color-mix(in srgb, var(--env-paper) 40%, var(--env-edge)) 100%);
+}
+.env-stage[data-themed] .env-front-paper {
+  background: linear-gradient(170deg, var(--env-paper) 0%, color-mix(in srgb, var(--env-paper) 60%, var(--env-edge)) 55%, var(--env-edge) 100%);
+}
+.env-stage[data-themed] .env-flap {
+  background: linear-gradient(180deg, var(--env-paper) 0%, color-mix(in srgb, var(--env-paper) 50%, var(--env-edge)) 100%);
+}
+.env-stage[data-themed] .env-seal {
+  background: radial-gradient(circle at 34% 30%, color-mix(in srgb, var(--env-seal) 70%, #fff) 0%, var(--env-seal) 55%, color-mix(in srgb, var(--env-seal) 70%, #000) 100%);
+}
+
+/* Guest tips and type banner */
+.invite-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  border-radius: 9999px;
+  padding: 0.25rem 0.7rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+/* Tutorial spotlight */
+.tour-ring {
+  box-shadow: 0 0 0 4px rgb(242 217 122 / 0.9), 0 0 0 9999px rgb(10 24 17 / 0.55);
+  border-radius: 1rem;
+  transition: all 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .tour-ring {
+    transition: none;
+  }
+}
+
+/* v6 party room */
+.room-mini-btn {
+  display: inline-flex;
+  height: 1.9rem;
+  width: 1.9rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  background: rgb(255 255 255 / 0.08);
+  color: var(--color-cream);
+  transition: background 0.15s;
+}
+.room-mini-btn:hover {
+  background: rgb(255 255 255 / 0.18);
+}
+.room-mini-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgb(242 217 122 / 0.6);
+}
+.room-glow {
+  background:
+    radial-gradient(60% 40% at 50% 108%, rgb(222 140 60 / 0.28), transparent 70%),
+    radial-gradient(ellipse at top, rgb(45 92 69 / 0.45), transparent 60%);
+}
+.room-lights {
+  background-image: radial-gradient(circle, rgb(255 214 130 / 0.85) 0 2px, transparent 3px);
+  background-size: 46px 14px;
+  background-repeat: repeat-x;
+  mask-image: linear-gradient(90deg, transparent, #000 15%, #000 85%, transparent);
+  opacity: 0.55;
+}
+.room-strip {
+  scrollbar-width: none;
+}
+.room-strip::-webkit-scrollbar {
+  display: none;
+}

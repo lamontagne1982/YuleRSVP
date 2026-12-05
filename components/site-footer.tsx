@@ -4,7 +4,7 @@ import { Logo } from "@/components/logo";
 export function SiteFooter() {
   return (
     <footer className="bg-pine-950 text-cream/70">
-      <div className="mx-auto grid max-w-6xl gap-8 px-4 py-12 sm:px-6 md:grid-cols-[1.4fr_1fr_1fr]">
+      <div className="mx-auto grid max-w-6xl gap-8 px-4 py-12 sm:px-6 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
         <div>
           <Logo tone="light" size="md" />
           <p className="mt-4 max-w-xs text-sm leading-relaxed">
@@ -54,6 +54,14 @@ export function SiteFooter() {
                 Dashboard
               </Link>
             </li>
+          </ul>
+        </div>
+        <div>
+          <p className="text-xs font-semibold tracking-[0.2em] text-gold-300 uppercase">Legal</p>
+          <ul className="mt-3 space-y-2 text-sm">
+            <li><Link href="/privacy" className="hover:text-cream">Privacy</Link></li>
+            <li><Link href="/terms" className="hover:text-cream">Terms</Link></li>
+            <li><Link href="/sms-terms" className="hover:text-cream">SMS terms</Link></li>
           </ul>
         </div>
       </div>

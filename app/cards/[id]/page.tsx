@@ -10,6 +10,9 @@ import { ConfirmButton } from "@/components/confirm-button";
 import { FlashToast } from "@/components/flash-toast";
 import { GiftHostPanel, type GiftPairing, type GiftSendRow } from "@/components/gift-host-panel";
 import { GuestShareLinks } from "@/components/guest-share-links";
+import { GuestTypeSelect } from "@/components/guest-type-select";
+import { InviteGroupsPanel } from "@/components/invite-groups-panel";
+import { PartyPlan } from "@/components/party-plan";
 import { HostShell } from "@/components/host-shell";
 import { BulkInviteEmailButton, EmailedStamp, InviteEmailButton } from "@/components/invite-email";
 import { Icon } from "@/components/icons";
@@ -28,6 +31,9 @@ import { isSchemaOutdated } from "@/lib/db-error";
 import { isLiveConfigured } from "@/lib/live-config";
 import { formatZonedTime, opensMinutes, partyWindow, timeZoneCity } from "@/lib/party-time";
 import { listContacts } from "@/lib/queries";
+import { effective, typeBadges, type CardOffers } from "@/lib/invite-types";
+import { loadInviteTypes } from "@/lib/invite-types-server";
+import { categoryOf, honoreeLine } from "@/lib/occasions";
 import {
   DELIVERY_LABELS,
   DESIGN_LABELS,
@@ -52,6 +58,10 @@ type GuestRow = {
   gift_opt_in: boolean;
   last_emailed_at: string | null;
   email_send_count: number;
+  invite_type_id: string | null;
+  sms_opt_in_at: string | null;
+  sms_opt_out_at: string | null;
+  guest_erased_at: string | null;
   contacts:
     | { email: string | null; phone: string | null }
     | { email: string | null; phone: string | null }[]
@@ -63,6 +73,10 @@ const NOTICES: Record<string, { text: string; tone: "success" | "error" }> = {
   created: { text: "Card created. Now share each guest's link.", tone: "success" },
   saved: { text: "Changes saved", tone: "success" },
   removed: { text: "Guest removed", tone: "success" },
+  types_failed: {
+    text: "Card created, but the invite types couldn't be saved. Open Edit to set them up.",
+    tone: "error",
+  },
   invites_failed: {
     text: "Card created, but some guests couldn't be added. Try adding them below.",
     tone: "error",
@@ -115,12 +129,12 @@ async function CardDetail({ params, searchParams }: PageProps) {
 
   const { supabase, email: hostEmail } = await requireUser();
 
-  const [cardRes, guestsRes, contactsRes, origin, pairingsRes, sendsRes] = await Promise.all([
+  const [cardRes, guestsRes, contactsRes, origin, pairingsRes, sendsRes, inviteTypes, optOutsRes] = await Promise.all([
     supabase.from("cards").select("*").eq("id", id).maybeSingle<Card>(),
     supabase
       .from("invitations")
       .select(
-        "id, token, recipient_name, contact_id, created_at, gift_opt_in, last_emailed_at, email_send_count, contacts(email, phone), responses(status, attend_mode, note, responded_at)",
+        "id, token, recipient_name, contact_id, created_at, gift_opt_in, last_emailed_at, email_send_count, invite_type_id, sms_opt_in_at, sms_opt_out_at, guest_erased_at, contacts(email, phone), responses(status, attend_mode, note, responded_at)",
       )
       .eq("card_id", id)
       .order("created_at", { ascending: true })
@@ -140,6 +154,8 @@ async function CardDetail({ params, searchParams }: PageProps) {
       .order("updated_at", { ascending: false })
       .limit(50)
       .returns<(Omit<GiftSendRow, "guest"> & { invitation_id: string })[]>(),
+    loadInviteTypes(supabase, id),
+    supabase.rpc("card_email_opt_outs", { p_card_id: id }),
   ]);
 
   if (isSchemaOutdated(cardRes.error) || isSchemaOutdated(guestsRes.error)) {
@@ -172,6 +188,22 @@ async function CardDetail({ params, searchParams }: PageProps) {
     .sort((a, b) => a.giver.localeCompare(b.giver));
   const sends: GiftSendRow[] = (sendsRes.data ?? []).map((s) => ({ ...s, guest: nameOf.get(s.invitation_id) ?? "Guest" }));
   const liveHref = `/cards/${card.id}/live`;
+  const optedOut = new Set(((optOutsRes.data ?? []) as (string | { card_email_opt_outs: string })[]).map((r) => (typeof r === "string" ? r : r.card_email_opt_outs)));
+  const offers: CardOffers = {
+    in_person: inPerson,
+    virtual: card.live_room_enabled,
+    grab_bag: card.gift_grab_bag ?? card.gift_mode === "grab_bag",
+    secret_santa: card.gift_secret_santa ?? card.gift_mode === "secret_santa",
+  };
+  const typeById = new Map(inviteTypes.map((t) => [t.id, t]));
+  const defaultTypeId = inviteTypes.find((t) => t.is_default)?.id ?? inviteTypes[0]?.id ?? null;
+  const typeOf = (g: GuestRow) => typeById.get(g.invite_type_id ?? defaultTypeId ?? "") ?? null;
+  const cat = categoryOf(card.category);
+  const honoree = honoreeLine(cat.id, card.honoree_name, card.honoree_age);
+  const virtualOnlyGuests = guests.filter((g) => {
+    const t = typeOf(g);
+    return t ? !effective(t, offers).sees_address : false;
+  }).length;
 
   return (
     <HostShell
@@ -231,6 +263,12 @@ async function CardDetail({ params, searchParams }: PageProps) {
                 {inPerson && (
                   <DetailRow icon="pin" label="Where">
                     <span className="whitespace-pre-wrap">{card.party_address}</span>
+                    {virtualOnlyGuests > 0 && (
+                      <span className="mt-1 flex items-center gap-1.5 text-xs text-muted">
+                        <Icon name="lock" className="h-3 w-3" />
+                        Hidden from {virtualOnlyGuests} virtual-only {virtualOnlyGuests === 1 ? "guest" : "guests"}
+                      </span>
+                    )}
                   </DetailRow>
                 )}
                 {card.live_room_enabled && (
@@ -245,7 +283,9 @@ async function CardDetail({ params, searchParams }: PageProps) {
                 )}
               </dl>
               <div className="mt-6 flex flex-wrap gap-2">
-                <span className="chip">{DESIGN_LABELS[card.design]}</span>
+                <span className="chip">{cat.label}</span>
+                <span className="chip">{DESIGN_LABELS[card.design] ?? "Card"}</span>
+                {honoree && <span className="chip border-berry/20 bg-berry/5 text-berry">{honoree}</span>}
                 <span className="chip">
                   <Icon
                     name={card.delivery_style === "animated_envelope" ? "envelope" : "eye"}
@@ -405,8 +445,32 @@ async function CardDetail({ params, searchParams }: PageProps) {
               </p>
             )}
           </section>
-          <TrackSantaCompactLink from={`/cards/${card.id}`} />
+          {cat.santaTracker && <TrackSantaCompactLink from={`/cards/${card.id}`} />}
         </div>
+      </div>
+
+      {/* Invite types + day-of plan */}
+      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <InviteGroupsPanel
+          cardId={card.id}
+          types={inviteTypes}
+          offers={offers}
+          guests={guests.map((g) => {
+            const t = typeOf(g);
+            const r = first(g.responses);
+            const e = t ? effective(t, offers) : null;
+            const mismatch = !!e && r?.status === "accepted" && ((r.attend_mode === "in_person" && !e.in_person) || (r.attend_mode === "virtual" && !e.virtual));
+            return { invite_type_id: g.invite_type_id, status: statusOf(g), mode: r?.attend_mode ?? null, mismatch };
+          })}
+        />
+        <PartyPlan
+          inPerson={inPerson}
+          virtual={card.live_room_enabled}
+          opensAt={partyWin ? partyWin.startsAt - opens * 60_000 : null}
+          endsAt={partyWin?.endsAt ?? null}
+          timeZoneLabel={timeZoneCity(card.timezone)}
+          timeZone={card.timezone}
+        />
       </div>
 
       {/* Gift exchange */}
@@ -444,7 +508,7 @@ async function CardDetail({ params, searchParams }: PageProps) {
                 replyTo={hostEmail}
                 recipients={guests.flatMap((g) => {
                   const address = first(g.contacts)?.email;
-                  return !g.last_emailed_at && address ? [{ name: g.recipient_name, email: address }] : [];
+                  return !g.last_emailed_at && address && !optedOut.has(g.id) ? [{ name: g.recipient_name, email: address }] : [];
                 })}
               />
             </div>
@@ -498,6 +562,29 @@ async function CardDetail({ params, searchParams }: PageProps) {
                             "No email or phone saved"}
                         </p>
                         <EmailedStamp at={guest.last_emailed_at} count={guest.email_send_count} />
+                        {inviteTypes.length > 1 ? (
+                          <GuestTypeSelect
+                            cardId={card.id}
+                            invitationId={guest.id}
+                            name={guest.recipient_name}
+                            value={guest.invite_type_id ?? defaultTypeId}
+                            types={inviteTypes.map((t) => ({ id: t.id, name: t.name }))}
+                          />
+                        ) : null}
+                        <p className="mt-1 flex flex-wrap gap-1">
+                          {guest.sms_opt_in_at && !guest.sms_opt_out_at && (
+                            <span className="invite-chip bg-pine/10 py-0.5 text-[10px] text-pine">
+                              <Icon name="phone" className="h-3 w-3" />
+                              Texts on
+                            </span>
+                          )}
+                          {optedOut.has(guest.id) && (
+                            <span className="invite-chip bg-berry/10 py-0.5 text-[10px] text-berry">Unsubscribed from email</span>
+                          )}
+                          {guest.guest_erased_at && (
+                            <span className="invite-chip bg-line/30 py-0.5 text-[10px] text-muted">Erased their details</span>
+                          )}
+                        </p>
                       </div>
                     </div>
 
@@ -524,6 +611,7 @@ async function CardDetail({ params, searchParams }: PageProps) {
                         email={contact?.email ?? null}
                         emailed={Boolean(guest.last_emailed_at)}
                         configured={mailReady}
+                        optedOut={optedOut.has(guest.id)}
                       />
                       <div className="flex min-w-0 flex-1 lg:w-[19.25rem] lg:flex-none lg:justify-end">
                         <GuestShareLinks
@@ -576,7 +664,11 @@ async function CardDetail({ params, searchParams }: PageProps) {
           </p>
         ) : (
           <div className="mt-4">
-            <AddGuestsForm cardId={card.id} contacts={availableContacts} />
+            <AddGuestsForm
+              cardId={card.id}
+              contacts={availableContacts}
+              types={inviteTypes.map((t) => ({ id: t.id, name: t.name, is_default: t.is_default, summary: typeBadges(t, offers).join(", ") }))}
+            />
           </div>
         )}
       </section>

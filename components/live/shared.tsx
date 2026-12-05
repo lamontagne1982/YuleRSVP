@@ -3,7 +3,7 @@
 import { Icon, type IconName } from "@/components/icons";
 import { LogoMark } from "@/components/logo";
 
-export const REACTIONS = ["❄️", "🎄", "❤️"] as const;
+export const REACTIONS = ["❤️", "👏", "😂", "🎉", "🥳", "❄️", "🎄"] as const;
 export type Reaction = (typeof REACTIONS)[number];
 
 export function DockButton({
@@ -14,6 +14,7 @@ export function DockButton({
   danger = false,
   disabled = false,
   pressed,
+  badge = 0,
 }: {
   icon: IconName;
   label: string;
@@ -22,6 +23,7 @@ export function DockButton({
   danger?: boolean;
   disabled?: boolean;
   pressed?: boolean;
+  badge?: number;
 }) {
   return (
     <button
@@ -31,7 +33,7 @@ export function DockButton({
       aria-label={label}
       aria-pressed={pressed}
       title={label}
-      className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full transition focus-visible:ring-4 focus-visible:ring-gold/50 focus-visible:outline-none disabled:opacity-40 sm:h-[3.25rem] sm:w-[3.25rem] ${
+      className={`relative flex h-10 w-10 shrink-0 items-center min-[420px]:h-12 min-[420px]:w-12 justify-center rounded-full transition focus-visible:ring-4 focus-visible:ring-gold/50 focus-visible:outline-none disabled:opacity-40 sm:h-[3.25rem] sm:w-[3.25rem] ${
         danger
           ? "bg-berry text-cream hover:bg-berry-600"
           : active
@@ -40,6 +42,7 @@ export function DockButton({
       }`}
     >
       <Icon name={icon} className="h-5 w-5" />
+      <CountBadge n={badge} />
     </button>
   );
 }
@@ -73,5 +76,18 @@ export function LiveTopBar({ title, right, subtitle }: { title: string; right?: 
       </div>
       {right}
     </header>
+  );
+}
+
+/** Participant attributes set in the room token (server-side, so guests can't change them). */
+export const ATTR = { role: "role", from: "from", cam: "cam", spotlight: "spotlight" } as const;
+
+/** A small badge count, e.g. unread chat. */
+export function CountBadge({ n }: { n: number }) {
+  if (n <= 0) return null;
+  return (
+    <span className="absolute -top-0.5 -right-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-gold px-1 text-[11px] font-bold text-pine-950 ring-2 ring-pine-950">
+      {n > 99 ? "99+" : n}
+    </span>
   );
 }

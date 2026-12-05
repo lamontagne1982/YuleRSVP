@@ -5,7 +5,7 @@ import type { WishlistItem } from "@/lib/types";
 
 export type DueSend = {
   send_id: string;
-  kind: "match" | "reminder";
+  kind: "match" | "reminder" | "party_day";
   channel: "email" | "sms";
   to_email: string | null;
   to_phone: string | null;
@@ -21,6 +21,11 @@ export type DueSend = {
   gift_note: string | null;
   match_name: string;
   match_wishlist: WishlistItem[];
+  /** The match is joining from afar and shared a shipping address (shown on the invite only). */
+  match_has_shipping?: boolean;
+  title?: string;
+  attend_mode?: "in_person" | "virtual" | null;
+  virtual_opens_minutes?: number;
 };
 
 /** "Grandma Rose's", "The Okafors'" */
@@ -58,7 +63,8 @@ export function giftSms(s: DueSend, link: string): string {
   const wish = shown.length
     ? ` Wishlist: ${shown.join(", ")}${s.match_wishlist.length > shown.length ? ", and more" : ""}.`
     : "";
-  return `${lead}${budget ? ` Budget up to ${budget}.` : ""}${wish} Details: ${link}\nReply STOP to opt out.`;
+  const ship = s.match_has_shipping ? " They're joining from afar: their mailing address is on your invitation." : "";
+  return `YuleRSVP: ${lead}${budget ? ` Budget up to ${budget}.` : ""}${wish}${ship} Details: ${link}\nReply STOP to opt out.`;
 }
 
 export function giftEmailText(s: DueSend, link: string): string {
@@ -75,6 +81,7 @@ export function giftEmailText(s: DueSend, link: string): string {
     s.match_wishlist.length ? `${possessive(firstName(s.match_name))} wishlist:` : `${firstName(s.match_name)} hasn't added a wishlist yet.`,
     ...s.match_wishlist.map((w) => `  • ${w.label}${w.url ? ` (${w.url})` : ""}`),
     "",
+    ...(s.match_has_shipping ? [`${firstName(s.match_name)} is joining from afar and shared a mailing address. You'll find it on your invitation.`, ""] : []),
     `See your match and the full invitation: ${link}`,
     "",
     "Shh, it's a secret. Only you can see who you drew.",
@@ -83,7 +90,7 @@ export function giftEmailText(s: DueSend, link: string): string {
 }
 
 /** Email-safe HTML: tables, inline styles, web-safe fallbacks for Fraunces/Inter. */
-export function giftEmailHtml(s: DueSend, link: string): string {
+export function giftEmailHtml(s: DueSend, link: string, unsubscribeUrl?: string): string {
   const budget = formatBudget(s.gift_budget, s.gift_currency);
   const when = formatPartyWhen(s.party_date, s.party_time);
   const serif = "Fraunces, Georgia, 'Times New Roman', serif";
@@ -141,6 +148,7 @@ ${href ? `<a href="${esc(href)}" style="float:right;font:600 12px/1.6 ${sans};co
             ${wishRows}
           </table>
         </td></tr>
+        ${s.match_has_shipping ? `<tr><td style="padding:14px 24px 0;font:14px/1.5 ${sans};color:#1a3a2a;">&#9993;&nbsp; ${esc(firstName(s.match_name))} is joining from afar and shared a mailing address. It&rsquo;s on your invitation, visible only to you.</td></tr>` : ""}
         <tr><td align="center" style="padding:26px 24px 8px;">
           <a href="${esc(link)}" style="display:inline-block;background:#1a3a2a;color:#f7f1e3;font:600 15px/1 ${sans};text-decoration:none;padding:15px 26px;border-radius:999px;">Open your invitation</a>
         </td></tr>
@@ -149,7 +157,7 @@ ${href ? `<a href="${esc(href)}" style="float:right;font:600 12px/1.6 ${sans};co
         </td></tr>
       </table>
     </td></tr>
-    <tr><td align="center" style="padding-top:18px;font:12px/1.5 ${sans};color:#7e9486;">Sent for ${host} &middot; you're receiving this because you joined the Secret Santa.</td></tr>
+    <tr><td align="center" style="padding-top:18px;font:12px/1.5 ${sans};color:#7e9486;">Sent for ${host} &middot; you're receiving this because you joined the Secret Santa.${unsubscribeUrl ? `<br><a href="${esc(unsubscribeUrl)}" style="color:#7e9486;">Unsubscribe from YuleRSVP emails</a>` : ""}</td></tr>
   </table>
 </td></tr></table>
 </body></html>`;

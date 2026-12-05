@@ -2,7 +2,7 @@
 
 import { useMediaDevices, usePreviewTracks } from "@livekit/components-react";
 import { Track, type LocalAudioTrack, type LocalVideoTrack } from "livekit-client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Avatar } from "@/components/avatar";
 import { Icon } from "@/components/icons";
 import { useNow } from "@/components/use-now";
@@ -14,6 +14,10 @@ export type LobbyChoices = {
   micOn: boolean;
   videoDeviceId: string;
   audioDeviceId: string;
+  /** Name-tag line, e.g. "Grandma · Boston". */
+  from: string;
+  /** Host only: this device shows the room. */
+  partyCam: boolean;
 };
 
 function useMicLevel(track: LocalAudioTrack | undefined): number {
@@ -218,7 +222,10 @@ export function Lobby({
   joining,
   error,
   onJoin,
+  welcome = "Welcome",
 }: {
+  /** "Merry Christmas" / "Happy birthday" / "Welcome". */
+  welcome?: string;
   displayName: string;
   subtitle: string;
   opensAt: number | null;
@@ -230,6 +237,8 @@ export function Lobby({
 }) {
   const preview = useDevicePreview();
   const { camOn, micOn, videoDeviceId, audioDeviceId, camError, micError } = preview;
+  const [from, setFrom] = useState("");
+  const [partyCam, setPartyCam] = useState(false);
 
   const now = useNow();
   const notOpenYet = !isHost && opensAt !== null && now !== null && now < opensAt;
@@ -250,14 +259,54 @@ export function Lobby({
       <div className="w-full max-w-md text-center lg:max-w-sm lg:text-left">
         <p className="text-[11px] font-semibold tracking-[0.3em] text-gold-300 uppercase">{isHost ? "You're the host" : "Ready to join?"}</p>
         <h1 className="mt-2 font-display text-3xl leading-tight font-semibold text-cream sm:text-4xl">
-          {isHost ? "Bring everyone together" : `Merry Christmas, ${firstName(displayName)}`}
+          {isHost ? "Bring everyone together" : `${welcome}, ${firstName(displayName)}`}
         </h1>
         <p className="mt-2 text-sm text-cream/65">{subtitle}</p>
+
+        {isHost && (
+          <fieldset className="mt-5 text-left">
+            <legend className="text-xs font-semibold text-cream/70">This device is</legend>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              {[
+                { v: false, t: "Me", h: "Join under your name" },
+                { v: true, t: "Party cam", h: "Prop it up to show the room" },
+              ].map((o) => (
+                <button
+                  key={o.t}
+                  type="button"
+                  aria-pressed={partyCam === o.v}
+                  onClick={() => setPartyCam(o.v)}
+                  className={`rounded-2xl px-3 py-2.5 text-left ring-1 transition ${partyCam === o.v ? "bg-gold text-pine-950 ring-gold" : "bg-white/[0.06] text-cream ring-white/10 hover:ring-gold/50"}`}
+                >
+                  <span className="block text-sm font-semibold">{o.t}</span>
+                  <span className={`block text-[11px] ${partyCam === o.v ? "text-pine-950/75" : "text-cream/55"}`}>{o.h}</span>
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        )}
+        {!partyCam && (
+          <label className="mt-5 block text-left">
+            <span className="text-xs font-semibold text-cream/70">
+              Name tag <span className="font-normal text-cream/50">(optional)</span>
+            </span>
+            <input
+              value={from}
+              onChange={(e) => setFrom(e.target.value.slice(0, 40))}
+              maxLength={40}
+              placeholder={isHost ? "Host · Maplewood" : "Grandma · Boston"}
+              className="mt-1.5 w-full rounded-2xl bg-white/[0.06] px-4 py-2.5 text-sm text-cream ring-1 ring-white/10 placeholder:text-cream/35 focus:ring-gold/60 focus:outline-none"
+            />
+            <span className="mt-1 block text-[11px] text-cream/45">Shown under your name so everyone knows who&apos;s who.</span>
+          </label>
+        )}
 
         <button
           type="button"
           disabled={joining || notOpenYet || ended}
-          onClick={() => onJoin({ camOn: camOn && !camError, micOn: micOn && !micError, videoDeviceId, audioDeviceId })}
+          onClick={() =>
+            onJoin({ camOn: camOn && !camError, micOn: micOn && !micError, videoDeviceId, audioDeviceId, from: partyCam ? "" : from, partyCam })
+          }
           className="btn btn-gold btn-lg mt-6 w-full"
         >
           {joining ? "Joining…" : notOpenYet ? `Opens in ${waitText}` : ended ? "The party has ended" : isHost ? "Open the room" : "Join the gathering"}
@@ -265,12 +314,20 @@ export function Lobby({
         {notOpenYet && (
           <p className="mt-3 text-xs text-cream/55">
             The room opens at{" "}
-            {opensAt !== null ? new Date(opensAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "party time"}. Keep
+            {opensAt !== null ? <ClockTime ms={opensAt} /> : "party time"}. Keep
             this page open.
           </p>
         )}
-        {isHost && (
-          <p className="mt-3 text-xs text-cream/55">You join as &ldquo;Party cam&rdquo; so guests at home can see the room.</p>
+        {isHost && partyCam && (
+          <p className="mt-3 text-xs text-cream/55">
+            Guests see this camera big on screen. Use the rear camera, set it at eye level, and join again from your phone as yourself to
+            chat and moderate.
+          </p>
+        )}
+        {endsAt !== null && !ended && (
+          <p className="mt-3 text-xs text-cream/55">
+            The room closes at <ClockTime ms={endsAt} /> your time.
+          </p>
         )}
         {error && (
           <p role="alert" className="mt-4 rounded-xl bg-berry/25 px-4 py-3 text-sm text-cream ring-1 ring-berry/50">
@@ -280,4 +337,16 @@ export function Lobby({
       </div>
     </div>
   );
+}
+
+const noSubscribe = () => () => {};
+
+/** A clock time in the visitor's zone; blank on the server so hydration matches. */
+function ClockTime({ ms }: { ms: number }) {
+  const text = useSyncExternalStore(
+    noSubscribe,
+    () => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
+    () => "",
+  );
+  return <time dateTime={new Date(ms).toISOString()}>{text || "…"}</time>;
 }

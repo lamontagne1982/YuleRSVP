@@ -24,6 +24,16 @@ export type LivePartyProps = {
   locked: boolean;
   backHref: string;
   backLabel: string;
+  /** Card category, for the greeting ("Merry Christmas", "Happy birthday"). */
+  category?: string;
+};
+
+const WELCOME: Record<string, { hello: string; bye: string }> = {
+  christmas: { hello: "Merry Christmas", bye: "Merry Christmas!" },
+  birthday: { hello: "Welcome", bye: "Thanks for celebrating!" },
+  new_year: { hello: "Happy New Year", bye: "Happy New Year!" },
+  hanukkah: { hello: "Happy Hanukkah", bye: "Chag sameach!" },
+  thanksgiving: { hello: "Welcome", bye: "Happy Thanksgiving!" },
 };
 
 export function LiveParty(props: LivePartyProps) {
@@ -39,7 +49,11 @@ export function LiveParty(props: LivePartyProps) {
       const res = await fetch("/api/live/token", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(isHost ? { cardId: props.cardId } : { inviteToken: props.inviteToken }),
+        body: JSON.stringify(
+          isHost
+            ? { cardId: props.cardId, partyCam: choices.partyCam, from: choices.from }
+            : { inviteToken: props.inviteToken, from: choices.from },
+        ),
       });
       const body = (await res.json().catch(() => ({}))) as { token?: string; serverUrl?: string; error?: string };
       if (!res.ok || !body.token || !body.serverUrl) {
@@ -67,11 +81,14 @@ export function LiveParty(props: LivePartyProps) {
             phase.conn.choices.camOn
               ? phase.conn.choices.videoDeviceId
                 ? { deviceId: phase.conn.choices.videoDeviceId }
-                : { facingMode: "user" }
+                : phase.conn.choices.partyCam
+                  ? { facingMode: "environment", resolution: { width: 1280, height: 720, frameRate: 30 } }
+                  : { facingMode: "user" }
               : false
           }
           audio={phase.conn.choices.micOn ? (phase.conn.choices.audioDeviceId ? { deviceId: phase.conn.choices.audioDeviceId } : true) : false}
-          options={{ adaptiveStream: true, dynacast: true }}
+          // adaptiveStream: off-page and small tiles get low (or no) video; dynacast: senders stop unused layers.
+          options={{ adaptiveStream: true, dynacast: true, publishDefaults: { simulcast: true } }}
           onDisconnected={(reason) =>
             setPhase({
               kind: "left",
@@ -93,6 +110,7 @@ export function LiveParty(props: LivePartyProps) {
             isHost={isHost}
             cardId={props.cardId}
             locked={props.locked}
+            partyCam={phase.conn.choices.partyCam}
             onLeave={() => setPhase({ kind: "left", reason: "left" })}
           />
         </LiveKitRoom>
@@ -117,6 +135,7 @@ export function LiveParty(props: LivePartyProps) {
               joining={joining}
               error={error}
               onJoin={join}
+              welcome={WELCOME[props.category ?? ""]?.hello ?? "Welcome"}
             />
           ) : (
             <div className="mx-auto flex max-w-md flex-1 flex-col items-center justify-center px-6 pb-16 text-center">
@@ -133,7 +152,7 @@ export function LiveParty(props: LivePartyProps) {
                       : "You left the party"}
               </h1>
               <p className="mt-2 text-sm text-cream/65">
-                {phase.reason === "removed" ? "The host removed you. You can head back to your invitation." : "Thanks for stopping by. Merry Christmas!"}
+                {phase.reason === "removed" ? "The host removed you. You can head back to your invitation." : `Thanks for stopping by. ${WELCOME[props.category ?? ""]?.bye ?? "See you next time!"}`}
               </p>
               <div className="mt-6 flex flex-wrap justify-center gap-3">
                 {phase.reason !== "removed" && phase.reason !== "ended" && (

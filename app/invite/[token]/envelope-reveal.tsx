@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { LogoMark } from "@/components/logo";
+import { OpeningEffect, playOpeningSound, prefersReducedMotion } from "@/components/opening-effect";
+import { categoryOf, type EffectId, type EffectIntensity } from "@/lib/occasions";
 
 /**
  * closed → open (seal pops, flap swings back in 3D)
@@ -19,13 +21,30 @@ const SETTLE_MS = 850;
 export function EnvelopeReveal({
   recipientName,
   hostName,
+  category = "christmas",
+  headline = null,
+  effect = "none",
+  intensity = "medium",
+  sound = false,
   children,
 }: {
   recipientName: string;
   hostName: string | null;
+  category?: string;
+  /** "Maya's 7th birthday" (birthday cards). */
+  headline?: string | null;
+  effect?: EffectId;
+  intensity?: EffectIntensity;
+  sound?: boolean;
   children: ReactNode;
 }) {
   const [phase, setPhase] = useState<Phase>("closed");
+  const [play, setPlay] = useState(0);
+  const cat = categoryOf(category);
+  const themed = cat.id !== "christmas";
+  const themeStyle = themed
+    ? ({ "--env-paper": cat.theme.envelope, "--env-edge": cat.theme.envelopeEdge, "--env-seal": cat.theme.seal } as CSSProperties)
+    : undefined;
   const [settleHeight, setSettleHeight] = useState<number | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const timers = useRef<number[]>([]);
@@ -41,11 +60,14 @@ export function EnvelopeReveal({
 
   function openEnvelope() {
     if (phase !== "closed") return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (prefersReducedMotion()) {
       setPhase("done");
       return;
     }
     setPhase("open");
+    // The celebration starts as the seal pops; sound only because the guest just tapped.
+    later(260, () => setPlay((n) => n + 1));
+    if (sound && effect !== "none") later(220, () => playOpeningSound(effect));
     later(OPEN_MS, () => {
       setPhase("rise");
       later(RISE_MS, () => {
@@ -62,17 +84,18 @@ export function EnvelopeReveal({
   const done = phase === "done";
 
   return (
-    <div className="env-stage w-full max-w-[34rem]" data-phase={phase}>
+    <div className="env-stage w-full max-w-[34rem]" data-phase={phase} data-themed={themed || undefined} style={themeStyle}>
+      <OpeningEffect effect={effect} intensity={intensity} playKey={play} origin={{ x: 0.5, y: 0.45 }} />
       <div
         className="env-viewport"
         style={phase === "settle" && settleHeight ? { height: settleHeight } : undefined}
       >
         {!done && (
           <div className="env-caption" aria-hidden={phase !== "closed"}>
-            <p className="text-[11px] font-semibold tracking-[0.32em] text-gold-300 uppercase">
-              Special delivery
+            <p className="text-[11px] font-semibold tracking-[0.32em] uppercase" style={{ color: themed ? cat.theme.accent : undefined }}>
+              <span className={themed ? "" : "text-gold-300"}>{headline ?? "Special delivery"}</span>
             </p>
-            <p className="font-display text-2xl text-cream sm:text-3xl">
+            <p className={`font-display text-2xl sm:text-3xl ${themed && cat.id !== "new_year" && cat.id !== "hanukkah" ? "text-pine" : "text-cream"}`}>
               {hostName ? `${hostName} has sent you an invitation` : "You have an invitation"}
             </p>
           </div>
@@ -119,7 +142,13 @@ export function EnvelopeReveal({
               </div>
             </div>
             <div className="env-seal" aria-hidden="true">
-              <LogoMark className="h-[62%] w-[62%] drop-shadow" />
+              {themed ? (
+                <span className="font-display text-[min(7cqw,34px)] leading-none drop-shadow" style={{ color: cat.theme.sealText }}>
+                  {cat.sealGlyph}
+                </span>
+              ) : (
+                <LogoMark className="h-[62%] w-[62%] drop-shadow" />
+              )}
             </div>
             <button
               type="button"
@@ -133,7 +162,7 @@ export function EnvelopeReveal({
       </div>
 
       {phase === "closed" && (
-        <p className="mt-8 text-center text-sm text-cream/80 motion-safe:animate-pulse">
+        <p className={`mt-8 text-center text-sm motion-safe:animate-pulse ${themed && cat.id !== "new_year" && cat.id !== "hanukkah" ? "text-pine/80" : "text-cream/80"}`}>
           Tap the envelope to open
         </p>
       )}

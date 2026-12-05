@@ -1,4 +1,5 @@
-export type CardDesign = "snowman" | "christmas_tree";
+/** A design id from lib/occasions.ts (cards.design is validated text since migration 004). */
+export type CardDesign = string;
 export type DeliveryStyle = "static_image" | "animated_envelope";
 export type RsvpStatus = "pending" | "accepted" | "declined" | "tentative";
 /** Status a guest may submit. Pending is only the default before they respond. */
@@ -18,6 +19,8 @@ export type Profile = {
   /** Lowercase, unique. Null until chosen (added in migration 003). */
   username?: string | null;
   username_prompt_dismissed_at?: string | null;
+  /** Host finished or skipped the first-run tour (migration 004). */
+  tutorial_done_at?: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -66,8 +69,33 @@ export type Card = {
   ss_drawn_at: string | null;
   ss_locked_at: string | null;
   ss_host_can_view: boolean;
+  /** Migration 004: occasion, opening effect and birthday details. */
+  category?: string;
+  effect?: string;
+  effect_intensity?: string;
+  effect_sound?: boolean;
+  honoree_name?: string | null;
+  honoree_age?: number | null;
+  /** Migration 004: both gift exchanges can be offered (gift_mode mirrors them). */
+  gift_grab_bag?: boolean;
+  gift_secret_santa?: boolean;
   created_at: string;
   updated_at: string;
+};
+
+/** One "who gets what" group on a card (public.invite_types, migration 004). */
+export type InviteType = {
+  id: string;
+  card_id: string;
+  name: string;
+  position: number;
+  is_default: boolean;
+  can_attend_in_person: boolean;
+  can_join_virtually: boolean;
+  sees_address: boolean;
+  gift_grab_bag: boolean;
+  gift_secret_santa: boolean;
+  guest_note: string | null;
 };
 
 export type Invitation = {
@@ -78,6 +106,9 @@ export type Invitation = {
   recipient_name: string;
   gift_opt_in: boolean;
   gift_opted_in_at: string | null;
+  invite_type_id?: string | null;
+  sms_opt_in_at?: string | null;
+  sms_opt_out_at?: string | null;
   created_at: string;
 };
 
@@ -94,7 +125,12 @@ export type ResponseRow = {
 export type WishlistItem = { label: string; url: string | null };
 
 export type PublicGift = {
+  /** What this guest sees: secret_santa if they may join it, else grab_bag, else none. */
   mode: GiftMode;
+  grab_bag: boolean;
+  secret_santa: boolean;
+  /** The guest's own private shipping address (virtual Secret Santa). */
+  shipping_address: string | null;
   budget: number | string | null;
   currency: string;
   note: string | null;
@@ -108,13 +144,32 @@ export type PublicGift = {
   wishlist: WishlistItem[];
 };
 
+/** The guest's invite type with the card's limits applied (server-computed). */
+export type PublicInviteType = {
+  name: string | null;
+  note: string | null;
+  in_person: boolean;
+  virtual: boolean;
+  sees_address: boolean;
+  grab_bag: boolean;
+  secret_santa: boolean;
+};
+
 /** Result of public.get_public_invite(p_token). Null if the token is unknown. */
 export type PublicInvite = {
   recipient_name: string;
+  title?: string;
+  category: string;
   design: CardDesign;
+  effect: string;
+  effect_intensity: string;
+  effect_sound: boolean;
+  honoree_name: string | null;
+  honoree_age: number | null;
   delivery_style: DeliveryStyle;
   greeting: string;
-  party_address: string;
+  /** Null unless this guest's invite type may see it (enforced in the RPC). */
+  party_address: string | null;
   party_date: string;
   party_time: string | null;
   party_end_time: string | null;
@@ -124,9 +179,16 @@ export type PublicInvite = {
   rsvp_status: RsvpStatus;
   rsvp_mode: AttendMode | null;
   rsvp_note: string | null;
+  /** The party has an in-person gathering (for "virtual only" wording). */
+  party_in_person: boolean;
+  /** This guest may attend in person. */
   in_person: boolean;
+  /** This guest may join the virtual gathering. */
   live_room_enabled: boolean;
   virtual_opens_minutes: number;
+  invite_type: PublicInviteType;
+  sms: { opted_in: boolean; phone_last4: string | null; opted_out: boolean };
+  email_opted_out: boolean;
   gift: PublicGift;
 };
 
@@ -144,6 +206,8 @@ export type SecretSantaMatch = {
   budget: number | string | null;
   currency: string;
   note: string | null;
+  /** The recipient's shipping address, if they're joining from afar and shared one. */
+  ship_to?: string | null;
   wishlist: WishlistItem[];
 };
 
@@ -154,6 +218,13 @@ export type LiveAccess = {
   recipient_name: string;
   host_name: string | null;
   live_room_enabled: boolean;
+  /** Migration 004: this guest's invite type includes the virtual gathering. */
+  can_join_virtually?: boolean;
+  /** The card has a video room at all (vs. not part of this guest's invitation). */
+  party_has_room?: boolean;
+  invite_type?: string | null;
+  title?: string;
+  category?: string;
   live_room_locked: boolean;
   virtual_opens_minutes?: number;
   rsvp_status?: RsvpStatus;

@@ -4,7 +4,8 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { UsernameField, type UsernameState } from "@/components/auth/username-field";
 import { toast } from "@/components/toaster";
-import { changeEmailAction, updateProfileAction } from "./actions";
+import { Icon } from "@/components/icons";
+import { changeEmailAction, deleteAccountAction, setTutorialDoneAction, updateProfileAction } from "./actions";
 
 function Note({ ok, text }: { ok: boolean; text: string }) {
   return (
@@ -87,5 +88,82 @@ export function EmailForm({ current }: { current: string }) {
         {pending ? "Sending…" : "Change email"}
       </button>
     </form>
+  );
+}
+
+export function DeleteAccountForm() {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const [pending, start] = useTransition();
+
+  if (result?.ok) {
+    return <Note ok text={result.message} />;
+  }
+  if (!open) {
+    return (
+      <button type="button" onClick={() => setOpen(true)} className="btn btn-outline w-full text-berry">
+        Delete my account…
+      </button>
+    );
+  }
+  return (
+    <form
+      className="space-y-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        start(async () => {
+          const r = await deleteAccountAction(text);
+          setResult(r);
+          if (r.ok) {
+            toast("Account deleted");
+            window.setTimeout(() => {
+              router.replace("/");
+              router.refresh();
+            }, 1800);
+          }
+        });
+      }}
+    >
+      <p className="text-sm text-muted">
+        This permanently deletes every card, guest list, reply, Secret Santa draw and contact, then your sign-in. Guests&apos;
+        links stop working. This can&apos;t be undone.
+      </p>
+      <label className="field-label">
+        Type DELETE to confirm
+        <input value={text} onChange={(e) => setText(e.target.value)} className="input" autoComplete="off" />
+      </label>
+      {result && !result.ok && <Note ok={false} text={result.message} />}
+      <div className="flex gap-2">
+        <button type="submit" disabled={pending || text.trim().toUpperCase() !== "DELETE"} className="btn btn-primary">
+          {pending ? "Deleting…" : "Delete forever"}
+        </button>
+        <button type="button" onClick={() => setOpen(false)} className="btn btn-ghost">
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
+export function ReplayTourButton() {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  return (
+    <button
+      type="button"
+      disabled={pending}
+      onClick={() =>
+        start(async () => {
+          await setTutorialDoneAction(false);
+          router.push("/dashboard?tour=1");
+        })
+      }
+      className="btn btn-outline w-full"
+    >
+      <Icon name="play" className="h-4 w-4" />
+      {pending ? "Starting…" : "Replay the quick tour"}
+    </button>
   );
 }

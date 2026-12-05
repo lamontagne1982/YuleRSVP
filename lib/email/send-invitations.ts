@@ -3,7 +3,8 @@ import type { ServerClient } from "@/lib/auth";
 import { emailConfigured, emailSiteUrl, sendEmail, sendEmailBatch, type EmailMessage, type SendResult } from "@/lib/email/resend";
 import { invitationEmailHtml, invitationEmailText, invitationSubject } from "@/lib/email/invitation-email";
 import { inviteUrl } from "@/lib/site";
-import type { Card } from "@/lib/types";
+import { effective } from "@/lib/invite-types";
+import type { Card, InviteType } from "@/lib/types";
 
 type Host = { supabase: ServerClient; userId: string; email: string | null };
 
@@ -13,6 +14,7 @@ type GuestRow = {
   token: string;
   recipient_name: string;
   last_emailed_at: string | null;
+  invite_type_id: string | null;
   contacts: { email: string | null } | { email: string | null }[] | null;
 };
 
@@ -32,18 +34,40 @@ function preflight(sendKey: string): { ok: true; siteUrl: string } | { ok: false
 
 async function loadCard(host: Host, cardId: string) {
   // RLS already limits cards to the signed-in host; the owner check makes it explicit.
-  const [{ data: card }, { data: profile }] = await Promise.all([
+  const [{ data: card }, { data: profile }, { data: types, error: typesError }, { data: optOuts, error: optOutError }] = await Promise.all([
     host.supabase.from("cards").select("*").eq("id", cardId).maybeSingle<Card>(),
     host.supabase.from("profiles").select("display_name").eq("id", host.userId).maybeSingle<{ display_name: string | null }>(),
+    host.supabase.from("invite_types").select("*").eq("card_id", cardId).returns<InviteType[]>(),
+    host.supabase.rpc("card_email_opt_outs", { p_card_id: cardId }),
   ]);
   if (!card || card.owner_id !== host.userId) return null;
-  return { card, hostName: profile?.display_name?.trim() || null };
+  // Never email without knowing each guest's invite type (it decides who gets the address).
+  if (typesError || !types?.length) return { error: "Couldn't load invite types. Run migrations/004_v6.sql, then try again." } as const;
+  // Never email without knowing who unsubscribed.
+  if (optOutError) return { error: "Couldn't check email preferences. Run migrations/004_v6.sql, then try again." } as const;
+  const optedOut = new Set(((optOuts ?? []) as (string | { card_email_opt_outs: string })[]).map((r) => (typeof r === "string" ? r : r.card_email_opt_outs)));
+  return { card, hostName: profile?.display_name?.trim() || null, types: types ?? [], optedOut };
 }
 
-function buildMessage(host: Host, card: Card, hostName: string | null, guest: GuestRow, to: string, siteUrl: string): EmailMessage {
+type Loaded = { card: Card; hostName: string | null; types: InviteType[]; optedOut: Set<string> };
+
+function buildMessage(host: Host, loaded: Loaded, guest: GuestRow, to: string, siteUrl: string): EmailMessage {
+  const { card, hostName, types } = loaded;
+  const type = types.find((t) => t.id === guest.invite_type_id) ?? types.find((t) => t.is_default) ?? null;
+  const caps = type
+    ? effective(type, {
+        in_person: card.in_person ?? true,
+        virtual: card.live_room_enabled,
+        grab_bag: card.gift_grab_bag ?? false,
+        secret_santa: card.gift_secret_santa ?? false,
+      })
+    : null;
+  const unsubscribeUrl = `${siteUrl}/optout/${encodeURIComponent(guest.token)}`;
   const input = {
     card,
     hostName,
+    access: caps ? { in_person: caps.in_person, virtual: caps.virtual, sees_address: caps.sees_address, note: type?.guest_note ?? null } : null,
+    unsubscribeUrl,
     recipientName: guest.recipient_name,
     inviteUrl: inviteUrl(siteUrl, encodeURIComponent(guest.token)),
     siteUrl,
@@ -56,6 +80,7 @@ function buildMessage(host: Host, card: Card, hostName: string | null, guest: Gu
     text: invitationEmailText(input),
     replyTo: host.email,
     tags: [{ name: "category", value: "invitation" }],
+    unsubscribeUrl,
   };
 }
 
@@ -83,19 +108,21 @@ export async function sendOneInvitation(host: Host, cardId: string, invitationId
 
   const loaded = await loadCard(host, cardId);
   if (!loaded) return { ok: false, error: "That card could not be found." };
+  if ("error" in loaded && loaded.error) return { ok: false, error: loaded.error };
 
   const { data: guest } = await host.supabase
     .from("invitations")
-    .select("id, card_id, token, recipient_name, last_emailed_at, contacts(email)")
+    .select("id, card_id, token, recipient_name, last_emailed_at, invite_type_id, contacts(email)")
     .eq("id", invitationId)
     .eq("card_id", cardId)
     .maybeSingle<GuestRow>();
   if (!guest) return { ok: false, error: "That guest is no longer on this card." };
+  if (loaded.optedOut.has(guest.id)) return { ok: false, error: `${guest.recipient_name} unsubscribed from YuleRSVP emails. Share their link another way.` };
 
   const to = one(guest.contacts)?.email?.trim() ?? "";
   if (!EMAIL.test(to)) return { ok: false, error: `Add an email address for ${guest.recipient_name} on the Contacts page first.` };
 
-  const message = buildMessage(host, loaded.card, loaded.hostName, guest, to, ready.siteUrl);
+  const message = buildMessage(host, loaded, guest, to, ready.siteUrl);
   // One key per invitation per click: a double-click or network retry can't send twice.
   const result = await sendEmail(message, `invite/${guest.id}/${sendKey}`);
   await logSends(host, cardId, [{ guest, to, result }]);
@@ -114,10 +141,11 @@ export async function sendAllUnsent(host: Host, cardId: string, sendKey: string)
 
   const loaded = await loadCard(host, cardId);
   if (!loaded) return { ok: false, error: "That card could not be found." };
+  if ("error" in loaded && loaded.error) return { ok: false, error: loaded.error };
 
   const { data } = await host.supabase
     .from("invitations")
-    .select("id, card_id, token, recipient_name, last_emailed_at, contacts(email)")
+    .select("id, card_id, token, recipient_name, last_emailed_at, invite_type_id, contacts(email)")
     .eq("card_id", cardId)
     .is("last_emailed_at", null)
     .order("created_at", { ascending: true })
@@ -125,10 +153,10 @@ export async function sendAllUnsent(host: Host, cardId: string, sendKey: string)
 
   const targets = (data ?? [])
     .map((guest) => ({ guest, to: one(guest.contacts)?.email?.trim() ?? "" }))
-    .filter((t) => EMAIL.test(t.to));
+    .filter((t) => EMAIL.test(t.to) && !loaded.optedOut.has(t.guest.id));
   if (targets.length === 0) return { ok: true, message: "Everyone with an email address already has their invitation." };
 
-  const messages = targets.map((t) => buildMessage(host, loaded.card, loaded.hostName, t.guest, t.to, ready.siteUrl));
+  const messages = targets.map((t) => buildMessage(host, loaded, t.guest, t.to, ready.siteUrl));
   const results = await sendEmailBatch(messages, `invite-all/${cardId}/${sendKey}`);
   await logSends(host, cardId, targets.map((t, i) => ({ ...t, result: results[i] })));
 
