@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { CardForm } from "@/components/card-form";
@@ -5,6 +6,8 @@ import { HostShell } from "@/components/host-shell";
 import { PageFallback } from "@/components/page-fallback";
 import { requireUser } from "@/lib/auth";
 import { listContacts } from "@/lib/queries";
+
+export const metadata: Metadata = { title: "New card" };
 
 export default function NewCardPage() {
   return (
@@ -20,13 +23,11 @@ async function NewCard() {
 
   return (
     <HostShell
-      title="New card"
-      subtitle="Design the invitation, then choose who receives it."
+      eyebrow="New card"
+      title="Design your invitation"
+      subtitle="Your guests see exactly what's in the preview."
       actions={
-        <Link
-          href="/cards"
-          className="rounded-lg border border-[#1a3a2a] px-4 py-2 text-sm font-medium hover:bg-white"
-        >
+        <Link href="/cards" className="btn btn-outline">
           Cancel
         </Link>
       }

@@ -3,8 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
-import type { AddGuestsState } from "@/lib/form-state";
+import { readCardForm, validateCard } from "@/lib/card-input";
+import { friendlyDbError } from "@/lib/db-error";
+import type { ActionResult, AddGuestsState, CardFormState } from "@/lib/form-state";
 import { inviteContacts } from "@/lib/invitations";
+import { sendAllUnsent, sendOneInvitation } from "@/lib/email/send-invitations";
 import { formString, isUuid } from "@/lib/validation";
 
 export async function addInvitations(
@@ -66,7 +69,7 @@ export async function removeInvitation(formData: FormData): Promise<void> {
   revalidatePath(`/cards/${cardId}`);
   revalidatePath("/cards");
   revalidatePath("/dashboard");
-  redirect(`/cards/${cardId}`);
+  redirect(`/cards/${cardId}?notice=removed`);
 }
 
 export async function deleteCard(formData: FormData): Promise<void> {
@@ -87,5 +90,145 @@ export async function deleteCard(formData: FormData): Promise<void> {
 
   revalidatePath("/cards");
   revalidatePath("/dashboard");
-  redirect("/cards");
+  redirect("/cards?notice=deleted");
+}
+
+export async function updateCard(_prev: CardFormState, formData: FormData): Promise<CardFormState> {
+  const { supabase } = await requireUser();
+
+  const cardId = formString(formData, "card_id");
+  const values = readCardForm(formData);
+  if (!isUuid(cardId)) return { error: "That card could not be found.", values };
+
+  const checked = validateCard(values);
+  if ("error" in checked) return { error: checked.error, values };
+
+  // RLS limits this to the owner's own card; the cards_guard trigger protects the draw state.
+  const { data, error } = await supabase.from("cards").update(checked.row).eq("id", cardId).select("id");
+  if (error || !data?.length) {
+    console.error("updateCard", error);
+    return { error: friendlyDbError(error, "Could not save the card. Please try again."), values };
+  }
+
+  revalidatePath(`/cards/${cardId}`);
+  revalidatePath(`/cards/${cardId}/live`);
+  revalidatePath("/cards");
+  revalidatePath("/dashboard");
+  redirect(`/cards/${cardId}?notice=saved`);
+}
+
+/* ----------------------------------------------------------------------------
+ * Secret Santa and live room (small actions, results shown as toasts)
+ * ------------------------------------------------------------------------- */
+
+const ok = (message: string): ActionResult => ({ ok: true, message, error: null });
+const fail = (error: string): ActionResult => ({ ok: false, message: null, error });
+
+function cardIdFrom(formData: FormData): string | null {
+  const cardId = formString(formData, "card_id");
+  return isUuid(cardId) ? cardId : null;
+}
+
+export async function drawNames(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
+  const { supabase } = await requireUser();
+  const cardId = cardIdFrom(formData);
+  if (!cardId) return fail("That card could not be found.");
+
+  const { data, error } = await supabase.rpc("draw_secret_santa", { p_card_id: cardId });
+  if (error) {
+    console.error("drawNames", error);
+    return fail(friendlyDbError(error, "Could not draw names. Please try again."));
+  }
+  revalidatePath(`/cards/${cardId}`);
+  return ok(`Names drawn for ${data} ${data === 1 ? "person" : "people"}. Lock them in when you're happy.`);
+}
+
+export async function lockDraw(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
+  const { supabase } = await requireUser();
+  const cardId = cardIdFrom(formData);
+  if (!cardId) return fail("That card could not be found.");
+
+  const { error } = await supabase.rpc("lock_secret_santa", { p_card_id: cardId });
+  if (error) {
+    console.error("lockDraw", error);
+    return fail(friendlyDbError(error, "Could not lock the draw. Please try again."));
+  }
+  revalidatePath(`/cards/${cardId}`);
+  return ok("Names locked. Guests can now reveal who they're shopping for.");
+}
+
+export async function resetDraw(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
+  const { supabase } = await requireUser();
+  const cardId = cardIdFrom(formData);
+  if (!cardId) return fail("That card could not be found.");
+
+  const { error } = await supabase.rpc("reset_secret_santa", { p_card_id: cardId });
+  if (error) {
+    console.error("resetDraw", error);
+    return fail(friendlyDbError(error, "Could not reset the draw. Please try again."));
+  }
+  revalidatePath(`/cards/${cardId}`);
+  return ok("Draw cleared. Opt-ins and wishlists are kept.");
+}
+
+async function setCardFlag(
+  formData: FormData,
+  column: "ss_host_can_view" | "live_room_locked",
+  label: string,
+): Promise<ActionResult> {
+  const { supabase } = await requireUser();
+  const cardId = cardIdFrom(formData);
+  if (!cardId) return fail("That card could not be found.");
+  const value = formString(formData, "value") === "true";
+
+  const { data, error } = await supabase
+    .from("cards")
+    .update({ [column]: value })
+    .eq("id", cardId)
+    .select("id");
+  if (error || !data?.length) {
+    console.error(label, error);
+    return fail(friendlyDbError(error, "Could not save that. Please try again."));
+  }
+  revalidatePath(`/cards/${cardId}`);
+  revalidatePath(`/cards/${cardId}/live`);
+  return ok("");
+}
+
+export async function setHostCanView(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
+  const result = await setCardFlag(formData, "ss_host_can_view", "setHostCanView");
+  if (!result.ok) return result;
+  return ok(formString(formData, "value") === "true" ? "Pairings are now visible to you." : "Pairings hidden.");
+}
+
+export async function setLiveRoomLocked(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
+  const result = await setCardFlag(formData, "live_room_locked", "setLiveRoomLocked");
+  if (!result.ok) return result;
+  return ok(
+    formString(formData, "value") === "true"
+      ? "Room locked. Nobody new can join."
+      : "Room unlocked. Guests can join again.",
+  );
+}
+
+/**
+ * Email one guest their invitation through Resend.
+ * `sendKey` is made fresh by the button for each click and becomes part of the
+ * Resend idempotency key, so a double-click or retry never sends twice.
+ */
+export async function sendInvitationEmail(cardId: string, invitationId: string, sendKey: string): Promise<ActionResult> {
+  if (!isUuid(cardId) || !isUuid(invitationId)) return { ok: false, message: null, error: "That guest could not be found." };
+  const { supabase, userId, email } = await requireUser();
+  const outcome = await sendOneInvitation({ supabase, userId, email }, cardId, invitationId, sendKey);
+  revalidatePath(`/cards/${cardId}`);
+  return outcome.ok ? { ok: true, message: outcome.message, error: null } : { ok: false, message: null, error: outcome.error };
+}
+
+/** Email every guest who has an address and hasn't been emailed yet (Resend batch). */
+export async function sendInvitationEmailsToUnsent(cardId: string, sendKey: string): Promise<ActionResult> {
+  if (!isUuid(cardId)) return { ok: false, message: null, error: "That card could not be found." };
+  const { supabase, userId, email } = await requireUser();
+  const outcome = await sendAllUnsent({ supabase, userId, email }, cardId, sendKey);
+  revalidatePath(`/cards/${cardId}`);
+  return outcome.ok ? { ok: true, message: outcome.message, error: null } : { ok: false, message: null, error: outcome.error };
 }

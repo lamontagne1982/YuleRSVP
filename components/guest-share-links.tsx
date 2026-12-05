@@ -1,4 +1,5 @@
 import { CopyButton } from "@/components/copy-button";
+import { Icon } from "@/components/icons";
 import {
   inviteShareBody,
   inviteShareSubject,
@@ -6,10 +7,13 @@ import {
   smsHref,
 } from "@/lib/share";
 
-const linkClass =
-  "rounded-md border border-[#c5b89a] bg-white px-2.5 py-1 text-xs font-medium text-[#1a3a2a] hover:border-[#1a3a2a]";
+const segment =
+  "inline-flex flex-1 items-center justify-center gap-1.5 lg:flex-none whitespace-nowrap px-3 py-1.5 text-xs font-semibold text-pine transition hover:bg-cream-50 hover:text-berry focus-visible:relative focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-gold";
 
-/** Copy, open, and (when the contact has an address) Email / Text shortcuts. Nothing is sent automatically. */
+/**
+ * One compact, single-row group: Copy · Open · Email · Text.
+ * Email/Text open the host's own Mail or Messages with a prefilled message. Nothing is sent automatically.
+ */
 export function GuestShareLinks({
   url,
   recipientName,
@@ -29,23 +33,25 @@ export function GuestShareLinks({
   const subject = inviteShareSubject(cardTitle);
 
   return (
-    <div className="mt-1 flex flex-wrap gap-2">
-      <CopyButton text={url} />
-      <a
-        href={url}
-        target="_blank"
-        rel="noopener noreferrer"
-        className={linkClass}
-      >
+    <div
+      role="group"
+      aria-label={`Share ${recipientName}'s invite`}
+      className="flex min-w-0 flex-1 divide-x lg:inline-flex lg:flex-none divide-line/60 overflow-hidden rounded-full border border-line/80 bg-white shadow-sm"
+    >
+      <CopyButton text={url} label="Copy" className={segment} iconClassName="h-3.5 w-3.5 max-[400px]:hidden" />
+      <a href={url} target="_blank" rel="noopener noreferrer" className={segment} title="Open the guest's invite">
+        <Icon name="external" className="h-3.5 w-3.5 max-[400px]:hidden" />
         Open
       </a>
       {email && (
-        <a href={mailtoHref(email, subject, body)} className={linkClass}>
+        <a href={mailtoHref(email, subject, body)} className={segment} title={`Email ${email}`}>
+          <Icon name="mail" className="h-3.5 w-3.5 max-[400px]:hidden" />
           Email
         </a>
       )}
       {phone && (
-        <a href={smsHref(phone, body)} className={linkClass}>
+        <a href={smsHref(phone, body)} className={segment} title={`Text ${phone}`}>
+          <Icon name="message" className="h-3.5 w-3.5 max-[400px]:hidden" />
           Text
         </a>
       )}

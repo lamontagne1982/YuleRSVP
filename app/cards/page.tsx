@@ -1,38 +1,57 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { CardList } from "@/components/card-list";
+import { FlashToast } from "@/components/flash-toast";
 import { HostShell } from "@/components/host-shell";
+import { Icon } from "@/components/icons";
 import { PageFallback } from "@/components/page-fallback";
 import { requireUser } from "@/lib/auth";
 import { listCardsWithTallies } from "@/lib/queries";
 
-export default function CardsPage() {
+export const metadata: Metadata = { title: "Cards" };
+
+const NOTICES: Record<string, string> = {
+  deleted: "Card deleted",
+};
+
+export default function CardsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ notice?: string | string[] }>;
+}) {
   return (
     <Suspense fallback={<PageFallback label="Loading your cards…" />}>
-      <Cards />
+      <Cards searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function Cards() {
+async function Cards({
+  searchParams,
+}: {
+  searchParams: Promise<{ notice?: string | string[] }>;
+}) {
+  const { notice } = await searchParams;
+  const noticeText = typeof notice === "string" ? NOTICES[notice] : undefined;
   const { supabase } = await requireUser();
   const { cards, error } = await listCardsWithTallies(supabase);
 
   return (
     <HostShell
-      title="Cards"
-      subtitle="Every invitation you've made, and who has replied."
+      eyebrow="Cards"
+      title="Your invitations"
+      subtitle="Every card you've made, and who has replied so far."
       actions={
-        <Link
-          href="/cards/new"
-          className="rounded-lg bg-[#7a1f1f] px-4 py-2 text-sm font-medium text-[#f7f1e3] hover:bg-[#5c1616]"
-        >
+        <Link href="/cards/new" className="btn btn-primary">
+          <Icon name="plus" className="h-4 w-4" />
           New card
         </Link>
       }
     >
+      {noticeText && <FlashToast message={noticeText} />}
       {error ? (
-        <p className="rounded-lg bg-[#7a1f1f]/10 px-3 py-2 text-sm text-[#7a1f1f]">
+        <p className="rounded-xl bg-berry/10 px-4 py-3 text-sm text-berry">
           Could not load your cards: {error.message}
         </p>
       ) : (

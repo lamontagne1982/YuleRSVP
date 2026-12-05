@@ -1,72 +1,67 @@
 import Link from "next/link";
 import { CardArt } from "@/components/card-art";
-import { formatPartyWhen } from "@/lib/format";
+import { Icon } from "@/components/icons";
+import { RsvpBar } from "@/components/rsvp-bar";
+import { WhenText } from "@/components/when-text";
 import { DESIGN_LABELS, tallies, type CardListRow } from "@/lib/rsvp";
 
 export function CardList({ cards }: { cards: CardListRow[] }) {
   if (cards.length === 0) {
     return (
-      <div className="rounded-2xl border border-dashed border-[#c5b89a] bg-white/60 p-8 text-center">
-        <h2 className="font-serif text-2xl">No invitations yet</h2>
-        <p className="mt-2 text-sm text-[#4a5748]">
-          Add a few contacts, then create a Snowman or Christmas Tree card to
-          send.
+      <div className="surface flex flex-col items-center px-6 py-14 text-center">
+        <div className="flex -space-x-6">
+          <CardArt design="snowman" className="h-24 w-24 -rotate-6 rounded-2xl shadow-card ring-4 ring-white" />
+          <CardArt design="christmas_tree" className="h-24 w-24 rotate-6 rounded-2xl shadow-card ring-4 ring-white" />
+        </div>
+        <h2 className="mt-6 font-display text-2xl font-semibold">No invitations yet</h2>
+        <p className="mt-2 max-w-sm text-muted">
+          Create your first card. You can add guests now or later.
         </p>
-        <Link
-          href="/cards/new"
-          className="mt-4 inline-block rounded-lg bg-[#7a1f1f] px-4 py-2 text-sm font-medium text-[#f7f1e3] hover:bg-[#5c1616]"
-        >
-          Create your first card
+        <Link href="/cards/new" className="btn btn-primary mt-6">
+          <Icon name="plus" className="h-4 w-4" />
+          Create a card
         </Link>
       </div>
     );
   }
 
   return (
-    <ul className="space-y-4">
+    <ul className="grid gap-4 md:grid-cols-2">
       {cards.map((card) => {
         const counts = tallies(card.invitations);
+        const replied = counts.total - counts.pending;
         return (
           <li key={card.id}>
             <Link
               href={`/cards/${card.id}`}
-              className="flex gap-4 rounded-2xl border border-[#c5b89a] bg-white p-4 shadow-sm transition hover:border-[#7a1f1f]/50 hover:shadow"
+              className="group surface flex h-full gap-4 p-4 transition hover:-translate-y-0.5 hover:shadow-lift"
             >
-              <CardArt
-                design={card.design}
-                className="h-20 w-20 shrink-0 rounded-xl"
-              />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <h2 className="truncate font-serif text-xl">{card.title}</h2>
-                    <p className="text-sm text-[#4a5748]">
-                      {formatPartyWhen(card.party_date, card.party_time)} ·{" "}
-                      {DESIGN_LABELS[card.design]}
-                    </p>
-                  </div>
-                  <p className="shrink-0 text-sm text-[#4a5748]">
-                    {counts.total} {counts.total === 1 ? "guest" : "guests"}
+              <CardArt design={card.design} className="h-24 w-24 shrink-0 rounded-xl" />
+              <div className="flex min-w-0 flex-1 flex-col">
+                <div className="flex items-start justify-between gap-2">
+                  <h3 className="truncate font-display text-xl font-semibold">{card.title}</h3>
+                  <Icon
+                    name="chevronRight"
+                    className="mt-1 h-4 w-4 shrink-0 text-muted transition group-hover:translate-x-0.5 group-hover:text-berry"
+                  />
+                </div>
+                <p className="mt-0.5 flex items-start gap-1.5 text-sm text-muted">
+                  <Icon name="calendar" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <WhenText date={card.party_date} time={card.party_time} />
+                </p>
+                <div className="mt-auto pt-3">
+                  <RsvpBar counts={counts} />
+                  <p className="mt-1.5 flex flex-wrap justify-between gap-x-3 text-xs text-muted">
+                    <span>
+                      {counts.total === 0
+                        ? "No guests yet"
+                        : `${replied} of ${counts.total} replied`}
+                    </span>
+                    <span>
+                      {counts.accepted} coming · {DESIGN_LABELS[card.design]}
+                    </span>
                   </p>
                 </div>
-                <dl className="mt-3 grid grid-cols-4 gap-2 text-sm">
-                  {(
-                    [
-                      ["Accepted", counts.accepted],
-                      ["Declined", counts.declined],
-                      ["Tentative", counts.tentative],
-                      ["Pending", counts.pending],
-                    ] as const
-                  ).map(([label, value]) => (
-                    <div
-                      key={label}
-                      className="rounded-lg bg-[#1a3a2a]/10 px-2 py-1.5"
-                    >
-                      <dt className="text-[11px] text-[#4a5748]">{label}</dt>
-                      <dd className="font-semibold">{value}</dd>
-                    </div>
-                  ))}
-                </dl>
               </div>
             </Link>
           </li>

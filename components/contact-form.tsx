@@ -1,81 +1,75 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useEffect, useRef } from "react";
 import { addContact } from "@/app/contacts/actions";
+import { Icon } from "@/components/icons";
+import { toast } from "@/components/toaster";
 import { emptyContactForm } from "@/lib/form-state";
 
-const inputClass =
-  "mt-1 w-full rounded-lg border border-[#c5b89a] bg-white px-3 py-2 text-[#1a3a2a] outline-none focus:border-[#1a3a2a] focus:ring-2 focus:ring-[#1a3a2a]/20";
-
 export function ContactForm() {
-  const [state, formAction, pending] = useActionState(
-    addContact,
-    emptyContactForm,
-  );
+  const [state, formAction, pending] = useActionState(addContact, emptyContactForm);
+  const nameRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (state.ok) {
+      toast("Contact saved");
+      nameRef.current?.focus();
+    }
+  }, [state]);
 
   return (
-    <form
-      action={formAction}
-      className="rounded-2xl border border-[#c5b89a] bg-white p-5 shadow-sm"
-    >
-      <h2 className="font-serif text-xl">Add a contact</h2>
-      <div className="mt-4 grid gap-4 sm:grid-cols-3">
-        <label className="block text-sm font-medium">
-          Name <span className="text-[#7a1f1f]">*</span>
+    <form action={formAction} className="surface p-6">
+      <h2 className="font-display text-xl font-semibold">Add a contact</h2>
+      <p className="mt-1 text-sm text-muted">
+        Add an email or phone so you can share their invite in one tap.
+      </p>
+      <div className="mt-5 space-y-4">
+        <label className="field-label">
+          Name <span className="text-berry">*</span>
           <input
+            ref={nameRef}
             name="name"
             required
             maxLength={120}
             autoComplete="off"
+            placeholder="Aunt Mabel"
             defaultValue={state.values.name}
-            className={inputClass}
+            className="input"
           />
         </label>
-        <label className="block text-sm font-medium">
-          Phone
-          <input
-            name="phone"
-            type="tel"
-            maxLength={40}
-            autoComplete="off"
-            defaultValue={state.values.phone}
-            className={inputClass}
-          />
-        </label>
-        <label className="block text-sm font-medium">
+        <label className="field-label">
           Email
           <input
             name="email"
             type="email"
             autoComplete="off"
+            placeholder="mabel@example.com"
             defaultValue={state.values.email}
-            className={inputClass}
+            className="input"
+          />
+        </label>
+        <label className="field-label">
+          Mobile phone
+          <input
+            name="phone"
+            type="tel"
+            maxLength={40}
+            autoComplete="off"
+            placeholder="+1 555 123 4567"
+            defaultValue={state.values.phone}
+            className="input"
           />
         </label>
       </div>
 
       {state.error && (
-        <p
-          role="alert"
-          className="mt-4 rounded-lg bg-[#7a1f1f]/10 px-3 py-2 text-sm text-[#7a1f1f]"
-        >
+        <p role="alert" className="mt-4 rounded-xl bg-berry/10 px-4 py-2.5 text-sm text-berry">
           {state.error}
         </p>
       )}
-      {state.ok && !state.error && (
-        <p
-          role="status"
-          className="mt-4 rounded-lg bg-[#1a3a2a]/10 px-3 py-2 text-sm text-[#1a3a2a]"
-        >
-          Contact added.
-        </p>
-      )}
 
-      <button
-        type="submit"
-        disabled={pending}
-        className="mt-4 rounded-lg bg-[#7a1f1f] px-4 py-2 text-sm font-medium text-[#f7f1e3] hover:bg-[#5c1616] disabled:opacity-60"
-      >
+      <button type="submit" disabled={pending} className="btn btn-primary mt-5 w-full">
+        <Icon name="plus" className="h-4 w-4" />
         {pending ? "Saving…" : "Add contact"}
       </button>
     </form>

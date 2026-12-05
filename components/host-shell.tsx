@@ -1,66 +1,70 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { signOut } from "@/app/dashboard/actions";
+import { Logo } from "@/components/logo";
+import { NavLinks } from "@/components/nav-links";
 
-const NAV = [
-  { href: "/dashboard", label: "Dashboard" },
-  { href: "/cards", label: "Cards" },
-  { href: "/contacts", label: "Contacts" },
-];
-
-/** Shared frame for signed-in host pages: nav, sign-out, and a page heading. */
+/** Frame for signed-in host pages: header with nav, page heading, footer. */
 export function HostShell({
   title,
+  eyebrow,
   subtitle,
   actions,
   children,
+  bare = false,
 }: {
-  title: string;
-  subtitle?: string;
+  title: ReactNode;
+  eyebrow?: ReactNode;
+  subtitle?: ReactNode;
   actions?: ReactNode;
   children: ReactNode;
+  /** Loading skeletons: no nav (keeps the static shell free of request data). */
+  bare?: boolean;
 }) {
   return (
-    <div className="min-h-screen bg-[#f7f1e3] text-[#1a3a2a]">
-      <header className="bg-[#1a3a2a] text-[#f7f1e3]">
-        <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <Link href="/dashboard" className="font-serif text-lg tracking-wide">
-            YuleRSVP
+    <div className="flex min-h-screen flex-col bg-cream">
+      <header className="sticky top-0 z-40 border-b border-white/10 bg-pine-950 text-cream shadow-[0_8px_24px_-16px_rgb(0_0_0/0.6)]">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3 sm:px-6">
+          <Link href="/dashboard" aria-label="YuleRSVP dashboard" className="shrink-0">
+            <Logo tone="light" />
           </Link>
-          <nav className="flex flex-wrap items-center gap-1 text-sm">
-            {NAV.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className="rounded-md px-3 py-1.5 hover:bg-white/10"
-              >
-                {item.label}
-              </Link>
-            ))}
-            <form action={signOut}>
-              <button
-                type="submit"
-                className="rounded-md px-3 py-1.5 text-[#f7f1e3]/80 hover:bg-white/10 hover:text-[#f7f1e3]"
-              >
-                Sign out
-              </button>
-            </form>
-          </nav>
+          {!bare && (
+            <>
+              <div className="order-last -mx-1 w-full sm:order-none sm:mx-0 sm:w-auto">
+                <NavLinks />
+              </div>
+              <form action={signOut}>
+                <button type="submit" className="btn btn-sm btn-ghost-light">
+                  Sign out
+                </button>
+              </form>
+            </>
+          )}
         </div>
       </header>
 
-      <main className="mx-auto max-w-4xl px-4 py-8">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <h1 className="font-serif text-3xl">{title}</h1>
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 sm:py-10">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="min-w-0">
+            {eyebrow && <p className="eyebrow mb-2">{eyebrow}</p>}
+            <h1 className="font-display text-3xl font-semibold tracking-tight text-pine sm:text-4xl">
+              {title}
+            </h1>
             {subtitle && (
-              <p className="mt-1 text-sm text-[#4a5748]">{subtitle}</p>
+              <div className="mt-2 text-base text-muted">{subtitle}</div>
             )}
           </div>
-          {actions && <div className="flex flex-wrap gap-3">{actions}</div>}
+          {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
         </div>
-        <div className="mt-6">{children}</div>
+        <div className="mt-8">{children}</div>
       </main>
+
+      <footer className="border-t border-line/50 bg-cream-50">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-5 text-xs text-muted sm:px-6">
+          <Logo size="sm" />
+          <p>Private links for every guest. Invites go out only when you send them.</p>
+        </div>
+      </footer>
     </div>
   );
 }

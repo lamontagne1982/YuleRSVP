@@ -1,14 +1,21 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-
-type Phase = "closed" | "opening" | "open";
+import { LogoMark } from "@/components/logo";
 
 /**
- * A sealed envelope addressed to the guest. Tapping it opens the flap, lifts the
- * letter, then swaps in the real card (children). Honors prefers-reduced-motion by
- * skipping straight to the card.
+ * closed → open (seal pops, flap swings back in 3D)
+ *        → rise (the real card slides up out of the pocket, fully rendered)
+ *        → settle (envelope drops away while the rest of the card is revealed)
+ *        → done (envelope removed; card is interactive)
+ * Styling lives in app/globals.css (.env-*). Reduced motion skips straight to "done".
  */
+type Phase = "closed" | "open" | "rise" | "settle" | "done";
+
+const OPEN_MS = 700;
+const RISE_MS = 1050;
+const SETTLE_MS = 850;
+
 export function EnvelopeReveal({
   recipientName,
   hostName,
@@ -19,7 +26,8 @@ export function EnvelopeReveal({
   children: ReactNode;
 }) {
   const [phase, setPhase] = useState<Phase>("closed");
-  const [shown, setShown] = useState(false);
+  const [settleHeight, setSettleHeight] = useState<number | null>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
   const timers = useRef<number[]>([]);
 
   useEffect(() => {
@@ -27,104 +35,108 @@ export function EnvelopeReveal({
     return () => pending.forEach((id) => window.clearTimeout(id));
   }, []);
 
+  function later(ms: number, fn: () => void) {
+    timers.current.push(window.setTimeout(fn, ms));
+  }
+
   function openEnvelope() {
     if (phase !== "closed") return;
-
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      setPhase("open");
-      setShown(true);
+      setPhase("done");
       return;
     }
-
-    setPhase("opening");
-    timers.current.push(
-      window.setTimeout(() => {
-        setPhase("open");
-        timers.current.push(window.setTimeout(() => setShown(true), 30));
-      }, 1100),
-    );
+    setPhase("open");
+    later(OPEN_MS, () => {
+      setPhase("rise");
+      later(RISE_MS, () => {
+        setSettleHeight(cardRef.current?.offsetHeight ?? null);
+        setPhase("settle");
+        later(SETTLE_MS, () => {
+          setPhase("done");
+          setSettleHeight(null);
+        });
+      });
+    });
   }
 
-  if (phase === "open") {
-    return (
-      <div
-        className={`w-full max-w-lg transition duration-700 ease-out motion-reduce:transition-none ${
-          shown ? "translate-y-0 opacity-100" : "translate-y-6 opacity-0"
-        }`}
-      >
-        {children}
-      </div>
-    );
-  }
-
-  const opening = phase === "opening";
+  const done = phase === "done";
 
   return (
-    <div className="w-full max-w-md pt-24 text-center">
-      <p className="mb-6 text-sm text-[#f7f1e3]/80">
-        {hostName
-          ? `${hostName} has sent you an invitation`
-          : "You have received an invitation"}
-      </p>
-
-      <button
-        type="button"
-        onClick={openEnvelope}
-        disabled={opening}
-        aria-label={`Open the invitation addressed to ${recipientName}`}
-        className="relative block aspect-[3/2] w-full cursor-pointer rounded-md transition-transform [perspective:1200px] hover:-translate-y-1 focus:outline-none focus-visible:ring-4 focus-visible:ring-[#c9a227]/70 disabled:cursor-default disabled:hover:translate-y-0"
+    <div className="env-stage w-full max-w-[34rem]" data-phase={phase}>
+      <div
+        className="env-viewport"
+        style={phase === "settle" && settleHeight ? { height: settleHeight } : undefined}
       >
-        {/* back of the envelope */}
-        <span className="absolute inset-0 z-0 rounded-md bg-[#d9ccaa] shadow-2xl" />
+        {!done && (
+          <div className="env-caption" aria-hidden={phase !== "closed"}>
+            <p className="text-[11px] font-semibold tracking-[0.32em] text-gold-300 uppercase">
+              Special delivery
+            </p>
+            <p className="font-display text-2xl text-cream sm:text-3xl">
+              {hostName ? `${hostName} has sent you an invitation` : "You have an invitation"}
+            </p>
+          </div>
+        )}
 
-        {/* the letter, which slides up out of the envelope */}
-        <span
-          className={`absolute inset-x-4 bottom-3 top-3 z-10 rounded bg-white shadow transition-transform delay-300 duration-700 ease-in-out motion-reduce:transition-none ${
-            opening ? "-translate-y-[45%]" : "translate-y-0"
-          }`}
+        {!done && (
+          <>
+            <div className="env-layer env-back" aria-hidden="true">
+              {/* inner lining */}
+              <div className="absolute inset-[3%] rounded-[1.5cqw] bg-[repeating-linear-gradient(135deg,rgb(26_58_42/0.08)_0_6px,transparent_6px_14px)]" />
+            </div>
+            <div className="env-layer env-flap" aria-hidden="true" />
+          </>
+        )}
+
+        {/* The real invitation, fully rendered, rising out of the pocket. */}
+        <div
+          ref={cardRef}
+          className="env-card"
+          inert={!done}
+          aria-hidden={!done}
         >
-          <span className="mx-auto mt-4 block h-1.5 w-1/2 rounded bg-[#c5b89a]/60" />
-          <span className="mx-auto mt-2 block h-1.5 w-2/3 rounded bg-[#c5b89a]/40" />
-        </span>
+          {children}
+        </div>
 
-        {/* front pocket: left, right and bottom folds */}
-        <span className="absolute inset-0 z-20 rounded-md bg-[#efe4c8] [clip-path:polygon(0_0,50%_58%,100%_0,100%_100%,0_100%)]" />
+        {!done && (
+          <>
+            <div className="env-layer env-front" aria-hidden="true">
+              <div className="env-front-paper">
+                <svg
+                  viewBox="0 0 300 200"
+                  preserveAspectRatio="none"
+                  className="absolute inset-0 h-full w-full"
+                >
+                  <path d="M0 0 L150 112 L300 0" fill="none" stroke="rgb(92 74 8 / 0.35)" strokeWidth="1.5" />
+                  <path d="M0 200 L150 112 L300 200" fill="none" stroke="rgb(92 74 8 / 0.16)" strokeWidth="1.2" />
+                </svg>
+                <div className="absolute inset-x-[8%] bottom-[9%] text-center">
+                  <p className="text-[2.4cqw] font-semibold tracking-[0.32em] text-muted uppercase">For</p>
+                  <p className="truncate font-script text-[8.5cqw] leading-[1.15] text-pine">
+                    {recipientName}
+                  </p>
+                </div>
+              </div>
+            </div>
+            <div className="env-seal" aria-hidden="true">
+              <LogoMark className="h-[62%] w-[62%] drop-shadow" />
+            </div>
+            <button
+              type="button"
+              className="env-hit"
+              onClick={openEnvelope}
+              disabled={phase !== "closed"}
+              aria-label={`Open the invitation addressed to ${recipientName}`}
+            />
+          </>
+        )}
+      </div>
 
-        {/* address */}
-        <span className="absolute inset-x-6 bottom-[12%] z-20 text-[#1a3a2a]">
-          <span className="block text-[11px] uppercase tracking-[0.25em] text-[#4a5748]">
-            For
-          </span>
-          <span className="block truncate font-serif text-2xl italic">
-            {recipientName}
-          </span>
-        </span>
-
-        {/* top flap, hinged at the top edge */}
-        <span
-          className={`absolute inset-x-0 top-0 h-[58%] origin-top bg-[#e3d6b4] transition-transform duration-700 ease-in-out [clip-path:polygon(0_0,100%_0,50%_100%)] motion-reduce:transition-none ${
-            opening ? "z-[5] [transform:rotateX(180deg)]" : "z-30"
-          }`}
-        />
-
-        {/* wax seal */}
-        <span
-          aria-hidden="true"
-          className={`absolute left-1/2 top-[58%] z-40 flex h-12 w-12 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-[#7a1f1f] font-serif text-xl text-[#f7f1e3] shadow-lg ring-2 ring-[#c9a227]/70 transition-opacity duration-300 ${
-            opening ? "opacity-0" : "opacity-100"
-          }`}
-        >
-          Y
-        </span>
-      </button>
-
-      <p
-        className={`mt-8 text-sm text-[#f7f1e3] transition-opacity ${
-          opening ? "opacity-0" : "animate-pulse"
-        }`}
-      >
-        Tap the envelope to open it
-      </p>
+      {phase === "closed" && (
+        <p className="mt-8 text-center text-sm text-cream/80 motion-safe:animate-pulse">
+          Tap the envelope to open
+        </p>
+      )}
     </div>
   );
 }

@@ -5,7 +5,7 @@ import { updateSession } from "@/lib/supabase/proxy";
  * Next.js 16 session refresh (this file must sit next to `app/`, not inside it).
  *
  * On Next.js 15 or earlier, rename this file to `middleware.ts` and change the
- * export below to: `export async function proxy(request: NextRequest)`.
+ * export below to: `export async function middleware(request: NextRequest)`.
  * The rest of the code stays the same. A `proxy.ts` file is ignored on Next 15,
  * so sessions will not refresh until you rename it.
  */

@@ -1,31 +1,52 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Icon } from "@/components/icons";
 import { createClient } from "@/lib/supabase/client";
 
 type Mode = "signin" | "signup" | "magic";
+
+const COPY: Record<Mode, { title: string; subtitle: string; cta: string }> = {
+  signin: {
+    title: "Welcome back",
+    subtitle: "Sign in to see your cards and replies.",
+    cta: "Sign in",
+  },
+  signup: {
+    title: "Create your host account",
+    subtitle: "It's free, and your first card takes minutes.",
+    cta: "Create account",
+  },
+  magic: {
+    title: "Sign in with a link",
+    subtitle: "We'll email you a one-time sign-in link. No password needed.",
+    cta: "Email me a link",
+  },
+};
 
 function callbackUrl() {
   return `${window.location.origin}/auth/callback?next=/dashboard`;
 }
 
 export function LoginForm() {
+  const router = useRouter();
   const searchParams = useSearchParams();
-  const initialError = searchParams.get("error");
+  const initialMode: Mode = searchParams.get("mode") === "signup" ? "signup" : "signin";
 
-  const [mode, setMode] = useState<Mode>("signin");
+  const [mode, setMode] = useState<Mode>(initialMode);
+  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(initialError);
+  const [error, setError] = useState<string | null>(searchParams.get("error"));
   const [info, setInfo] = useState<string | null>(null);
 
-  const title = useMemo(() => {
-    if (mode === "signup") return "Create your host account";
-    if (mode === "magic") return "Email me a sign-in link";
-    return "Welcome back";
-  }, [mode]);
+  function switchMode(next: Mode) {
+    setMode(next);
+    setError(null);
+    setInfo(null);
+  }
 
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -43,22 +64,28 @@ export function LoginForm() {
           options: { emailRedirectTo: redirectTo },
         });
         if (otpError) throw otpError;
-        setInfo("Check your email for a sign-in link.");
+        setInfo("Check your inbox for a sign-in link.");
         return;
       }
 
       if (mode === "signup") {
+        const displayName = name.trim();
         const { data, error: signUpError } = await supabase.auth.signUp({
           email,
           password,
-          options: { emailRedirectTo: redirectTo },
+          options: {
+            emailRedirectTo: redirectTo,
+            // Read by the profiles trigger (raw_user_meta_data ->> 'display_name').
+            data: displayName ? { display_name: displayName } : undefined,
+          },
         });
         if (signUpError) throw signUpError;
         if (data.session) {
-          window.location.assign("/dashboard");
+          router.replace("/dashboard");
+          router.refresh();
           return;
         }
-        setInfo("Check your email to confirm your account, then come back to sign in.");
+        setInfo("Almost there! Confirm your email, then come back to sign in.");
         return;
       }
 
@@ -67,7 +94,8 @@ export function LoginForm() {
         password,
       });
       if (signInError) throw signInError;
-      window.location.assign("/dashboard");
+      router.replace("/dashboard");
+      router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
     } finally {
@@ -75,20 +103,52 @@ export function LoginForm() {
     }
   }
 
+  const copy = COPY[mode];
+
   return (
-    <div className="w-full max-w-md rounded-2xl border border-[#c9a227]/40 bg-[#f7f1e3] p-8 shadow-xl">
-      <p className="text-center text-sm uppercase tracking-[0.2em] text-[#7a1f1f]">
-        YuleRSVP
-      </p>
-      <h1 className="mt-2 text-center font-serif text-3xl text-[#1a3a2a]">
-        {title}
-      </h1>
-      <p className="mt-2 text-center text-sm text-[#4a5748]">
-        Send Christmas party invitations and gather replies.
-      </p>
+    <div className="surface w-full max-w-md p-7 sm:p-9">
+      {mode !== "magic" && (
+        <div
+          role="tablist"
+          aria-label="Account"
+          className="mb-7 grid grid-cols-2 rounded-full bg-parchment/70 p-1 text-sm font-semibold"
+        >
+          {(["signin", "signup"] as const).map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              role="tab"
+              aria-selected={mode === tab}
+              onClick={() => switchMode(tab)}
+              className={`rounded-full py-2 transition ${
+                mode === tab ? "bg-white text-pine shadow-sm" : "text-muted hover:text-pine"
+              }`}
+            >
+              {tab === "signin" ? "Sign in" : "Create account"}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <h1 className="font-display text-3xl font-semibold tracking-tight">{copy.title}</h1>
+      <p className="mt-1.5 text-sm text-muted">{copy.subtitle}</p>
 
       <form onSubmit={onSubmit} className="mt-6 space-y-4">
-        <label className="block text-sm font-medium text-[#1a3a2a]">
+        {mode === "signup" && (
+          <label className="field-label">
+            Your name <span className="font-normal text-muted">(shown on invitations)</span>
+            <input
+              type="text"
+              autoComplete="name"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              placeholder="Daniel"
+              className="input"
+            />
+          </label>
+        )}
+
+        <label className="field-label">
           Email
           <input
             type="email"
@@ -96,12 +156,13 @@ export function LoginForm() {
             autoComplete="email"
             value={email}
             onChange={(event) => setEmail(event.target.value)}
-            className="mt-1 w-full rounded-lg border border-[#c5b89a] bg-white px-3 py-2 text-[#1a3a2a] outline-none focus:border-[#1a3a2a] focus:ring-2 focus:ring-[#1a3a2a]/20"
+            placeholder="you@example.com"
+            className="input"
           />
         </label>
 
         {mode !== "magic" && (
-          <label className="block text-sm font-medium text-[#1a3a2a]">
+          <label className="field-label">
             Password
             <input
               type="password"
@@ -110,78 +171,41 @@ export function LoginForm() {
               autoComplete={mode === "signup" ? "new-password" : "current-password"}
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              className="mt-1 w-full rounded-lg border border-[#c5b89a] bg-white px-3 py-2 text-[#1a3a2a] outline-none focus:border-[#1a3a2a] focus:ring-2 focus:ring-[#1a3a2a]/20"
+              className="input"
             />
           </label>
         )}
 
         {error && (
-          <p className="rounded-lg bg-[#7a1f1f]/10 px-3 py-2 text-sm text-[#7a1f1f]">
+          <p role="alert" className="rounded-xl bg-berry/10 px-3.5 py-2.5 text-sm text-berry">
             {error}
           </p>
         )}
         {info && (
-          <p className="rounded-lg bg-[#1a3a2a]/10 px-3 py-2 text-sm text-[#1a3a2a]">
+          <p role="status" className="flex items-start gap-2 rounded-xl bg-pine/10 px-3.5 py-2.5 text-sm text-pine">
+            <Icon name="mail" className="mt-0.5 h-4 w-4 shrink-0" />
             {info}
           </p>
         )}
 
-        <button
-          type="submit"
-          disabled={pending}
-          className="w-full rounded-lg bg-[#7a1f1f] px-4 py-2.5 font-medium text-[#f7f1e3] transition hover:bg-[#5c1616] disabled:opacity-60"
-        >
-          {pending
-            ? "Please wait…"
-            : mode === "signup"
-              ? "Create account"
-              : mode === "magic"
-                ? "Send magic link"
-                : "Sign in"}
+        <button type="submit" disabled={pending} className="btn btn-primary w-full py-3">
+          {pending ? "Please wait…" : copy.cta}
         </button>
       </form>
 
-      <div className="mt-6 space-y-2 text-center text-sm text-[#4a5748]">
-        {mode !== "signin" && (
-          <button
-            type="button"
-            className="block w-full underline decoration-[#c9a227] underline-offset-4 hover:text-[#1a3a2a]"
-            onClick={() => {
-              setMode("signin");
-              setError(null);
-              setInfo(null);
-            }}
-          >
-            I already have an account
-          </button>
-        )}
-        {mode !== "signup" && (
-          <button
-            type="button"
-            className="block w-full underline decoration-[#c9a227] underline-offset-4 hover:text-[#1a3a2a]"
-            onClick={() => {
-              setMode("signup");
-              setError(null);
-              setInfo(null);
-            }}
-          >
-            Create a new account
-          </button>
-        )}
-        {mode !== "magic" && (
-          <button
-            type="button"
-            className="block w-full underline decoration-[#c9a227] underline-offset-4 hover:text-[#1a3a2a]"
-            onClick={() => {
-              setMode("magic");
-              setError(null);
-              setInfo(null);
-            }}
-          >
-            Sign in with a magic link instead
-          </button>
-        )}
+      <div className="mt-6 flex items-center gap-3 text-xs text-muted">
+        <span className="h-px flex-1 bg-line/60" />
+        or
+        <span className="h-px flex-1 bg-line/60" />
       </div>
+      <button
+        type="button"
+        onClick={() => switchMode(mode === "magic" ? "signin" : "magic")}
+        className="btn btn-outline mt-4 w-full"
+      >
+        <Icon name={mode === "magic" ? "lock" : "mail"} className="h-4 w-4" />
+        {mode === "magic" ? "Use a password instead" : "Email me a sign-in link"}
+      </button>
     </div>
   );
 }

@@ -1,26 +1,486 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+/* ---------------------------------------------------------------------------
+   YuleRSVP design tokens (Tailwind v4). Use as bg-pine, text-berry, border-line…
+   --------------------------------------------------------------------------- */
+@theme {
+  --color-pine-950: #0c1c14;
+  --color-pine-900: #12261c;
+  --color-pine: #1a3a2a;
+  --color-pine-700: #234a37;
+  --color-pine-600: #2d5c45;
+  --color-berry: #7a1f1f;
+  --color-berry-600: #942b2b;
+  --color-berry-800: #5c1616;
+  --color-cream: #f7f1e3;
+  --color-cream-50: #fbf8f1;
+  --color-parchment: #efe6cd;
+  --color-gold: #c9a227;
+  --color-gold-300: #e3c976;
+  --color-gold-900: #5c4a08;
+  --color-line: #c5b89a;
+  --color-muted: #4a5748;
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+  --shadow-card: 0 1px 2px rgb(26 58 42 / 0.05), 0 10px 30px -16px rgb(26 58 42 / 0.28);
+  --shadow-lift: 0 2px 6px rgb(12 28 20 / 0.1), 0 30px 60px -24px rgb(12 28 20 / 0.5);
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+  --animate-float: yule-float 7s ease-in-out infinite;
+  --animate-float-delayed: yule-float 7s ease-in-out 1.8s infinite;
+  --animate-twinkle: yule-twinkle 3.2s ease-in-out infinite;
+  --animate-rise-in: yule-rise-in 0.8s cubic-bezier(0.22, 0.72, 0.18, 1) both;
+  --animate-toast-in: yule-toast-in 0.35s cubic-bezier(0.22, 0.72, 0.18, 1) both;
+
+  @keyframes yule-float {
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(-8px);
+    }
+  }
+  @keyframes yule-twinkle {
+    0%,
+    100% {
+      opacity: 0.25;
+      transform: scale(0.8);
+    }
+    50% {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+  @keyframes yule-rise-in {
+    from {
+      opacity: 0;
+      transform: translateY(24px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes yule-toast-in {
+    from {
+      opacity: 0;
+      transform: translateY(12px) scale(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+/* Fonts come from next/font in app/layout.tsx. */
+@theme inline {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-fraunces), ui-serif, Georgia, serif;
+  --font-display: var(--font-fraunces), ui-serif, Georgia, serif;
+  --font-script: var(--font-parisienne), "Snell Roundhand", cursive;
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-cream font-sans text-pine antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  ::selection {
+    background: rgb(201 162 39 / 0.35);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-gold);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold whitespace-nowrap transition duration-150 select-none disabled:cursor-not-allowed disabled:opacity-60;
+  }
+  .btn-primary {
+    @apply bg-berry text-cream shadow-sm hover:bg-berry-800;
+  }
+  .btn-pine {
+    @apply bg-pine text-cream shadow-sm hover:bg-pine-900;
+  }
+  .btn-gold {
+    @apply bg-gold text-pine-950 shadow-sm hover:bg-gold-300;
+  }
+  .btn-outline {
+    @apply border border-line bg-white text-pine hover:border-pine;
+  }
+  .btn-ghost-light {
+    @apply text-cream/80 hover:bg-white/10 hover:text-cream;
+  }
+  .btn-outline-light {
+    @apply border border-white/25 text-cream hover:border-white/60 hover:bg-white/5;
+  }
+  .btn-sm {
+    @apply px-3.5 py-1.5 text-xs;
+  }
+  .btn-lg {
+    @apply px-7 py-3.5 text-base;
+  }
+  .icon-btn {
+    @apply inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line/80 bg-white text-muted transition hover:border-berry hover:text-berry;
+  }
+  .surface {
+    @apply rounded-2xl border border-line/60 bg-white shadow-card;
+  }
+  .input {
+    @apply mt-1.5 w-full rounded-xl border border-line bg-white px-3.5 py-2.5 text-pine outline-none transition placeholder:text-muted/50 focus:border-pine focus:ring-4 focus:ring-pine/10;
+  }
+  .field-label {
+    @apply block text-sm font-medium text-pine;
+  }
+  .eyebrow {
+    @apply text-xs font-semibold tracking-[0.2em] text-berry uppercase;
+  }
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-full border border-line/70 bg-cream-50 px-2.5 py-1 text-xs font-medium whitespace-nowrap text-pine;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Snowfall (components/snowfall.tsx). Pure CSS, hidden motion when reduced.
+   --------------------------------------------------------------------------- */
+.snow-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  container-type: size;
+}
+.snowflake {
+  position: absolute;
+  top: 0;
+  left: var(--x);
+  width: var(--s);
+  height: var(--s);
+  border-radius: 9999px;
+  background: #fff;
+  opacity: var(--o);
+  filter: blur(var(--b));
+  animation: yule-snowfall var(--d) linear var(--delay) infinite;
+  will-change: transform;
+}
+@keyframes yule-snowfall {
+  from {
+    transform: translate3d(0, -12cqh, 0);
+  }
+  to {
+    transform: translate3d(var(--drift), 108cqh, 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .snowflake {
+    animation: none;
+    top: var(--ys);
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Envelope reveal (app/invite/[token]/envelope-reveal.tsx)
+   Layers, bottom to top: back(1) < open flap(5) < card(10) < pocket(20) < closed flap(30) < seal(40)
+   The card is the real invitation; it rises out of the pocket with transforms only.
+   --------------------------------------------------------------------------- */
+.env-stage {
+  --env-h: 66.667cqw; /* envelope is 3:2 */
+  --env-top: 60cqw; /* room above: caption, open flap, and the rising card */
+  --env-drop: 66cqw; /* card starts tucked inside the pocket */
+  container-type: inline-size;
+  position: relative;
+  margin-inline: auto;
+}
+.env-viewport {
+  position: relative;
+  height: calc(var(--env-top) + var(--env-h));
+  /* Clip only below the envelope so the hidden part of the card stays inside. */
+  clip-path: inset(-80cqw -50cqw 0 -50cqw);
+  transition: height 0.85s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.env-caption {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: var(--env-top);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.35rem;
+  padding-bottom: 5cqw;
+  text-align: center;
+  transition:
+    opacity 0.35s ease,
+    transform 0.35s ease;
+}
+.env-card {
+  position: relative;
+  z-index: 10;
+  width: 88%;
+  margin-inline: auto;
+  transform: translateY(var(--env-drop));
+  transition: transform 1.15s cubic-bezier(0.22, 0.72, 0.18, 1);
+  will-change: transform;
+}
+@container (max-width: 440px) {
+  .env-card {
+    width: 94%;
+  }
+}
+.env-layer {
+  position: absolute;
+  inset-inline: 0;
+  top: var(--env-top);
+  height: var(--env-h);
+  transition:
+    transform 0.8s cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 0.5s ease;
+}
+.env-back {
+  z-index: 1;
+  border-radius: 2cqw;
+  background: linear-gradient(180deg, #c9b88f 0%, #d6c7a2 45%, #e0d2ae 100%);
+  box-shadow:
+    0 40px 70px -30px rgb(0 0 0 / 0.6),
+    0 10px 24px -10px rgb(0 0 0 / 0.4);
+}
+.env-front {
+  z-index: 20;
+  /* drop-shadow on the wrapper so the clipped pocket casts an edge onto the card */
+  filter: drop-shadow(0 -2px 5px rgb(60 44 10 / 0.28));
+}
+.env-front-paper {
+  position: absolute;
+  inset: 0;
+  border-radius: 2cqw;
+  clip-path: polygon(0 0, 50% 56%, 100% 0, 100% 100%, 0 100%);
+  background: linear-gradient(170deg, #f1e4c2 0%, #e8d8b0 55%, #ddca9c 100%);
+}
+.env-flap {
+  z-index: 30;
+  height: calc(var(--env-h) * 0.58);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  background: linear-gradient(180deg, #eadfc2 0%, #ddcda5 100%);
+  transform-origin: 50% 0;
+  transform: perspective(1400px) rotateX(0deg);
+  transition:
+    transform 0.75s cubic-bezier(0.5, 0, 0.25, 1) 0.12s,
+    z-index 0s linear 0.5s,
+    opacity 0.4s ease;
+}
+.env-seal {
+  position: absolute;
+  z-index: 40;
+  left: 50%;
+  top: calc(var(--env-top) + var(--env-h) * 0.56);
+  width: min(15cqw, 76px);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border-radius: 9999px;
+  background: radial-gradient(circle at 34% 30%, #b03a3a 0%, #7a1f1f 55%, #531212 100%);
+  box-shadow:
+    0 6px 14px rgb(0 0 0 / 0.35),
+    inset 0 0 0 3px rgb(201 162 39 / 0.55),
+    inset 0 -3px 6px rgb(0 0 0 / 0.25);
+  transform: translate(-50%, -50%);
+  transition:
+    transform 0.35s ease,
+    opacity 0.3s ease;
+}
+.env-hit {
+  position: absolute;
+  z-index: 50;
+  inset-inline: 0;
+  top: var(--env-top);
+  height: var(--env-h);
+  border-radius: 2cqw;
+  cursor: pointer;
+  background: transparent;
+}
+.env-hit:focus-visible {
+  outline: 3px solid var(--color-gold);
+  outline-offset: 4px;
+}
+.env-stage[data-phase="closed"]:has(.env-hit:hover) :is(.env-back, .env-front, .env-flap) {
+  transform: translateY(-5px);
+}
+.env-stage[data-phase="closed"]:has(.env-hit:hover) .env-seal {
+  transform: translate(-50%, calc(-50% - 5px));
+}
+/* 1. seal pops, flap swings open (3D) and tucks behind the card */
+.env-stage:not([data-phase="closed"]) .env-caption {
+  opacity: 0;
+  transform: translateY(-10px);
+}
+.env-stage:not([data-phase="closed"]) .env-seal {
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(1.4);
+}
+.env-stage:not([data-phase="closed"]) .env-flap {
+  transform: perspective(1400px) rotateX(180deg);
+  z-index: 5;
+}
+/* 2. the card rises out of the pocket */
+.env-stage:is([data-phase="rise"], [data-phase="settle"], [data-phase="done"]) .env-card {
+  transform: none;
+}
+/* 3. the envelope slips away while the rest of the card unfolds */
+.env-stage[data-phase="settle"] :is(.env-back, .env-front) {
+  transform: translateY(46cqw);
+  opacity: 0;
+}
+.env-stage[data-phase="settle"] .env-flap {
+  opacity: 0;
+}
+.env-stage[data-phase="done"] .env-viewport {
+  height: auto;
+  clip-path: none;
+}
+.env-stage[data-phase="done"] .env-card {
+  will-change: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  .env-viewport,
+  .env-card,
+  .env-layer,
+  .env-flap,
+  .env-seal,
+  .env-caption {
+    transition: none !important;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * Secret Santa reveal: a wrapped gift tag that flips to the match.
+ * ------------------------------------------------------------------------ */
+.ss-stage {
+  perspective: 1400px;
+}
+.ss-card {
+  position: relative;
+  display: grid;
+  transform-style: preserve-3d;
+  transition: transform 0.9s cubic-bezier(0.3, 1.3, 0.4, 1);
+}
+.ss-card.is-flipped {
+  transform: rotateY(180deg);
+}
+.ss-face {
+  grid-area: 1 / 1;
+  position: relative;
+  min-height: 17rem;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.ss-back {
+  transform: rotateY(180deg);
+}
+.ss-spark {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background: var(--color-gold);
+  opacity: 0;
+  animation: ss-burst 1.1s cubic-bezier(0.2, 0.7, 0.3, 1) 0.35s forwards;
+  --angle: calc(var(--i) * 25.7deg);
+}
+.ss-spark:nth-child(3n) {
+  background: var(--color-berry);
+  width: 5px;
+  height: 5px;
+}
+.ss-spark:nth-child(3n + 1) {
+  background: var(--color-cream);
+  box-shadow: 0 0 0 1px var(--color-gold);
+}
+@keyframes ss-burst {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -50%) rotate(var(--angle)) translateY(0) scale(0.6);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(var(--angle)) translateY(-11rem) scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ss-card {
+    transition: none;
+  }
+  .ss-spark {
+    display: none;
+  }
+}
+
+/* Live room reactions */
+.live-reaction {
+  animation: live-rise 3.1s cubic-bezier(0.2, 0.6, 0.35, 1) forwards;
+  filter: drop-shadow(0 6px 10px rgb(0 0 0 / 0.35));
+}
+@keyframes live-rise {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 0) scale(0.6);
+  }
+  12% {
+    opacity: 1;
+    transform: translate(-50%, -4vh) scale(1.1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--drift, 0px)), -62vh) scale(0.95);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .live-reaction {
+    animation-duration: 1.2s;
+  }
+}
+
+/* Live room grid: equal tiles, incomplete last row centered */
+.live-grid {
+  --gap: 0.625rem;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-content: center;
+  gap: var(--gap);
+}
+.live-grid > * {
+  width: calc((100% - (var(--cs) - 1) * var(--gap)) / var(--cs));
+  height: calc((100% - (var(--rs) - 1) * var(--gap)) / var(--rs));
+}
+@media (min-width: 1024px) {
+  .live-grid {
+    --gap: 0.75rem;
+  }
+  .live-grid > * {
+    width: calc((100% - (var(--cl) - 1) * var(--gap)) / var(--cl));
+    height: calc((100% - (var(--rl) - 1) * var(--gap)) / var(--rl));
+  }
+}
+
+/* Keep toasts above the live room's control dock */
+body:has([data-live-shell]) [data-toaster] {
+  bottom: calc(env(safe-area-inset-bottom) + 6.5rem);
+}
+
+@keyframes dialog-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to { opacity: 1; transform: none; }
 }

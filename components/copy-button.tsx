@@ -1,15 +1,21 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Icon } from "@/components/icons";
+import { toast } from "@/components/toaster";
 
 export function CopyButton({
   text,
   label = "Copy link",
   className = "",
+  iconClassName = "h-3.5 w-3.5",
+  toastMessage = "Invite link copied",
 }: {
   text: string;
   label?: string;
   className?: string;
+  iconClassName?: string;
+  toastMessage?: string;
 }) {
   const [copied, setCopied] = useState(false);
   const timer = useRef<number | null>(null);
@@ -25,7 +31,6 @@ export function CopyButton({
     try {
       await navigator.clipboard.writeText(text);
     } catch {
-      // Fallback for browsers or contexts without the async clipboard API.
       const area = document.createElement("textarea");
       area.value = text;
       area.setAttribute("readonly", "");
@@ -37,17 +42,15 @@ export function CopyButton({
       document.body.removeChild(area);
     }
     setCopied(true);
+    toast(toastMessage);
     if (timer.current) window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => setCopied(false), 2000);
   }
 
   return (
-    <button
-      type="button"
-      onClick={copy}
-      className={`rounded-md border border-[#c5b89a] bg-white px-2.5 py-1 text-xs font-medium text-[#1a3a2a] hover:border-[#1a3a2a] ${className}`}
-    >
-      <span aria-live="polite">{copied ? "Copied!" : label}</span>
+    <button type="button" onClick={copy} title={text} className={className}>
+      <Icon name={copied ? "check" : "copy"} className={iconClassName} />
+      <span aria-live="polite">{copied ? "Copied" : label}</span>
     </button>
   );
 }
