@@ -1,0 +1,171 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Suspense } from "react";
+import { CardList } from "@/components/card-list";
+import { HostShell } from "@/components/host-shell";
+import { Icon, type IconName } from "@/components/icons";
+import { PageFallback } from "@/components/page-fallback";
+import { requireUser } from "@/lib/auth";
+import { listCardsWithTallies } from "@/lib/queries";
+import { tallies } from "@/lib/rsvp";
+
+export const metadata: Metadata = { title: "Dashboard" };
+
+export default function DashboardPage() {
+  return (
+    <Suspense fallback={<PageFallback label="Loading your invitations…" />}>
+      <Dashboard />
+    </Suspense>
+  );
+}
+
+async function Dashboard() {
+  const { supabase, email } = await requireUser();
+
+  const [{ data: profile }, { cards, error }, contactsRes] = await Promise.all([
+    supabase.from("profiles").select("display_name").maybeSingle(),
+    listCardsWithTallies(supabase),
+    supabase.from("contacts").select("id", { count: "exact", head: true }),
+  ]);
+
+  const name = profile?.display_name || email?.split("@")[0] || "there";
+  const contactCount = contactsRes.count ?? 0;
+  const overall = tallies(cards.flatMap((card) => card.invitations ?? []));
+  const replied = overall.total - overall.pending;
+  const firstCardHref = cards[0] ? `/cards/${cards[0].id}` : "/cards/new";
+
+  const steps = [
+    {
+      done: contactCount > 0,
+      title: "Add your guests",
+      body: "Save names with an email or phone so you can share in a tap.",
+      href: "/contacts",
+      cta: "Add contacts",
+    },
+    {
+      done: cards.length > 0,
+      title: "Design your first card",
+      body: "Pick the Snowman or the Christmas Tree and add your party details.",
+      href: "/cards/new",
+      cta: "Create a card",
+    },
+    {
+      done: overall.total > 0,
+      title: "Put guests on the card",
+      body: "Each guest gets their own private RSVP link.",
+      href: `${firstCardHref}#add-guests`,
+      cta: "Add guests",
+    },
+    {
+      done: replied > 0,
+      title: "Share links and collect replies",
+      body: "Use Email, Text or Copy on the card page. Replies show up here.",
+      href: firstCardHref,
+      cta: "Share links",
+    },
+  ];
+  const doneCount = steps.filter((step) => step.done).length;
+  const nextStep = steps.findIndex((step) => !step.done);
+  const allDone = doneCount === steps.length;
+
+  const stats: { label: string; value: number; icon: IconName; tone: string }[] = [
+    { label: "Guests invited", value: overall.total, icon: "users", tone: "bg-pine text-gold-300" },
+    { label: "Coming", value: overall.accepted, icon: "check", tone: "bg-pine-600 text-cream" },
+    { label: "Maybe", value: overall.tentative, icon: "help", tone: "bg-gold text-pine-950" },
+    { label: "Awaiting reply", value: overall.pending, icon: "clock", tone: "bg-parchment text-pine" },
+  ];
+
+  return (
+    <HostShell
+      eyebrow="Dashboard"
+      title={`Welcome back, ${name}`}
+      subtitle="Here's how your holiday invitations are doing."
+      actions={
+        <Link href="/cards/new" className="btn btn-primary">
+          <Icon name="plus" className="h-4 w-4" />
+          New card
+        </Link>
+      }
+    >
+      <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        {stats.map((stat) => (
+          <div key={stat.label} className="surface flex items-center gap-4 p-5">
+            <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${stat.tone}`}>
+              <Icon name={stat.icon} className="h-5 w-5" strokeWidth={2.2} />
+            </span>
+            <div>
+              <dd className="font-display text-3xl leading-none font-semibold">{stat.value}</dd>
+              <dt className="mt-1 text-sm text-muted">{stat.label}</dt>
+            </div>
+          </div>
+        ))}
+      </dl>
+
+      {!allDone && (
+        <section className="surface mt-8 overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line/50 bg-cream-50 px-6 py-4">
+            <div>
+              <h2 className="font-display text-xl font-semibold">Get your party ready</h2>
+              <p className="text-sm text-muted">
+                {doneCount} of {steps.length} done
+              </p>
+            </div>
+            <div className="h-2 w-40 overflow-hidden rounded-full bg-line/30">
+              <div
+                className="h-full rounded-full bg-gold"
+                style={{ width: `${(doneCount / steps.length) * 100}%` }}
+              />
+            </div>
+          </div>
+          <ol className="divide-y divide-line/40">
+            {steps.map((step, index) => (
+              <li key={step.title} className="flex flex-wrap items-center gap-4 px-6 py-4">
+                <span
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${
+                    step.done
+                      ? "bg-pine-600 text-cream"
+                      : index === nextStep
+                        ? "border-2 border-berry text-berry"
+                        : "border-2 border-line text-muted"
+                  }`}
+                >
+                  {step.done ? <Icon name="check" className="h-4 w-4" strokeWidth={2.6} /> : index + 1}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className={`font-semibold ${step.done ? "text-muted line-through decoration-line" : ""}`}>
+                    {step.title}
+                  </p>
+                  <p className="text-sm text-muted">{step.body}</p>
+                </div>
+                {index === nextStep && (
+                  <Link href={step.href} className="btn btn-sm btn-primary">
+                    {step.cta}
+                    <Icon name="arrowRight" className="h-3.5 w-3.5" />
+                  </Link>
+                )}
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+
+      <section className="mt-10">
+        <div className="mb-4 flex items-end justify-between gap-3">
+          <h2 className="font-display text-2xl font-semibold">Your cards</h2>
+          {cards.length > 0 && (
+            <Link href="/cards" className="text-sm font-semibold text-berry hover:underline">
+              View all
+            </Link>
+          )}
+        </div>
+        {error ? (
+          <p className="rounded-xl bg-berry/10 px-4 py-3 text-sm text-berry">
+            Could not load your cards: {error.message}
+          </p>
+        ) : (
+          <CardList cards={cards} />
+        )}
+      </section>
+    </HostShell>
+  );
+}
