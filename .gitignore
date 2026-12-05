@@ -39,3 +39,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# keep secrets and build output out of GitHub
+.env
+.env*.local
+node_modules/
+.next/

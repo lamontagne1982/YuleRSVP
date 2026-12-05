@@ -62,7 +62,7 @@ export function HostShell({
       <footer className="border-t border-line/50 bg-cream-50">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-5 text-xs text-muted sm:px-6">
           <Logo size="sm" />
-          <p>Private links for every guest. Nothing is sent without you.</p>
+          <p>Private links for every guest. Invites go out only when you send them.</p>
         </div>
       </footer>
     </div>

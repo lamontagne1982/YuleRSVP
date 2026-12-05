@@ -361,3 +361,126 @@
     transition: none !important;
   }
 }
+
+/* ---------------------------------------------------------------------------
+ * Secret Santa reveal: a wrapped gift tag that flips to the match.
+ * ------------------------------------------------------------------------ */
+.ss-stage {
+  perspective: 1400px;
+}
+.ss-card {
+  position: relative;
+  display: grid;
+  transform-style: preserve-3d;
+  transition: transform 0.9s cubic-bezier(0.3, 1.3, 0.4, 1);
+}
+.ss-card.is-flipped {
+  transform: rotateY(180deg);
+}
+.ss-face {
+  grid-area: 1 / 1;
+  position: relative;
+  min-height: 17rem;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.ss-back {
+  transform: rotateY(180deg);
+}
+.ss-spark {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background: var(--color-gold);
+  opacity: 0;
+  animation: ss-burst 1.1s cubic-bezier(0.2, 0.7, 0.3, 1) 0.35s forwards;
+  --angle: calc(var(--i) * 25.7deg);
+}
+.ss-spark:nth-child(3n) {
+  background: var(--color-berry);
+  width: 5px;
+  height: 5px;
+}
+.ss-spark:nth-child(3n + 1) {
+  background: var(--color-cream);
+  box-shadow: 0 0 0 1px var(--color-gold);
+}
+@keyframes ss-burst {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -50%) rotate(var(--angle)) translateY(0) scale(0.6);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(var(--angle)) translateY(-11rem) scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ss-card {
+    transition: none;
+  }
+  .ss-spark {
+    display: none;
+  }
+}
+
+/* Live room reactions */
+.live-reaction {
+  animation: live-rise 3.1s cubic-bezier(0.2, 0.6, 0.35, 1) forwards;
+  filter: drop-shadow(0 6px 10px rgb(0 0 0 / 0.35));
+}
+@keyframes live-rise {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 0) scale(0.6);
+  }
+  12% {
+    opacity: 1;
+    transform: translate(-50%, -4vh) scale(1.1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--drift, 0px)), -62vh) scale(0.95);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .live-reaction {
+    animation-duration: 1.2s;
+  }
+}
+
+/* Live room grid: equal tiles, incomplete last row centered */
+.live-grid {
+  --gap: 0.625rem;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-content: center;
+  gap: var(--gap);
+}
+.live-grid > * {
+  width: calc((100% - (var(--cs) - 1) * var(--gap)) / var(--cs));
+  height: calc((100% - (var(--rs) - 1) * var(--gap)) / var(--rs));
+}
+@media (min-width: 1024px) {
+  .live-grid {
+    --gap: 0.75rem;
+  }
+  .live-grid > * {
+    width: calc((100% - (var(--cl) - 1) * var(--gap)) / var(--cl));
+    height: calc((100% - (var(--rl) - 1) * var(--gap)) / var(--rl));
+  }
+}
+
+/* Keep toasts above the live room's control dock */
+body:has([data-live-shell]) [data-toaster] {
+  bottom: calc(env(safe-area-inset-bottom) + 6.5rem);
+}
+
+@keyframes dialog-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}

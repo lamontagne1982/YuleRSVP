@@ -1,0 +1,86 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { LIVE_OPENS_MINUTES, partyWindow } from "@/lib/party-time";
+import { createClient } from "@/lib/supabase/server";
+import type { LiveAccess } from "@/lib/types";
+import { isUuid } from "@/lib/validation";
+import { createLiveToken, isLiveConfigured, liveRoomName, liveServerUrl, HOST_IDENTITY_PREFIX } from "@/lib/live";
+
+/**
+ * POST { inviteToken } → a guest token (identity = invitation id, name = guest name)
+ * POST { cardId }      → the signed-in host's token ("Party cam", room admin)
+ * No admin database key: guests are checked by the get_live_access RPC, hosts by RLS.
+ */
+export async function POST(request: NextRequest) {
+  const json = (body: Record<string, unknown>, status = 200) =>
+    NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
+
+  if (!isLiveConfigured()) {
+    return json({ error: "The live room isn't set up yet.", code: "not_configured" }, 503);
+  }
+
+  let body: { inviteToken?: unknown; cardId?: unknown };
+  try {
+    body = await request.json();
+  } catch {
+    return json({ error: "Bad request" }, 400);
+  }
+
+  const supabase = await createClient();
+  const now = Date.now();
+  const serverUrl = liveServerUrl();
+
+  // Host
+  if (typeof body.cardId === "string") {
+    if (!isUuid(body.cardId)) return json({ error: "Card not found" }, 404);
+    const { data: claimsData } = await supabase.auth.getClaims();
+    const userId = claimsData?.claims?.sub;
+    if (!userId) return json({ error: "Please sign in again." }, 401);
+
+    const { data: card } = await supabase
+      .from("cards")
+      .select("id, party_date, party_time, party_end_time, timezone, live_room_enabled")
+      .eq("id", body.cardId)
+      .maybeSingle();
+    if (!card) return json({ error: "Card not found" }, 404);
+    if (!card.live_room_enabled) return json({ error: "Turn on the live room for this card first.", code: "disabled" }, 403);
+
+    const win = partyWindow(card);
+    const ttl = win && win.endsAt > now ? (win.endsAt - now) / 1000 + 3600 : 4 * 3600;
+    const token = await createLiveToken({
+      room: liveRoomName(card.id),
+      identity: `${HOST_IDENTITY_PREFIX}${userId}`,
+      name: "Party cam",
+      role: "host",
+      ttlSeconds: ttl,
+    });
+    return json({ token, serverUrl, role: "host" });
+  }
+
+  // Guest
+  if (typeof body.inviteToken === "string" && body.inviteToken.length >= 16 && body.inviteToken.length <= 200) {
+    const { data, error } = await supabase.rpc("get_live_access", { p_token: body.inviteToken });
+    const access = (data ?? null) as LiveAccess | null;
+    if (error || !access) return json({ error: "Invite not found" }, 404);
+    if (!access.live_room_enabled) return json({ error: "This party doesn't have a live room.", code: "disabled" }, 403);
+    if (access.live_room_locked) return json({ error: "The host has locked the room for now.", code: "locked" }, 423);
+
+    const startsAt = Date.parse(access.starts_at);
+    const endsAt = Date.parse(access.ends_at);
+    const opensAt = startsAt - LIVE_OPENS_MINUTES * 60_000;
+    if (now < opensAt) {
+      return json({ error: "The room isn't open yet.", code: "not_open", opensAt: new Date(opensAt).toISOString() }, 403);
+    }
+    if (now >= endsAt) return json({ error: "The party has ended. Thanks for coming!", code: "ended" }, 403);
+
+    const token = await createLiveToken({
+      room: liveRoomName(access.card_id),
+      identity: access.invitation_id,
+      name: access.recipient_name,
+      role: "guest",
+      ttlSeconds: (endsAt - now) / 1000 + 600,
+    });
+    return json({ token, serverUrl, role: "guest" });
+  }
+
+  return json({ error: "Bad request" }, 400);
+}

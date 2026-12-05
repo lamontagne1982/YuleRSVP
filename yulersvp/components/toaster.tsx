@@ -39,6 +39,7 @@ export function Toaster() {
     <div
       aria-live="polite"
       aria-atomic="false"
+      data-toaster=""
       className="pointer-events-none fixed inset-x-0 bottom-5 z-[100] flex flex-col items-center gap-2 px-4"
     >
       {items.map((item) => (

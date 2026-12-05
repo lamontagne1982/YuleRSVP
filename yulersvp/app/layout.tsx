@@ -31,10 +31,17 @@ export const metadata: Metadata = {
   description:
     "Beautiful Christmas party invitations with private RSVP links. Guests open an animated envelope, reply in a tap, and you see every answer in one place.",
   applicationName: "YuleRSVP",
+  appleWebApp: {
+    capable: true,
+    title: "YuleRSVP",
+    statusBarStyle: "black-translucent",
+  },
+  formatDetection: { telephone: false },
 };
 
 export const viewport: Viewport = {
   themeColor: "#12261c",
+  viewportFit: "cover",
 };
 
 export default function RootLayout({

@@ -2,21 +2,28 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { ActionSwitch } from "@/components/action-form";
 import { AddGuestsForm } from "@/components/add-guests-form";
 import { Avatar } from "@/components/avatar";
 import { CardArt } from "@/components/card-art";
 import { ConfirmButton } from "@/components/confirm-button";
 import { FlashToast } from "@/components/flash-toast";
+import { GiftHostPanel, type GiftPairing, type GiftSendRow } from "@/components/gift-host-panel";
 import { GuestShareLinks } from "@/components/guest-share-links";
 import { HostShell } from "@/components/host-shell";
+import { BulkInviteEmailButton, EmailedStamp, InviteEmailButton } from "@/components/invite-email";
 import { Icon } from "@/components/icons";
 import { LocalTime } from "@/components/local-time";
 import { PageFallback } from "@/components/page-fallback";
+import { PartyCountdown } from "@/components/party-countdown";
 import { RsvpBar, RsvpLegend } from "@/components/rsvp-bar";
 import { StatusBadge } from "@/components/status-badge";
+import { TrackSantaCompactLink } from "@/components/track-santa-compact";
 import { WhenText } from "@/components/when-text";
 import { requireUser } from "@/lib/auth";
+import { emailConfigured, emailFrom } from "@/lib/email/resend";
 import { formatPartyWhen } from "@/lib/format";
+import { formatZonedTime, LIVE_OPENS_MINUTES, partyWindow, timeZoneCity } from "@/lib/party-time";
 import { listContacts } from "@/lib/queries";
 import {
   DELIVERY_LABELS,
@@ -29,7 +36,7 @@ import {
 import { getSiteOrigin, inviteUrl } from "@/lib/site";
 import type { Card } from "@/lib/types";
 import { isUuid } from "@/lib/validation";
-import { deleteCard, removeInvitation } from "./actions";
+import { deleteCard, removeInvitation, setLiveRoomLocked } from "./actions";
 
 export const metadata: Metadata = { title: "Card" };
 
@@ -39,6 +46,9 @@ type GuestRow = {
   recipient_name: string;
   contact_id: string;
   created_at: string;
+  gift_opt_in: boolean;
+  last_emailed_at: string | null;
+  email_send_count: number;
   contacts:
     | { email: string | null; phone: string | null }
     | { email: string | null; phone: string | null }[]
@@ -48,6 +58,7 @@ type GuestRow = {
 
 const NOTICES: Record<string, { text: string; tone: "success" | "error" }> = {
   created: { text: "Card created. Now share each guest's link.", tone: "success" },
+  saved: { text: "Changes saved", tone: "success" },
   removed: { text: "Guest removed", tone: "success" },
   invites_failed: {
     text: "Card created, but some guests couldn't be added. Try adding them below.",
@@ -99,24 +110,38 @@ async function CardDetail({ params, searchParams }: PageProps) {
   const { notice } = await searchParams;
   const flash = typeof notice === "string" ? NOTICES[notice] : undefined;
 
-  const { supabase } = await requireUser();
+  const { supabase, email: hostEmail } = await requireUser();
 
-  const [cardRes, guestsRes, contactsRes, origin] = await Promise.all([
+  const [cardRes, guestsRes, contactsRes, origin, pairingsRes, sendsRes] = await Promise.all([
     supabase.from("cards").select("*").eq("id", id).maybeSingle<Card>(),
     supabase
       .from("invitations")
       .select(
-        "id, token, recipient_name, contact_id, created_at, contacts(email, phone), responses(status, note, responded_at)",
+        "id, token, recipient_name, contact_id, created_at, gift_opt_in, last_emailed_at, email_send_count, contacts(email, phone), responses(status, note, responded_at)",
       )
       .eq("card_id", id)
       .order("created_at", { ascending: true })
       .returns<GuestRow[]>(),
     listContacts(supabase),
     getSiteOrigin(),
+    // RLS only returns pairings when the host has turned on "Show me the pairings".
+    supabase
+      .from("gift_assignments")
+      .select("giver_invitation_id, recipient_invitation_id")
+      .eq("card_id", id)
+      .returns<{ giver_invitation_id: string; recipient_invitation_id: string }[]>(),
+    supabase
+      .from("gift_sends")
+      .select("id, invitation_id, kind, channel, status, error, updated_at")
+      .eq("card_id", id)
+      .order("updated_at", { ascending: false })
+      .limit(50)
+      .returns<(Omit<GiftSendRow, "guest"> & { invitation_id: string })[]>(),
   ]);
 
   const card = cardRes.data;
   if (!card) notFound();
+  const mailReady = emailConfigured();
 
   const guests = guestsRes.data ?? [];
   const invitedContactIds = new Set(guests.map((g) => g.contact_id));
@@ -127,6 +152,13 @@ async function CardDetail({ params, searchParams }: PageProps) {
   const replied = counts.total - counts.pending;
   const whenLabel = formatPartyWhen(card.party_date, card.party_time);
   const previewUrl = guests[0] ? inviteUrl(origin, guests[0].token) : null;
+  const partyWin = partyWindow(card);
+  const nameOf = new Map(guests.map((g) => [g.id, g.recipient_name]));
+  const pairings: GiftPairing[] = (pairingsRes.data ?? [])
+    .map((p) => ({ giver: nameOf.get(p.giver_invitation_id) ?? "Guest", recipient: nameOf.get(p.recipient_invitation_id) ?? "Guest" }))
+    .sort((a, b) => a.giver.localeCompare(b.giver));
+  const sends: GiftSendRow[] = (sendsRes.data ?? []).map((s) => ({ ...s, guest: nameOf.get(s.invitation_id) ?? "Guest" }));
+  const liveHref = `/cards/${card.id}/live`;
 
   return (
     <HostShell
@@ -139,12 +171,24 @@ async function CardDetail({ params, searchParams }: PageProps) {
       title={card.title}
       subtitle={<WhenText date={card.party_date} time={card.party_time} />}
       actions={
-        previewUrl && (
-          <a href={previewUrl} target="_blank" rel="noopener noreferrer" className="btn btn-outline">
-            <Icon name="eye" className="h-4 w-4" />
-            Preview as guest
-          </a>
-        )
+        <>
+          <Link href={`/cards/${card.id}/edit`} className="btn btn-outline">
+            <Icon name="edit" className="h-4 w-4" />
+            Edit
+          </Link>
+          {previewUrl && (
+            <a href={previewUrl} target="_blank" rel="noopener noreferrer" className="btn btn-outline">
+              <Icon name="eye" className="h-4 w-4" />
+              Preview as guest
+            </a>
+          )}
+          {card.live_room_enabled && (
+            <Link href={liveHref} className="btn btn-pine">
+              <Icon name="video" className="h-4 w-4" />
+              Live room
+            </Link>
+          )}
+        </>
       }
     >
       {flash && <FlashToast message={flash.text} tone={flash.tone} />}
@@ -213,22 +257,141 @@ async function CardDetail({ params, searchParams }: PageProps) {
         </section>
       </div>
 
+      {/* Countdown, live room, Santa */}
+      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <section className="surface flex flex-col p-6">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="font-display text-xl font-semibold">Countdown</h2>
+            <p className="flex items-center gap-1.5 text-xs text-muted">
+              <Icon name="globe" className="h-3.5 w-3.5" />
+              {timeZoneCity(card.timezone)} time
+              {card.party_end_time ? "" : card.party_time ? " · about 4 hours" : " · all day"}
+            </p>
+          </div>
+          <div className="mt-4">
+            {partyWin ? (
+              <PartyCountdown
+                startsAt={partyWin.startsAt}
+                endsAt={partyWin.endsAt}
+                liveHref={card.live_room_enabled ? liveHref : null}
+                tone="light"
+              />
+            ) : (
+              <p className="text-sm text-muted">Set a valid date and time zone to start the countdown.</p>
+            )}
+          </div>
+          {partyWin && (
+            <dl className="mt-auto grid grid-cols-3 gap-3 border-t border-line/50 pt-5">
+              {[
+                card.live_room_enabled
+                  ? { label: "Room opens", value: formatZonedTime(partyWin.startsAt - LIVE_OPENS_MINUTES * 60_000, card.timezone), icon: "video" as const }
+                  : { label: "Day", value: new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: card.timezone }).format(partyWin.startsAt), icon: "calendar" as const },
+                { label: "Starts", value: card.party_time ? formatZonedTime(partyWin.startsAt, card.timezone) : "All day", icon: "clock" as const },
+                {
+                  label: card.party_end_time ? "Ends" : "Ends about",
+                  value: card.party_time ? formatZonedTime(partyWin.endsAt, card.timezone, partyWin.startsAt) : "Midnight",
+                  icon: "star" as const,
+                },
+              ].map((item) => (
+                <div key={item.label} className="min-w-0">
+                  <dt className="flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.16em] text-muted uppercase">
+                    <Icon name={item.icon} className="h-3.5 w-3.5 text-berry" />
+                    {item.label}
+                  </dt>
+                  <dd className="mt-1 truncate font-display text-lg text-pine">{item.value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </section>
+
+        <div className="flex flex-col gap-6">
+          <section className="surface p-6">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="flex items-center gap-2 font-display text-xl font-semibold">
+                <Icon name="video" className="h-5 w-5 text-berry" />
+                Live room
+              </h2>
+              <span className={`chip ${card.live_room_enabled ? "border-pine/15 bg-pine/10 text-pine" : ""}`}>
+                {card.live_room_enabled ? (card.live_room_locked ? "Locked" : "On") : "Off"}
+              </span>
+            </div>
+            {card.live_room_enabled ? (
+              <>
+                <p className="mt-2 text-sm text-muted">
+                  Guests can join from {LIVE_OPENS_MINUTES} minutes before the start
+                  {partyWin ? (
+                    <>
+                      {" "}(<LocalTime iso={new Date(partyWin.startsAt - LIVE_OPENS_MINUTES * 60_000).toISOString()} />)
+                    </>
+                  ) : null}{" "}
+                  until the end. You can open it any time.
+                </p>
+                <Link href={liveHref} className="btn btn-pine mt-4 w-full">
+                  Open live room
+                </Link>
+                <div className="mt-4 border-t border-line/50 pt-4">
+                  <ActionSwitch
+                    action={setLiveRoomLocked}
+                    cardId={card.id}
+                    checked={card.live_room_locked}
+                    label="Lock the room"
+                    hint="Nobody new can join. People already inside stay."
+                  />
+                </div>
+              </>
+            ) : (
+              <p className="mt-2 text-sm text-muted">
+                Let faraway family join by video.{" "}
+                <Link href={`/cards/${card.id}/edit`} className="font-semibold text-berry hover:underline">
+                  Turn it on
+                </Link>
+              </p>
+            )}
+          </section>
+          <TrackSantaCompactLink from={`/cards/${card.id}`} />
+        </div>
+      </div>
+
+      {/* Gift exchange */}
+      <div className="mt-6">
+        <GiftHostPanel
+          card={card}
+          guests={guests.map((g) => ({ id: g.id, name: g.recipient_name, status: statusOf(g), optedIn: g.gift_opt_in }))}
+          pairings={pairings}
+          sends={sends}
+        />
+      </div>
+
       {/* Guests */}
       <section className="mt-10">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="font-display text-2xl font-semibold">Guests</h2>
             <p className="mt-1 max-w-2xl text-sm text-muted">
-              Each guest has a private link. <strong className="font-semibold text-pine">Email</strong> and{" "}
-              <strong className="font-semibold text-pine">Text</strong> open your own Mail or Messages with a
-              friendly note ready to go. Nothing is sent automatically.
+              Each guest has a private link. <strong className="font-semibold text-pine">Send invite</strong> emails
+              it from YuleRSVP with replies coming to you. <strong className="font-semibold text-pine">Email</strong> and{" "}
+              <strong className="font-semibold text-pine">Text</strong> open your own apps instead. Nothing goes out until
+              you click.
             </p>
           </div>
           {guests.length > 0 && (
-            <a href="#add-guests" className="btn btn-sm btn-outline">
-              <Icon name="plus" className="h-3.5 w-3.5" />
-              Add guests
-            </a>
+            <div className="flex flex-wrap items-center gap-2">
+              <a href="#add-guests" className="btn btn-sm btn-outline">
+                <Icon name="plus" className="h-3.5 w-3.5" />
+                Add guests
+              </a>
+              <BulkInviteEmailButton
+                cardId={card.id}
+                configured={mailReady}
+                from={emailFrom()}
+                replyTo={hostEmail}
+                recipients={guests.flatMap((g) => {
+                  const address = first(g.contacts)?.email;
+                  return !g.last_emailed_at && address ? [{ name: g.recipient_name, email: address }] : [];
+                })}
+              />
+            </div>
           )}
         </div>
 
@@ -244,11 +407,11 @@ async function CardDetail({ params, searchParams }: PageProps) {
           </div>
         ) : (
           <div className="surface mt-4 overflow-hidden">
-            <div className="hidden grid-cols-[minmax(0,1.1fr)_8.5rem_minmax(0,1fr)_19.75rem] gap-4 border-b border-line/50 bg-cream-50 px-5 py-3 text-[11px] font-semibold tracking-[0.16em] text-muted uppercase lg:grid">
+            <div className="hidden grid-cols-[minmax(0,1.1fr)_8.5rem_minmax(0,1fr)_29.25rem] gap-4 border-b border-line/50 bg-cream-50 px-5 py-3 text-[11px] font-semibold tracking-[0.16em] text-muted uppercase lg:grid">
               <span>Guest</span>
               <span>Reply</span>
               <span>Note</span>
-              <span className="pr-12 text-right">Share invite</span>
+              <span className="pr-12 text-right">Invite</span>
             </div>
             <ul className="divide-y divide-line/40">
               {guests.map((guest) => {
@@ -259,16 +422,25 @@ async function CardDetail({ params, searchParams }: PageProps) {
                 return (
                   <li
                     key={guest.id}
-                    className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 px-5 py-4 transition hover:bg-cream-50/70 lg:grid-cols-[minmax(0,1.1fr)_8.5rem_minmax(0,1fr)_19.75rem]"
+                    className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 px-5 py-4 transition hover:bg-cream-50/70 lg:grid-cols-[minmax(0,1.1fr)_8.5rem_minmax(0,1fr)_29.25rem]"
                   >
                     <div className="flex min-w-0 items-center gap-3">
                       <Avatar name={guest.recipient_name} />
                       <div className="min-w-0">
-                        <p className="truncate font-semibold">{guest.recipient_name}</p>
+                        <p className="flex items-center gap-1.5 truncate font-semibold">
+                          {guest.recipient_name}
+                          {card.gift_mode === "secret_santa" && guest.gift_opt_in && (
+                            <span title="In the Secret Santa" className="text-berry">
+                              <Icon name="gift" className="h-3.5 w-3.5" />
+                              <span className="sr-only">(in the Secret Santa)</span>
+                            </span>
+                          )}
+                        </p>
                         <p className="truncate text-xs text-muted">
                           {[contact?.email, contact?.phone].filter(Boolean).join(" · ") ||
                             "No email or phone saved"}
                         </p>
+                        <EmailedStamp at={guest.last_emailed_at} count={guest.email_send_count} />
                       </div>
                     </div>
 
@@ -287,15 +459,25 @@ async function CardDetail({ params, searchParams }: PageProps) {
                       )}
                     </p>
 
-                    <div className="col-span-2 flex items-center gap-2 lg:col-span-1 lg:justify-end">
-                      <GuestShareLinks
-                        url={url}
-                        recipientName={guest.recipient_name}
-                        cardTitle={card.title}
-                        when={whenLabel}
+                    <div className="col-span-2 flex flex-wrap items-center gap-2 sm:flex-nowrap lg:col-span-1 lg:justify-end">
+                      <InviteEmailButton
+                        cardId={card.id}
+                        invitationId={guest.id}
+                        name={guest.recipient_name}
                         email={contact?.email ?? null}
-                        phone={contact?.phone ?? null}
+                        emailed={Boolean(guest.last_emailed_at)}
+                        configured={mailReady}
                       />
+                      <div className="flex min-w-0 flex-1 lg:w-[19.25rem] lg:flex-none lg:justify-end">
+                        <GuestShareLinks
+                          url={url}
+                          recipientName={guest.recipient_name}
+                          cardTitle={card.title}
+                          when={whenLabel}
+                          email={contact?.email ?? null}
+                          phone={contact?.phone ?? null}
+                        />
+                      </div>
                       <form action={removeInvitation}>
                         <input type="hidden" name="card_id" value={card.id} />
                         <input type="hidden" name="invitation_id" value={guest.id} />
