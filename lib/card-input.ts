@@ -23,6 +23,8 @@ export type CardWrite = {
   timezone: string;
   special_instructions: string | null;
   live_room_enabled: boolean;
+  in_person: boolean;
+  virtual_opens_minutes: number;
   gift_mode: GiftMode;
   gift_budget: number | null;
   gift_currency: string;
@@ -47,6 +49,8 @@ export function readCardForm(formData: FormData): CardFormValues {
     timezone: formString(formData, "timezone").trim(),
     special_instructions: formString(formData, "special_instructions").trim(),
     live_room_enabled: formString(formData, "live_room_enabled") === "on",
+    in_person: formString(formData, "in_person") === "on",
+    virtual_opens_minutes: formString(formData, "virtual_opens_minutes").trim() || "30",
     gift_mode: pick(GIFT_MODES, "gift_mode", d.gift_mode),
     gift_budget: formString(formData, "gift_budget").trim().replace(/^[$£€]/, ""),
     gift_currency: formString(formData, "gift_currency").trim().toUpperCase() || "USD",
@@ -62,8 +66,15 @@ export function validateCard(v: CardFormValues): { error: string } | { row: Card
   if (v.title.length > 120) return { error: "That title is too long." };
   if (!v.greeting) return { error: "Please write a greeting." };
   if (v.greeting.length > 500) return { error: "That greeting is too long (500 characters max)." };
-  if (!v.party_address) return { error: "Please enter the party address." };
+  if (!v.in_person && !v.live_room_enabled) {
+    return { error: "Choose in person, a virtual gathering, or both." };
+  }
+  if (v.in_person && !v.party_address) return { error: "Please enter the party address (or turn off In person)." };
   if (v.party_address.length > 300) return { error: "That address is too long." };
+  const opens = Number(v.virtual_opens_minutes);
+  if (!Number.isInteger(opens) || opens < 0 || opens > 240) {
+    return { error: "Choose when the virtual room opens." };
+  }
   if (!isIsoDate(v.party_date)) return { error: "Please choose a valid party date." };
   if (v.party_time && !isClockTime(v.party_time)) return { error: "Please choose a valid start time, or leave it blank." };
   if (v.party_end_time && !isClockTime(v.party_end_time)) return { error: "Please choose a valid end time, or leave it blank." };
@@ -101,6 +112,8 @@ export function validateCard(v: CardFormValues): { error: string } | { row: Card
       timezone: v.timezone,
       special_instructions: v.special_instructions || null,
       live_room_enabled: v.live_room_enabled,
+      in_person: v.in_person,
+      virtual_opens_minutes: opens,
       gift_mode: v.gift_mode,
       gift_budget: v.gift_mode === "none" ? null : budget,
       gift_currency: v.gift_currency,
@@ -124,6 +137,8 @@ export function cardToFormValues(card: {
   timezone: string;
   special_instructions: string | null;
   live_room_enabled: boolean;
+  in_person?: boolean | null;
+  virtual_opens_minutes?: number | null;
   gift_mode: GiftMode;
   gift_budget: number | string | null;
   gift_currency: string;
@@ -143,6 +158,8 @@ export function cardToFormValues(card: {
     timezone: card.timezone,
     special_instructions: card.special_instructions ?? "",
     live_room_enabled: card.live_room_enabled,
+    in_person: card.in_person ?? true,
+    virtual_opens_minutes: String(card.virtual_opens_minutes ?? 30),
     gift_mode: card.gift_mode,
     gift_budget: card.gift_budget === null ? "" : String(Number(card.gift_budget)),
     gift_currency: card.gift_currency,

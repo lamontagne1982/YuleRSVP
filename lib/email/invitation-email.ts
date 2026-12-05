@@ -13,7 +13,8 @@ export type InvitationEmailInput = {
   card: Pick<
     Card,
     "title" | "design" | "greeting" | "party_address" | "party_date" | "party_time" | "party_end_time" | "timezone" | "special_instructions"
-  >;
+  > &
+    Partial<Pick<Card, "in_person" | "live_room_enabled" | "virtual_opens_minutes">>;
   recipientName: string;
   hostName: string | null;
   /** Absolute https URL of the guest's private invite. */
@@ -47,6 +48,19 @@ export function invitationSubject(input: Pick<InvitationEmailInput, "hostName" |
   return input.hostName ? `${firstName(input.hostName)} invited you to ${title}` : `You're invited: ${title}`;
 }
 
+/** In person / virtual lines for the email, from the host's format choice. */
+function formatLines(card: InvitationEmailInput["card"]) {
+  const inPerson = card.in_person ?? true;
+  const virtual = card.live_room_enabled === true;
+  return {
+    inPerson: inPerson && card.party_address.trim().length > 0,
+    virtual,
+    virtualText: inPerson
+      ? "Can't travel? Join the virtual gathering by video. Choose “Joining virtually” when you RSVP."
+      : "Online. A private video room just for this gathering. RSVP to save your seat.",
+  };
+}
+
 function mapsHref(address: string): string {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address.replace(/\s+/g, " ").trim())}`;
 }
@@ -55,6 +69,7 @@ export function invitationEmailText(input: InvitationEmailInput): string {
   const { card } = input;
   const { when, zone } = partyWhenLabel(card);
   const host = input.hostName?.trim() || "Your host";
+  const fmt = formatLines(card);
   return [
     `Dear ${firstName(input.recipientName)},`,
     "",
@@ -63,7 +78,8 @@ export function invitationEmailText(input: InvitationEmailInput): string {
     card.greeting.trim(),
     "",
     `WHEN   ${when} (${zone})`,
-    `WHERE  ${card.party_address.trim().replace(/\r?\n/g, ", ")}`,
+    ...(fmt.inPerson ? [`WHERE  ${card.party_address.trim().replace(/\r?\n/g, ", ")}`] : []),
+    ...(fmt.virtual ? [`${fmt.inPerson ? "ONLINE" : "WHERE "} ${fmt.virtualText}`] : []),
     ...(card.special_instructions?.trim() ? [`NOTE   ${card.special_instructions.trim()}`] : []),
     "",
     "Open your invitation and RSVP:",
@@ -89,6 +105,7 @@ export function invitationEmailHtml(input: InvitationEmailInput): string {
   const artAlt = card.design === "christmas_tree" ? "A glowing Christmas tree with presents" : "A smiling snowman in a red scarf";
   const preheader = `${input.hostName?.trim() || "You're"} ${input.hostName?.trim() ? "invited you" : "invited"} to ${card.title}, ${formatPartyWhen(card.party_date, card.party_time)}. Tap to RSVP.`;
   const url = esc(input.inviteUrl);
+  const fmt = formatLines(card);
 
   const label = (text: string) =>
     `<div style="font:600 10px/1 ${sans};letter-spacing:.22em;text-transform:uppercase;color:#8a6d1f;padding-bottom:6px;">${text}</div>`;
@@ -143,7 +160,8 @@ export function invitationEmailHtml(input: InvitationEmailInput): string {
         <tr><td class="px" style="padding:12px 40px 4px;">
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
 ${row("&#9719;", "When", `<div style="font:600 16px/1.4 ${sans};color:#12261c;">${esc(date)}</div>${time ? `<div style="font:600 16px/1.4 ${sans};color:#12261c;">${esc(time)}</div>` : ""}<div style="font:13px/1.5 ${sans};color:#6b7568;">${esc(zone)}</div>`, true)}
-${row("&#8962;", "Where", `<div style="font:600 16px/1.4 ${sans};color:#12261c;">${lines(card.party_address)}</div><a href="${esc(mapsHref(card.party_address))}" style="font:600 13px/1.8 ${sans};color:#7a1f1f;text-decoration:none;">Open in Maps &rarr;</a>`)}
+${fmt.inPerson ? row("&#8962;", "Where", `<div style="font:600 16px/1.4 ${sans};color:#12261c;">${lines(card.party_address)}</div><a href="${esc(mapsHref(card.party_address))}" style="font:600 13px/1.8 ${sans};color:#7a1f1f;text-decoration:none;">Open in Maps &rarr;</a>`) : ""}
+${fmt.virtual ? row("&#9673;", fmt.inPerson ? "Near or far" : "Where", `<div style="font:600 16px/1.4 ${sans};color:#12261c;">${fmt.inPerson ? "Join in person or virtually" : "A virtual gathering"}</div><div style="font:14px/1.5 ${sans};color:#4a5748;">${esc(fmt.virtualText)}</div>`) : ""}
 ${card.special_instructions?.trim() ? row("&#10052;&#xFE0E;", "Good to know", `<div style="font:15px/1.5 ${sans};color:#12261c;">${lines(card.special_instructions)}</div>`) : ""}
           </table>
         </td></tr>

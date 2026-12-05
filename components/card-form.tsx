@@ -33,6 +33,63 @@ const GIFT_MODES: { value: GiftMode; title: string; hint: string; icon: IconName
   { value: "secret_santa", title: "Secret Santa", hint: "Guests opt in, you draw names.", icon: "shuffle" },
 ];
 
+const OPENS_OPTIONS = [
+  { value: "0", label: "At the start time" },
+  { value: "15", label: "15 minutes before" },
+  { value: "30", label: "30 minutes before" },
+  { value: "60", label: "1 hour before" },
+  { value: "120", label: "2 hours before" },
+];
+
+/** A big on/off tile for one way of gathering. */
+function FormatToggle({
+  name,
+  checked,
+  onChange,
+  icon,
+  title,
+  hint,
+  children,
+}: {
+  name: string;
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  icon: IconName;
+  title: string;
+  hint: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div
+      className={`rounded-2xl border-2 p-4 transition ${
+        checked ? "border-pine bg-white shadow-card" : "border-line/70 bg-cream-50"
+      }`}
+    >
+      <label className="flex cursor-pointer items-start gap-3">
+        <span className="relative mt-0.5 inline-flex shrink-0">
+          <input
+            type="checkbox"
+            name={name}
+            checked={checked}
+            onChange={(event) => onChange(event.target.checked)}
+            className="peer sr-only"
+          />
+          <span className="h-6 w-11 rounded-full bg-line/70 transition peer-checked:bg-pine peer-focus-visible:ring-4 peer-focus-visible:ring-gold/40" />
+          <span className="absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow transition peer-checked:translate-x-5" />
+        </span>
+        <span className="min-w-0">
+          <span className="flex items-center gap-2 text-sm font-semibold">
+            <Icon name={icon} className="h-4 w-4 text-berry" />
+            {title}
+          </span>
+          <span className="mt-1 block text-xs leading-relaxed text-muted">{hint}</span>
+        </span>
+      </label>
+      {children && <div className={checked ? "mt-4" : "hidden"}>{children}</div>}
+    </div>
+  );
+}
+
 type FormContact = { id: string; name: string; email: string | null; phone: string | null };
 
 type Preview = {
@@ -125,6 +182,8 @@ export function CardForm({
   const v = state.values;
   const [giftMode, setGiftMode] = useState<GiftMode>(v.gift_mode);
   const [ssDelivery, setSsDelivery] = useState<GiftDelivery>(v.ss_delivery);
+  const [inPerson, setInPerson] = useState(v.in_person);
+  const [virtual, setVirtual] = useState(v.live_room_enabled);
   const [preview, setPreview] = useState<Preview>({
     design: v.design,
     greeting: v.greeting,
@@ -203,7 +262,7 @@ export function CardForm({
           </label>
         </Section>
 
-        <Section step={2} title="When and where">
+        <Section step={2} title="When and where" hint="Invite the people you love, near and far.">
           <div className="grid gap-4 sm:grid-cols-3">
             <label className="field-label">
               Date
@@ -222,10 +281,59 @@ export function CardForm({
             Time zone
             <TimezoneSelect defaultValue={v.timezone} />
           </label>
-          <label className="field-label">
-            Address
-            <textarea name="party_address" required rows={2} maxLength={300} defaultValue={v.party_address} className="input" />
-          </label>
+          <fieldset>
+            <legend className="field-label">How will everyone gather?</legend>
+            <p className="mt-0.5 text-xs text-muted">Pick one or both. Guests choose how they&apos;ll join when they RSVP.</p>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <FormatToggle
+                name="in_person"
+                checked={inPerson}
+                onChange={setInPerson}
+                icon="pin"
+                title="In person"
+                hint="At your home or a venue."
+              >
+                <label className="field-label">
+                  Address
+                  <textarea
+                    name="party_address"
+                    required={inPerson}
+                    rows={2}
+                    maxLength={300}
+                    defaultValue={v.party_address}
+                    className="input"
+                    placeholder={"12 Holly Lane\nMaplewood, NJ"}
+                  />
+                </label>
+              </FormatToggle>
+              <FormatToggle
+                name="live_room_enabled"
+                checked={virtual}
+                onChange={setVirtual}
+                icon="video"
+                title="Add a virtual gathering"
+                hint="A private video room for family who can't be there. It closes when the party ends."
+              >
+                <label className="field-label">
+                  Room opens
+                  <select name="virtual_opens_minutes" defaultValue={v.virtual_opens_minutes} className="input">
+                    {OPENS_OPTIONS.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="mt-1 block text-xs font-normal text-muted">You can open it as the host any time.</span>
+                </label>
+              </FormatToggle>
+            </div>
+            {!inPerson && !virtual && (
+              <p role="alert" className="mt-3 rounded-xl bg-berry/10 px-4 py-2.5 text-sm text-berry">
+                Turn on in person, a virtual gathering, or both.
+              </p>
+            )}
+            {!virtual && <input type="hidden" name="virtual_opens_minutes" value={v.virtual_opens_minutes} />}
+          </fieldset>
           <label className="field-label">
             Special instructions <span className="font-normal text-muted">(optional, e.g. parking or what to bring)</span>
             <textarea name="special_instructions" rows={2} maxLength={1000} defaultValue={v.special_instructions} className="input" />
@@ -344,28 +452,8 @@ export function CardForm({
           )}
         </Section>
 
-        <Section step={4} title="Live party room">
-          <label className="flex cursor-pointer items-start gap-4 rounded-2xl border border-line/70 bg-cream-50 p-4">
-            <span className="relative mt-0.5 inline-flex">
-              <input type="checkbox" name="live_room_enabled" defaultChecked={v.live_room_enabled} className="peer sr-only" />
-              <span className="h-6 w-11 rounded-full bg-line/70 transition peer-checked:bg-pine peer-focus-visible:ring-4 peer-focus-visible:ring-gold/40" />
-              <span className="absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow transition peer-checked:translate-x-5" />
-            </span>
-            <span className="min-w-0">
-              <span className="flex items-center gap-2 text-sm font-semibold">
-                <Icon name="video" className="h-4 w-4 text-berry" />
-                Let faraway guests join by video
-              </span>
-              <span className="mt-1 block text-xs leading-relaxed text-muted">
-                Adds a &ldquo;Join the live party&rdquo; button to every invitation. The room opens 30 minutes before the start and
-                closes at the end. You can open it any time.
-              </span>
-            </span>
-          </label>
-        </Section>
-
         {mode === "create" && (
-          <Section step={5} title="Guests">
+          <Section step={4} title="Guests">
             {contacts.length > 0 ? (
               <>
                 <p className="-mt-2 text-sm text-muted">
@@ -419,7 +507,15 @@ export function CardForm({
                 )}
               </p>
             </div>
-            <p className="mt-3 text-sm whitespace-pre-wrap text-muted">{preview.party_address.trim() || "Party address"}</p>
+            {inPerson && (
+              <p className="mt-3 text-sm whitespace-pre-wrap text-muted">{preview.party_address.trim() || "Party address"}</p>
+            )}
+            {virtual && (
+              <p className="mt-3 flex items-center justify-center gap-2 rounded-xl bg-frost/10 px-3 py-2 text-xs font-medium text-frost">
+                <Icon name="video" className="h-3.5 w-3.5" />
+                {inPerson ? "Join in person or virtually" : "A virtual gathering"}
+              </p>
+            )}
             {giftMode !== "none" && (
               <p className="mt-3 flex items-center justify-center gap-2 rounded-xl bg-parchment/80 px-3 py-2 text-xs font-medium text-pine">
                 <Icon name={giftMode === "secret_santa" ? "shuffle" : "gift"} className="h-3.5 w-3.5 text-berry" />

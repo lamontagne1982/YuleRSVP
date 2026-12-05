@@ -5,6 +5,12 @@ import { Icon } from "@/components/icons";
 import { useNow } from "@/components/use-now";
 import { LIVE_OPENS_MINUTES } from "@/lib/party-time";
 
+function opensPhrase(minutes: number): string {
+  if (minutes <= 0) return "at the start time";
+  if (minutes % 60 === 0) return `${minutes / 60} ${minutes === 60 ? "hour" : "hours"} before the start`;
+  return `${minutes} minutes before the start`;
+}
+
 type Tone = "dark" | "light";
 
 function Unit({ value, label, tone }: { value: string; label: string; tone: Tone }) {
@@ -41,6 +47,7 @@ export function PartyCountdown({
   startsAt,
   endsAt,
   liveHref,
+  opensMinutes = LIVE_OPENS_MINUTES,
   tone = "dark",
   hostName,
   bare = false,
@@ -48,6 +55,8 @@ export function PartyCountdown({
   startsAt: number;
   endsAt: number;
   liveHref?: string | null;
+  /** How long before the start the virtual room opens. */
+  opensMinutes?: number;
   tone?: Tone;
   hostName?: string | null;
   /** No panel of its own (for placing inside another dark block). */
@@ -62,7 +71,7 @@ export function PartyCountdown({
       ? "bg-pine-900 text-cream ring-1 ring-gold/25"
       : "bg-cream-50 text-pine ring-1 ring-line/70";
 
-  const liveOpen = now !== null && now >= startsAt - LIVE_OPENS_MINUTES * 60_000 && now < endsAt;
+  const liveOpen = now !== null && now >= startsAt - opensMinutes * 60_000 && now < endsAt;
 
   const joinButton = liveHref && liveOpen && (
     <Link href={liveHref} className="btn btn-gold mt-4 w-full sm:w-auto">
@@ -70,7 +79,7 @@ export function PartyCountdown({
         <span className="absolute inline-flex h-full w-full rounded-full bg-berry opacity-60 motion-safe:animate-ping" />
         <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-berry" />
       </span>
-      Join the live party
+      Join the virtual gathering
     </Link>
   );
 
@@ -121,7 +130,7 @@ export function PartyCountdown({
           {joinButton || (
             <p className={`mt-3 flex items-center justify-center gap-1.5 text-xs ${dark ? "text-cream/60" : "text-muted"}`}>
               <Icon name="video" className="h-3.5 w-3.5" />
-              The live party room opens {LIVE_OPENS_MINUTES} minutes before the start
+              The virtual room opens {opensPhrase(opensMinutes)}
             </p>
           )}
         </div>

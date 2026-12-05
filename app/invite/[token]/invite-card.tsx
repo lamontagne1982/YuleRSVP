@@ -1,10 +1,10 @@
 import { CardArt } from "@/components/card-art";
-import Link from "next/link";
 import { Icon } from "@/components/icons";
 import { PartyCountdown } from "@/components/party-countdown";
 import { TrackSantaLink } from "@/components/santa/track-santa-link";
 import { WhenText } from "@/components/when-text";
 import { grabBagLine } from "@/lib/gift";
+import { VirtualGathering } from "@/components/virtual-gathering";
 import { partyWindow, timeZoneCity } from "@/lib/party-time";
 import { DESIGN_LABELS } from "@/lib/rsvp";
 import type { PublicInvite } from "@/lib/types";
@@ -14,7 +14,9 @@ import { RsvpForm } from "./rsvp-form";
 /** The invitation itself: illustration, greeting, party details, and the RSVP form. */
 export function InviteCard({ invite, token }: { invite: PublicInvite; token: string }) {
   const partyWin = partyWindow(invite);
-  const liveHref = invite.live_room_enabled ? `/invite/${token}/live` : null;
+  const virtualGuest =
+    invite.live_room_enabled && invite.rsvp_status === "accepted" && (invite.rsvp_mode === "virtual" || !invite.in_person);
+  const liveHref = virtualGuest ? `/invite/${token}/live` : null;
   const gift = invite.gift;
   return (
     <article className="w-full overflow-hidden rounded-[1.75rem] bg-cream p-1.5 text-pine shadow-[0_40px_80px_-30px_rgb(0_0_0/0.65)] ring-1 ring-gold/50">
@@ -63,20 +65,38 @@ export function InviteCard({ invite, token }: { invite: PublicInvite; token: str
                   <PartyCountdown
                     startsAt={partyWin.startsAt}
                     endsAt={partyWin.endsAt}
-                    liveHref={liveHref}
+                    liveHref={null}
+                    opensMinutes={invite.virtual_opens_minutes}
                     hostName={invite.host_name}
                     bare
                   />
                 </div>
               )}
             </div>
-            <div className="flex gap-3 rounded-2xl bg-parchment/70 px-5 py-4">
-              <Icon name="pin" className="mt-0.5 h-5 w-5 shrink-0 text-berry" />
-              <div>
-                <dt className="text-[11px] font-semibold tracking-[0.24em] text-muted uppercase">Where</dt>
-                <dd className="mt-0.5 font-medium whitespace-pre-wrap">{invite.party_address}</dd>
+            {invite.in_person && invite.party_address.trim() && (
+              <div className="flex gap-3 rounded-2xl bg-parchment/70 px-5 py-4">
+                <Icon name="pin" className="mt-0.5 h-5 w-5 shrink-0 text-berry" />
+                <div>
+                  <dt className="text-[11px] font-semibold tracking-[0.24em] text-muted uppercase">Where</dt>
+                  <dd className="mt-0.5 font-medium whitespace-pre-wrap">{invite.party_address}</dd>
+                </div>
               </div>
-            </div>
+            )}
+            {invite.live_room_enabled && (
+              <div className="flex gap-3 rounded-2xl bg-frost/10 px-5 py-4">
+                <Icon name="video" className="mt-0.5 h-5 w-5 shrink-0 text-frost" />
+                <div>
+                  <dt className="text-[11px] font-semibold tracking-[0.24em] text-muted uppercase">
+                    {invite.in_person ? "Can't travel?" : "Where"}
+                  </dt>
+                  <dd className="mt-0.5 font-medium">
+                    {invite.in_person
+                      ? "Join the virtual gathering from wherever you are."
+                      : "Online. A private video room just for this gathering."}
+                  </dd>
+                </div>
+              </div>
+            )}
             {invite.special_instructions && (
               <div className="flex gap-3 rounded-2xl bg-parchment/70 px-5 py-4">
                 <Icon name="gift" className="mt-0.5 h-5 w-5 shrink-0 text-berry" />
@@ -98,8 +118,29 @@ export function InviteCard({ invite, token }: { invite: PublicInvite; token: str
             )}
           </dl>
 
+          {liveHref && partyWin && (
+            <div className="mt-6">
+              <VirtualGathering
+                liveHref={liveHref}
+                checkHref={`/check?from=${encodeURIComponent(`/invite/${token}`)}`}
+                startsAt={partyWin.startsAt}
+                endsAt={partyWin.endsAt}
+                opensMinutes={invite.virtual_opens_minutes}
+                timeZone={invite.timezone}
+                hostName={invite.host_name}
+              />
+            </div>
+          )}
+
           <div className="mt-8 border-t border-line/60 pt-6">
-            <RsvpForm token={token} initialStatus={invite.rsvp_status} initialNote={invite.rsvp_note} />
+            <RsvpForm
+              token={token}
+              initialStatus={invite.rsvp_status}
+              initialMode={invite.rsvp_mode}
+              initialNote={invite.rsvp_note}
+              inPerson={invite.in_person}
+              virtual={invite.live_room_enabled}
+            />
           </div>
 
           {gift.mode === "secret_santa" && (
@@ -109,21 +150,6 @@ export function InviteCard({ invite, token }: { invite: PublicInvite; token: str
           )}
 
           <div className="mt-6 grid gap-3">
-            {liveHref && (
-              <Link
-                href={liveHref}
-                className="group flex items-center gap-3 rounded-2xl bg-pine px-4 py-3 text-cream ring-1 ring-pine transition hover:bg-pine-900"
-              >
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/10 text-gold-300">
-                  <Icon name="video" className="h-4.5 w-4.5" />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-semibold">Can&apos;t be there in person?</span>
-                  <span className="block text-xs text-cream/65">Join the live party room by video</span>
-                </span>
-                <Icon name="chevronRight" className="h-4 w-4 opacity-60 transition group-hover:translate-x-0.5" />
-              </Link>
-            )}
             <TrackSantaLink token={token} />
           </div>
         </div>

@@ -1,7 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const HOST_ROUTE_PREFIXES = ["/dashboard", "/contacts", "/cards"];
+const HOST_ROUTE_PREFIXES = ["/dashboard", "/contacts", "/cards", "/account"];
 
 function isHostRoute(pathname: string) {
   return HOST_ROUTE_PREFIXES.some(

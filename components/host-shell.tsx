@@ -1,5 +1,6 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
+import { AccountChip } from "@/components/account-chip";
 import { signOut } from "@/app/dashboard/actions";
 import { Logo } from "@/components/logo";
 import { NavLinks } from "@/components/nav-links";
@@ -33,11 +34,16 @@ export function HostShell({
               <div className="order-last -mx-1 w-full sm:order-none sm:mx-0 sm:w-auto">
                 <NavLinks />
               </div>
-              <form action={signOut}>
-                <button type="submit" className="btn btn-sm btn-ghost-light">
-                  Sign out
-                </button>
-              </form>
+              <div className="flex items-center gap-1">
+                <Suspense fallback={<span className="h-9 w-24" />}>
+                  <AccountChip />
+                </Suspense>
+                <form action={signOut}>
+                  <button type="submit" className="btn btn-sm btn-ghost-light">
+                    Sign out
+                  </button>
+                </form>
+              </div>
             </>
           )}
         </div>

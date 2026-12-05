@@ -85,25 +85,8 @@ function DevicePicker({
   );
 }
 
-export function Lobby({
-  displayName,
-  subtitle,
-  opensAt,
-  endsAt,
-  isHost,
-  joining,
-  error,
-  onJoin,
-}: {
-  displayName: string;
-  subtitle: string;
-  opensAt: number | null;
-  endsAt: number | null;
-  isHost: boolean;
-  joining: boolean;
-  error: string | null;
-  onJoin: (choices: LobbyChoices) => void;
-}) {
+/** Camera + mic preview state: device pickers, tracks, mic level. Used by the lobby and /check. */
+export function useDevicePreview() {
   const [camOn, setCamOn] = useState(true);
   const [micOn, setMicOn] = useState(true);
   const [videoDeviceId, setVideoDeviceId] = useState("");
@@ -141,22 +124,22 @@ export function Lobby({
     };
   }, [videoTrack]);
 
-  const now = useNow();
-  const notOpenYet = !isHost && opensAt !== null && now !== null && now < opensAt;
-  const ended = !isHost && endsAt !== null && now !== null && now >= endsAt;
-  const wait = notOpenYet && opensAt !== null && now !== null ? opensAt - now : 0;
-  const waitText =
-    wait > 86_400_000
-      ? `${Math.ceil(wait / 86_400_000)} days`
-      : wait > 3_600_000
-        ? `${Math.floor(wait / 3_600_000)}h ${Math.floor((wait / 60_000) % 60)}m`
-        : `${Math.floor(wait / 60_000)}:${String(Math.floor((wait / 1000) % 60)).padStart(2, "0")}`;
+  return {
+    camOn, setCamOn, micOn, setMicOn, videoDeviceId, setVideoDeviceId, audioDeviceId, setAudioDeviceId,
+    camError, setCamError, micError, setMicError, videoTrack, audioTrack, level, cameras, mics, videoEl,
+  };
+}
 
+export type DevicePreviewState = ReturnType<typeof useDevicePreview>;
+
+/** The mirrored camera preview with mic meter, toggles and device pickers. */
+export function DevicePreview({ preview, displayName }: { preview: DevicePreviewState; displayName: string }) {
+  const {
+    camOn, setCamOn, micOn, setMicOn, videoDeviceId, setVideoDeviceId, audioDeviceId, setAudioDeviceId,
+    camError, setCamError, micError, setMicError, videoTrack, audioTrack, level, cameras, mics, videoEl,
+  } = preview;
   const showVideo = camOn && videoTrack && !camError;
-
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col items-center justify-center gap-6 px-4 pb-[max(env(safe-area-inset-bottom),1.5rem)] lg:flex-row lg:items-center lg:gap-12">
-      {/* Preview */}
       <div className="w-full max-w-md lg:max-w-xl lg:flex-1">
         <div className="relative aspect-[4/5] overflow-hidden rounded-[1.6rem] bg-pine-900 shadow-[0_30px_80px_-30px_rgb(0_0_0/0.8)] ring-1 ring-gold/30 sm:aspect-video">
           {showVideo ? (
@@ -223,6 +206,45 @@ export function Lobby({
           </p>
         )}
       </div>
+  );
+}
+
+export function Lobby({
+  displayName,
+  subtitle,
+  opensAt,
+  endsAt,
+  isHost,
+  joining,
+  error,
+  onJoin,
+}: {
+  displayName: string;
+  subtitle: string;
+  opensAt: number | null;
+  endsAt: number | null;
+  isHost: boolean;
+  joining: boolean;
+  error: string | null;
+  onJoin: (choices: LobbyChoices) => void;
+}) {
+  const preview = useDevicePreview();
+  const { camOn, micOn, videoDeviceId, audioDeviceId, camError, micError } = preview;
+
+  const now = useNow();
+  const notOpenYet = !isHost && opensAt !== null && now !== null && now < opensAt;
+  const ended = !isHost && endsAt !== null && now !== null && now >= endsAt;
+  const wait = notOpenYet && opensAt !== null && now !== null ? opensAt - now : 0;
+  const waitText =
+    wait > 86_400_000
+      ? `${Math.ceil(wait / 86_400_000)} days`
+      : wait > 3_600_000
+        ? `${Math.floor(wait / 3_600_000)}h ${Math.floor((wait / 60_000) % 60)}m`
+        : `${Math.floor(wait / 60_000)}:${String(Math.floor((wait / 1000) % 60)).padStart(2, "0")}`;
+
+  return (
+    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col items-center justify-center gap-6 px-4 pb-[max(env(safe-area-inset-bottom),1.5rem)] lg:flex-row lg:items-center lg:gap-12">
+      <DevicePreview preview={preview} displayName={displayName} />
 
       {/* Join */}
       <div className="w-full max-w-md text-center lg:max-w-sm lg:text-left">
@@ -238,10 +260,14 @@ export function Lobby({
           onClick={() => onJoin({ camOn: camOn && !camError, micOn: micOn && !micError, videoDeviceId, audioDeviceId })}
           className="btn btn-gold btn-lg mt-6 w-full"
         >
-          {joining ? "Joining…" : notOpenYet ? `Opens in ${waitText}` : ended ? "The party has ended" : isHost ? "Open the room" : "Join the party"}
+          {joining ? "Joining…" : notOpenYet ? `Opens in ${waitText}` : ended ? "The party has ended" : isHost ? "Open the room" : "Join the gathering"}
         </button>
         {notOpenYet && (
-          <p className="mt-3 text-xs text-cream/55">The room opens 30 minutes before the party. Keep this page open.</p>
+          <p className="mt-3 text-xs text-cream/55">
+            The room opens at{" "}
+            {opensAt !== null ? new Date(opensAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "party time"}. Keep
+            this page open.
+          </p>
         )}
         {isHost && (
           <p className="mt-3 text-xs text-cream/55">You join as &ldquo;Party cam&rdquo; so guests at home can see the room.</p>

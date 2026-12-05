@@ -5,29 +5,62 @@ import { useState, useTransition } from "react";
 import { Icon, type IconName } from "@/components/icons";
 import { StatusBadge } from "@/components/status-badge";
 import { toast } from "@/components/toaster";
-import type { RsvpChoice, RsvpStatus } from "@/lib/types";
+import type { AttendMode, RsvpPick, RsvpStatus } from "@/lib/types";
 import { submitRsvp } from "./actions";
 
-const CHOICES: { status: RsvpChoice; label: string; hint: string; icon: IconName; on: string }[] = [
-  { status: "accepted", label: "Accept", hint: "I'll be there", icon: "check", on: "border-pine bg-pine text-cream" },
-  { status: "tentative", label: "Maybe", hint: "Hoping so, not sure yet", icon: "help", on: "border-gold bg-gold text-pine-950" },
-  { status: "declined", label: "Decline", hint: "I can't make it", icon: "x", on: "border-berry bg-berry text-cream" },
-];
+type Choice = { pick: RsvpPick; label: string; hint: string; icon: IconName; on: string };
+
+const IN_PERSON: Choice = {
+  pick: "in_person",
+  label: "Coming in person",
+  hint: "Save me a seat",
+  icon: "pin",
+  on: "border-pine bg-pine text-cream",
+};
+const VIRTUAL: Choice = {
+  pick: "virtual",
+  label: "Joining virtually",
+  hint: "From wherever I am, by video",
+  icon: "video",
+  on: "border-frost bg-frost text-cream",
+};
+const DECLINED: Choice = {
+  pick: "declined",
+  label: "Can't make it",
+  hint: "I'll be thinking of you",
+  icon: "x",
+  on: "border-berry bg-berry text-cream",
+};
+
+function currentPick(status: RsvpStatus, mode: AttendMode | null): RsvpPick | null {
+  if (status === "accepted") return mode === "virtual" ? "virtual" : "in_person";
+  if (status === "declined") return "declined";
+  return null;
+}
 
 export function RsvpForm({
   token,
   initialStatus,
+  initialMode,
   initialNote,
+  inPerson,
+  virtual,
 }: {
   token: string;
   initialStatus: RsvpStatus;
+  initialMode: AttendMode | null;
   initialNote: string | null;
+  /** The host is hosting in person (there's a location). */
+  inPerson: boolean;
+  /** The host added a virtual gathering. */
+  virtual: boolean;
 }) {
   const router = useRouter();
+  // Online-only gathering: the "virtual" choice simply means "I'll be there".
+  const virtualChoice: Choice = inPerson ? VIRTUAL : { ...VIRTUAL, label: "I'll be there", hint: "Joining by video" };
+  const choices = [inPerson && IN_PERSON, virtual && virtualChoice, DECLINED].filter(Boolean) as Choice[];
   const alreadyResponded = initialStatus !== "pending";
-  const [status, setStatus] = useState<RsvpChoice | null>(
-    initialStatus === "pending" ? null : initialStatus,
-  );
+  const [pick, setPick] = useState<RsvpPick | null>(currentPick(initialStatus, initialMode));
   const [note, setNote] = useState(initialNote ?? "");
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -35,11 +68,11 @@ export function RsvpForm({
 
   function onSubmit(event: React.FormEvent) {
     event.preventDefault();
-    if (!status) {
-      setError("Please choose Accept, Maybe, or Decline.");
+    if (!pick) {
+      setError(`Please choose ${choices.map((c) => c.label).join(", ").replace(/, ([^,]*)$/, " or $1")}.`);
       return;
     }
-    const chosen = status;
+    const chosen = pick;
     const wasUpdate = alreadyResponded;
     setError(null);
     setMessage(null);
@@ -50,9 +83,12 @@ export function RsvpForm({
         toast(result.error, "error");
         return;
       }
-      const text = wasUpdate
-        ? "Your reply has been updated."
-        : "Thank you! Your reply was sent to your host. You can change it any time with this same link.";
+      const text =
+        chosen === "virtual"
+          ? "Wonderful! Your seat in the virtual gathering is saved. Come back to this page when the room opens."
+          : wasUpdate
+            ? "Your reply has been updated."
+            : "Thank you! Your reply was sent to your host. You can change it any time with this same link.";
       setMessage(text);
       toast(wasUpdate ? "Reply updated" : "Reply sent to your host");
       router.refresh();
@@ -65,19 +101,23 @@ export function RsvpForm({
         <h2 className="font-display text-2xl font-semibold text-pine">
           {alreadyResponded ? "Change your reply" : "Will you join us?"}
         </h2>
-        {alreadyResponded && <StatusBadge status={initialStatus} />}
+        {alreadyResponded && <StatusBadge status={initialStatus} mode={initialMode} />}
       </div>
 
-      <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Your reply">
-        {CHOICES.map((choice) => {
-          const selected = status === choice.status;
+      <div
+        className={`grid gap-2 ${choices.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}
+        role="radiogroup"
+        aria-label="Your reply"
+      >
+        {choices.map((choice) => {
+          const selected = pick === choice.pick;
           return (
             <button
-              key={choice.status}
+              key={choice.pick}
               type="button"
               role="radio"
               aria-checked={selected}
-              onClick={() => setStatus(choice.status)}
+              onClick={() => setPick(choice.pick)}
               className={`flex flex-col items-center gap-1.5 rounded-2xl border-2 px-2 py-3.5 text-center transition ${
                 selected
                   ? `${choice.on} shadow-card`
@@ -85,13 +125,11 @@ export function RsvpForm({
               }`}
             >
               <span
-                className={`flex h-8 w-8 items-center justify-center rounded-full ${
-                  selected ? "bg-white/20" : "bg-parchment"
-                }`}
+                className={`flex h-8 w-8 items-center justify-center rounded-full ${selected ? "bg-white/20" : "bg-parchment"}`}
               >
                 <Icon name={choice.icon} className="h-4 w-4" strokeWidth={2.4} />
               </span>
-              <span className="text-sm font-semibold">{choice.label}</span>
+              <span className="text-[13px] leading-tight font-semibold sm:text-sm">{choice.label}</span>
               <span className={`hidden text-[11px] leading-tight sm:block ${selected ? "opacity-80" : "text-muted"}`}>
                 {choice.hint}
               </span>
@@ -108,7 +146,7 @@ export function RsvpForm({
           maxLength={1000}
           rows={3}
           className="input"
-          placeholder="Bringing cookies! Can we bring a plus-one?"
+          placeholder={virtual && !inPerson ? "Can't wait to see everyone!" : "Bringing cookies! Can we bring a plus-one?"}
         />
       </label>
 

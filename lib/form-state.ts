@@ -27,6 +27,8 @@ export type CardFormValues = {
   timezone: string;
   special_instructions: string;
   live_room_enabled: boolean;
+  in_person: boolean;
+  virtual_opens_minutes: string;
   gift_mode: GiftMode;
   gift_budget: string;
   gift_currency: string;
@@ -55,6 +57,8 @@ export const defaultCardForm: CardFormState = {
     timezone: "",
     special_instructions: "",
     live_room_enabled: false,
+    in_person: true,
+    virtual_opens_minutes: "30",
     gift_mode: "none",
     gift_budget: "",
     gift_currency: "USD",

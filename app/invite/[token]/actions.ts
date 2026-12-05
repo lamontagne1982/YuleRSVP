@@ -3,20 +3,26 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { normalizeWishUrl } from "@/lib/gift";
-import type { PublicRsvpResult, RsvpChoice, SecretSantaMatch, WishlistItem } from "@/lib/types";
+import { isSchemaOutdated } from "@/lib/db-error";
+import type { PublicRsvpResult, RsvpPick, SecretSantaMatch, WishlistItem } from "@/lib/types";
 
-const ALLOWED: readonly RsvpChoice[] = ["accepted", "declined", "tentative"];
+const PICKS: readonly RsvpPick[] = ["in_person", "virtual", "declined"];
 
+/**
+ * Guest RSVP: Coming in person / Joining virtually / Can't make it.
+ * Uses respond_to_invite (migration 003). On an older database it falls back to
+ * the original submit_public_rsvp for in person / can't make it.
+ */
 export async function submitRsvp(
   token: string,
-  status: RsvpChoice,
+  pick: RsvpPick,
   note: string,
 ): Promise<{ data: PublicRsvpResult | null; error: string | null }> {
   if (!token || token.length < 16) {
     return { data: null, error: "Invite not found." };
   }
-  if (!ALLOWED.includes(status)) {
-    return { data: null, error: "Choose accept, decline, or tentative." };
+  if (!PICKS.includes(pick)) {
+    return { data: null, error: "Choose how you're joining." };
   }
 
   const cleanedNote = note.trim();
@@ -25,14 +31,25 @@ export async function submitRsvp(
   }
 
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("submit_public_rsvp", {
+  const { data, error } = await supabase.rpc("respond_to_invite", {
     p_token: token,
-    p_status: status,
+    p_choice: pick,
     p_note: cleanedNote.length ? cleanedNote : null,
   });
 
+  if (error && isSchemaOutdated(error) && pick !== "virtual") {
+    const legacy = await supabase.rpc("submit_public_rsvp", {
+      p_token: token,
+      p_status: pick === "in_person" ? "accepted" : "declined",
+      p_note: cleanedNote.length ? cleanedNote : null,
+    });
+    if (legacy.error) return { data: null, error: guestError(legacy.error) };
+    revalidatePath(`/invite/${token}`);
+    const r = legacy.data as Omit<PublicRsvpResult, "rsvp_mode">;
+    return { data: { ...r, rsvp_mode: pick === "in_person" ? "in_person" : null }, error: null };
+  }
   if (error) {
-    return { data: null, error: error.message };
+    return { data: null, error: guestError(error) };
   }
 
   revalidatePath(`/invite/${token}`);

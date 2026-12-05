@@ -5,6 +5,7 @@ import { Icon } from "@/components/icons";
 import { Logo } from "@/components/logo";
 import { Snowfall } from "@/components/snowfall";
 import { createClient } from "@/lib/supabase/server";
+import { normalizeInvite } from "@/lib/invite";
 import type { PublicInvite } from "@/lib/types";
 import { EnvelopeReveal } from "./envelope-reveal";
 import { InviteCard } from "./invite-card";
@@ -51,7 +52,7 @@ async function PublicInviteView({ params }: { params: Promise<{ token: string }>
   const { token } = await params;
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("get_public_invite", { p_token: token });
-  const invite = (data ?? null) as PublicInvite | null;
+  const invite = data ? normalizeInvite(data as PublicInvite) : null;
 
   if (error || !invite) {
     return (

@@ -58,7 +58,10 @@ export function CardList({ cards }: { cards: CardListRow[] }) {
                         : `${replied} of ${counts.total} replied`}
                     </span>
                     <span>
-                      {counts.accepted} coming · {DESIGN_LABELS[card.design]}
+                      {counts.virtual > 0
+                        ? `${counts.in_person} in person · ${counts.virtual} virtual`
+                        : `${counts.accepted} coming`}{" "}
+                      · {DESIGN_LABELS[card.design]}
                     </span>
                   </p>
                 </div>

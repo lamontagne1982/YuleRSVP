@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light">
+<title>You've been invited to YuleRSVP</title>
+<style>
+  @media (max-width: 520px) { .px { padding-left: 22px !important; padding-right: 22px !important; } .btn a { display: block !important; } }
+  a[x-apple-data-detectors] { color: inherit !important; text-decoration: none !important; }
+</style>
+</head>
+<body style="margin:0;padding:0;background:#0c1c14;-webkit-text-size-adjust:100%;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:#0c1c14;">You've been invited to YuleRSVP.&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#0c1c14;background-image:radial-gradient(120% 60% at 50% 0%,#1d4030 0%,#0c1c14 70%);">
+<tr><td align="center" style="padding:36px 12px 28px;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;">
+    <tr><td align="center" style="padding-bottom:18px;font:600 22px/1 Fraunces, Georgia, 'Times New Roman', serif;color:#e3c976;letter-spacing:.02em;">Yule<span style="font:600 11px/1 Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;letter-spacing:.22em;">RSVP</span></td></tr>
+    <tr><td style="background:#f7f1e3;border-radius:24px;padding:6px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #d9c27a;border-radius:19px;background:#fbf7ec;">
+        <tr><td class="px" align="center" style="padding:34px 40px 6px;">
+          <div style="font:600 11px/1 Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;letter-spacing:.3em;text-transform:uppercase;color:#7a1f1f;">&#10022;&nbsp; Welcome &nbsp;&#10022;</div>
+          <div style="margin-top:16px;font:600 28px/1.2 Fraunces, Georgia, 'Times New Roman', serif;color:#12261c;">You&rsquo;re invited to host on YuleRSVP</div>
+        </td></tr>
+        <tr><td class="px" style="padding:14px 40px 0;font:15px/1.6 Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;color:#4a5748;">
+          <p style="margin:0 0 10px;">{{ if .Data.display_name }}Hi {{ .Data.display_name }},{{ else }}Hello,{{ end }}</p>
+          <p style="margin:0;">You&rsquo;ve been invited to create a YuleRSVP host account. Accept to set up your account.</p>
+        </td></tr>
+        <tr><td class="px btn" align="center" style="padding:26px 40px 6px;">
+          <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 auto;"><tr>
+            <td align="center" bgcolor="#7a1f1f" style="border-radius:999px;background:#7a1f1f;box-shadow:0 8px 20px rgba(122,31,31,.28);">
+              <a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite&next=/account/password" target="_blank" style="display:inline-block;padding:17px 38px;font:600 16px/1 Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;color:#fbf7ec;text-decoration:none;border-radius:999px;">Accept the invitation &rarr;</a>
+            </td>
+          </tr></table>
+        </td></tr>
+        <tr><td class="px" align="center" style="padding:12px 40px 26px;font:13px/1.5 Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;color:#6b7568;">The link works once.</td></tr>
+        <tr><td class="px" style="padding:0 40px 28px;">
+          <div style="border-top:1px solid #eadfc4;padding-top:16px;font:12px/1.6 Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;color:#8a8f7f;text-align:center;">
+            Button not working? Copy this link into your browser:<br>
+            <a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite&next=/account/password" style="color:#7a1f1f;word-break:break-all;">{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite&next=/account/password</a>
+          </div>
+        </td></tr>
+      </table>
+    </td></tr>
+    <tr><td align="center" style="padding:20px 18px 0;font:12px/1.6 Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;color:#8fa597;">
+      You&rsquo;re getting this because someone used this address on YuleRSVP.<br>If that wasn&rsquo;t you, you can ignore this email.
+    </td></tr>
+  </table>
+</td></tr></table>
+</body></html>

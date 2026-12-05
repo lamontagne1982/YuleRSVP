@@ -8,8 +8,21 @@
  */
 
 export const DEFAULT_PARTY_HOURS = 4;
-/** The live room opens this many minutes before the start. */
+/** Default: the virtual gathering opens this many minutes before the start (hosts can change it per card). */
 export const LIVE_OPENS_MINUTES = 30;
+
+/** Used when a card has no (or an unknown) time zone, e.g. before migration 002 ran. */
+export const DEFAULT_TIME_ZONE = "America/New_York";
+
+/** A usable IANA zone: the given one if valid, otherwise DEFAULT_TIME_ZONE. Never throws. */
+export function safeTimeZone(timeZone: string | null | undefined): string {
+  return typeof timeZone === "string" && isValidTimeZone(timeZone) ? timeZone : DEFAULT_TIME_ZONE;
+}
+
+/** Minutes before the start that the virtual room opens (defaults to 30). */
+export function opensMinutes(value: number | null | undefined): number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 240 ? value : LIVE_OPENS_MINUTES;
+}
 
 const formatterCache = new Map<string, Intl.DateTimeFormat>();
 
@@ -31,8 +44,8 @@ function partsFormatter(timeZone: string) {
   return f;
 }
 
-export function isValidTimeZone(timeZone: string): boolean {
-  if (!timeZone || timeZone.length > 64) return false;
+export function isValidTimeZone(timeZone: string | null | undefined): boolean {
+  if (typeof timeZone !== "string" || !timeZone || timeZone.length > 64) return false;
   try {
     new Intl.DateTimeFormat("en-US", { timeZone });
     return true;
@@ -66,7 +79,8 @@ export function zonedTimeToUtc(
   return result;
 }
 
-function parseDate(iso: string) {
+function parseDate(iso: string | null | undefined) {
+  if (typeof iso !== "string") return null;
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
   if (!m) return null;
   return { y: Number(m[1]), mo: Number(m[2]), d: Number(m[3]) };
@@ -83,7 +97,8 @@ export type PartyWhen = {
   party_date: string;
   party_time: string | null;
   party_end_time?: string | null;
-  timezone: string;
+  /** Missing before migration 002; treated as DEFAULT_TIME_ZONE. */
+  timezone?: string | null;
 };
 
 export type PartyWindow = { startsAt: number; endsAt: number };
@@ -91,7 +106,7 @@ export type PartyWindow = { startsAt: number; endsAt: number };
 export function partyWindow(card: PartyWhen): PartyWindow | null {
   const date = parseDate(card.party_date);
   if (!date) return null;
-  const tz = isValidTimeZone(card.timezone) ? card.timezone : "UTC";
+  const tz = safeTimeZone(card.timezone);
   const start = parseTime(card.party_time);
   const end = parseTime(card.party_end_time);
 
@@ -112,17 +127,19 @@ export function partyWindow(card: PartyWhen): PartyWindow | null {
 }
 
 /** "EST", "GMT+1"… for the party's zone on the party date. */
-export function timeZoneAbbreviation(timeZone: string, atMs: number): string {
+export function timeZoneAbbreviation(timeZone: string | null | undefined, atMs: number): string {
+  const zone = safeTimeZone(timeZone);
   try {
-    const parts = new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "short" }).formatToParts(atMs);
-    return parts.find((p) => p.type === "timeZoneName")?.value ?? timeZone;
+    const parts = new Intl.DateTimeFormat("en-US", { timeZone: zone, timeZoneName: "short" }).formatToParts(atMs);
+    return parts.find((p) => p.type === "timeZoneName")?.value ?? zone;
   } catch {
-    return timeZone;
+    return zone;
   }
 }
 
 /** "5:30 PM" (plus "Sat" when it falls on another day than `sameDayAs`) in a given zone. Pure. */
-export function formatZonedTime(ms: number, timeZone: string, sameDayAs?: number): string {
+export function formatZonedTime(ms: number, zoneIn: string | null | undefined, sameDayAs?: number): string {
+  const timeZone = safeTimeZone(zoneIn);
   const time = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone }).format(ms);
   if (sameDayAs === undefined) return time;
   const day = (v: number) => new Intl.DateTimeFormat("en-US", { dateStyle: "short", timeZone }).format(v);
@@ -131,8 +148,10 @@ export function formatZonedTime(ms: number, timeZone: string, sameDayAs?: number
 }
 
 /** "New York", "Los Angeles" from "America/New_York". */
-export function timeZoneCity(timeZone: string): string {
-  const last = timeZone.split("/").pop() ?? timeZone;
+export function timeZoneCity(timeZone: string | null | undefined): string {
+  const zone = safeTimeZone(timeZone);
+  if (zone === "UTC") return "UTC";
+  const last = zone.split("/").pop() ?? zone;
   return last.replace(/_/g, " ");
 }
 

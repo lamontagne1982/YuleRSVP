@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { LIVE_OPENS_MINUTES, partyWindow } from "@/lib/party-time";
+import { isSchemaOutdated } from "@/lib/db-error";
+import { opensMinutes, partyWindow } from "@/lib/party-time";
 import { createClient } from "@/lib/supabase/server";
 import type { LiveAccess } from "@/lib/types";
 import { isUuid } from "@/lib/validation";
@@ -15,7 +16,7 @@ export async function POST(request: NextRequest) {
     NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
   if (!isLiveConfigured()) {
-    return json({ error: "The live room isn't set up yet.", code: "not_configured" }, 503);
+    return json({ error: "Video isn't set up yet.", code: "not_configured" }, 503);
   }
 
   let body: { inviteToken?: unknown; cardId?: unknown };
@@ -36,13 +37,16 @@ export async function POST(request: NextRequest) {
     const userId = claimsData?.claims?.sub;
     if (!userId) return json({ error: "Please sign in again." }, 401);
 
-    const { data: card } = await supabase
+    const { data: card, error: cardError } = await supabase
       .from("cards")
       .select("id, party_date, party_time, party_end_time, timezone, live_room_enabled")
       .eq("id", body.cardId)
       .maybeSingle();
+    if (cardError && isSchemaOutdated(cardError)) {
+      return json({ error: "Your database needs the latest update (migrations 002 and 003).", code: "schema" }, 409);
+    }
     if (!card) return json({ error: "Card not found" }, 404);
-    if (!card.live_room_enabled) return json({ error: "Turn on the live room for this card first.", code: "disabled" }, 403);
+    if (!card.live_room_enabled) return json({ error: "Add a virtual gathering to this card first.", code: "disabled" }, 403);
 
     const win = partyWindow(card);
     const ttl = win && win.endsAt > now ? (win.endsAt - now) / 1000 + 3600 : 4 * 3600;
@@ -61,12 +65,18 @@ export async function POST(request: NextRequest) {
     const { data, error } = await supabase.rpc("get_live_access", { p_token: body.inviteToken });
     const access = (data ?? null) as LiveAccess | null;
     if (error || !access) return json({ error: "Invite not found" }, 404);
-    if (!access.live_room_enabled) return json({ error: "This party doesn't have a live room.", code: "disabled" }, 403);
+    if (!access.live_room_enabled) return json({ error: "This party doesn't have a virtual gathering.", code: "disabled" }, 403);
+    if (access.rsvp_status === "declined") {
+      return json({ error: "You replied that you can't make it. Update your reply to join.", code: "declined" }, 403);
+    }
+    if (access.rsvp_status === "pending" || access.rsvp_status === "tentative") {
+      return json({ error: "Reply Joining virtually on your invitation first.", code: "no_reply" }, 403);
+    }
     if (access.live_room_locked) return json({ error: "The host has locked the room for now.", code: "locked" }, 423);
 
     const startsAt = Date.parse(access.starts_at);
     const endsAt = Date.parse(access.ends_at);
-    const opensAt = startsAt - LIVE_OPENS_MINUTES * 60_000;
+    const opensAt = startsAt - opensMinutes(access.virtual_opens_minutes) * 60_000;
     if (now < opensAt) {
       return json({ error: "The room isn't open yet.", code: "not_open", opensAt: new Date(opensAt).toISOString() }, 403);
     }

@@ -36,7 +36,7 @@ export function TimezoneSelect({ name = "timezone", defaultValue }: { name?: str
         ))}
       </select>
       <span className="mt-1 block text-xs font-normal text-muted">
-        Countdowns and the live room use {zone === "UTC" ? "UTC" : `${timeZoneCity(zone)} time`}. With no end time the
+        Countdowns and the virtual room use {zone === "UTC" ? "UTC" : `${timeZoneCity(zone)} time`}. With no end time the
         party lasts about 4 hours.
       </span>
     </>

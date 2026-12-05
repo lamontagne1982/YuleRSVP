@@ -1,4 +1,4 @@
-# YuleRSVP: full app files (update 4)
+# YuleRSVP: full app files (update 5)
 
 Drop these files into `~/Documents/yulersvp`, keeping the same folder layout, and
 let them overwrite the files that already exist. They replace `app/layout.tsx` and
@@ -46,22 +46,38 @@ let them overwrite the files that already exist. They replace `app/layout.tsx` a
    `NEXT_PUBLIC_*` values are baked in at build time, so rebuild or redeploy after
    changing it.
 
-5. SQL: on an existing database run `migrations/002_v4.sql` once in the Supabase
-   SQL editor (safe to re-run). A brand-new database can run `schema.sql` instead,
-   which is the same end state.
+5. SQL. On an existing database, run these once each in the Supabase SQL Editor,
+   in order. Each is safe to re-run:
+   1. `migrations/002_v4.sql` (skip if you already ran it)
+   2. `migrations/003_v5.sql` (usernames, in-person/virtual RSVPs, virtual room time)
+
+   `003` stops with "run migrations/002_v4.sql first" if 002 is missing, and changes
+   nothing. A brand-new database can run `schema.sql` instead. It's the same end state.
+   Until you run them, the app shows a "One more step: update the database" panel
+   instead of crashing.
 
 6. Supabase > Authentication > URL Configuration:
 
-   - Site URL: `http://localhost:3000` (and later your production URL)
-   - Redirect URLs: `http://localhost:3000/auth/callback` and
-     `https://YOUR_DOMAIN/auth/callback`
+   - Site URL: `http://localhost:3000` (change to `https://yulersvp.com` when you go live)
+   - Redirect URLs: `http://localhost:3000/**` and `https://yulersvp.com/**`
+
+7. Supabase > Authentication > Emails > Templates: paste the files from
+   `supabase/email-templates/` (subjects are in its README). Their links go to
+   `/auth/confirm?token_hash=...`, so they work in any browser. The default templates
+   use the PKCE flow, which fails with "code challenge does not match" when the link
+   opens in a different browser.
+
+8. Username sign-in uses `CRON_SECRET` as a server secret. Set it in `.env.local`
+   and run `select private.set_job_secret('cron', '<same value>');` once in the SQL
+   Editor. Without it, email sign-in still works.
 
 ## proxy.ts vs middleware.ts
 
 `proxy.ts` is for **Next.js 16** (`export async function proxy`). On **Next.js 15
 or earlier**, rename it to `middleware.ts` and export `middleware` instead. Leave
 `lib/supabase/proxy.ts` alone. The proxy already protects `/dashboard`,
-`/contacts` and `/cards/*`, and leaves `/`, `/invite`, `/login` and `/auth` public.
+`/contacts`, `/cards/*` and `/account/*`, and leaves `/`, `/invite`, `/login`,
+`/forgot-password`, `/check` and `/auth` public.
 
 On **Next.js 15** also delete line 6 of `components/santa/globe-scene.tsx`
 (`/* eslint-disable react-hooks/immutability */`). That rule only exists in the
@@ -73,15 +89,21 @@ unknown rules. Everything else builds unchanged on 15.5 (checked with 15.5.29).
 | Route | What it does |
 | --- | --- |
 | `/` | Landing page: hero with a live invitation mockup and snowfall, how it works, designs, features, FAQ, sign-up call to action. Signed-in hosts see "Open dashboard" |
-| `/login` | Sign in, create an account (with the name guests see), or get an emailed sign-in link. `/login?mode=signup` opens on Create account |
-| `/dashboard` | Totals (invited, coming, maybe, awaiting), a "Get your party ready" checklist for new hosts, your cards |
+| `/login` | Sign in with **email or username**, create an account (name, username with a live availability check, email, password) with a "Check your email" screen and resend, or get an emailed sign-in link. "Forgot password?" link. `/login?mode=signup` opens on Create account |
+| `/forgot-password` | Email or username → reset link (same answer whether or not the account exists) |
+| `/auth/confirm` | Where email links land (`token_hash` + `verifyOtp`): confirm sign-up, magic link, reset password, change email, invite |
+| `/auth/callback` | Older PKCE links (`?code=`), with a friendly message if opened in another browser |
+| `/account` | Display name, username, change email, link to change password |
+| `/account/password` | Choose a new password (also where the reset link lands) |
+| `/check` | Test camera & mic (device pickers, mic meter, preview). Signed-in hosts also get **Start test room**, a real solo video connection test |
+| `/dashboard` | Totals (invited, coming in person, joining virtually, awaiting), a one-time "Pick a username" prompt for older accounts, a "Get your party ready" checklist, your cards |
 | `/contacts` | Add contacts (form on the left), searchable list with delete |
 | `/cards` | All your cards with reply bars |
 | `/cards/new` | Create a card with a **live preview**, and optionally pick guests (searchable) |
-| `/cards/[id]` | Card summary (art, greeting, When, Where), countdown, replies chart, gift exchange panel, live room switch, guest list with **Send invite / Resend** (emailed from YuleRSVP) plus Copy · Open · Email · Text per guest, **Email everyone not yet sent**, add or remove guests, Preview as guest, delete card |
-| `/cards/[id]/edit` | Edit everything on a card, including time zone, end time, gift exchange and live room |
+| `/cards/[id]` | Card summary (art, greeting, When, Where), countdown, replies split **in person / virtually**, gift exchange panel, virtual gathering panel (video status, Open the room, Start test room, Test camera & mic, lock), guest list with **Send invite / Resend** (emailed from YuleRSVP) plus Copy · Open · Email · Text per guest, **Email everyone not yet sent**, add or remove guests, Preview as guest, delete card |
+| `/cards/[id]/edit` | Edit everything on a card, including time zone, end time, gift exchange, and how people gather: **In person** (address) and/or **Add a virtual gathering** (with when the room opens) |
 | `/cards/[id]/live` | Host live room ("Party cam", mute/remove guests, lock the room) |
-| `/invite/[token]` | Public guest page: wax-sealed envelope that opens to the real card (or the card directly), live countdown, Accept / Maybe / Decline with a note, grab bag or Secret Santa (opt in, wishlist, reveal), Join live, Track Santa |
+| `/invite/[token]` | Public guest page: wax-sealed envelope that opens to the real card (or the card directly), live countdown, **Coming in person / Joining virtually / Can't make it** with a note (choices match the host's format), grab bag or Secret Santa (opt in, wishlist, reveal), a "Your seat" block with **Join the gathering** for virtual guests (active when the room opens) and Test camera & mic, Track Santa |
 | `/invite/[token]/live` | Guest live room: lobby with camera/mic preview, then the party grid |
 | `/api/live/token` | Issues LiveKit tokens (guest by invite token, host by session) |
 | `/api/cron/gift-reminders` | Daily Vercel Cron: Secret Santa match and reminder emails/texts |
@@ -151,16 +173,21 @@ it (the button appears 30 minutes early), and "Thanks for coming" after.
   `gift_sends`, so it never goes out twice. A channel is skipped if its provider
   isn't configured or the guest has no email or phone.
 
-## Setting up the live party room (LiveKit Cloud)
+## Setting up video for virtual gatherings (LiveKit Cloud)
 
 1. Create a free project at cloud.livekit.io.
 2. Go to **Settings > API Keys** and create a key. Copy the WebSocket URL
    (`wss://<project>.livekit.cloud`), the API key and the secret.
 3. Set `NEXT_PUBLIC_LIVEKIT_URL`, `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` in
-   `.env.local` and in Vercel. Restart or redeploy.
-4. Turn on **Live party room** on a card. Guests can join from 30 minutes before the
-   start until the end. Hosts can open it any time and join as "Party cam" with
-   mute, remove and lock controls.
+   `.env.local` and in Vercel. Restart `npm run dev`, or redeploy.
+4. Check it: sign in, open `/check`, and press **Start test room**. It checks the
+   settings, pings the video service with your key, joins a private room on its own,
+   sends your camera and mic, and leaves. Every step shows a check mark or the reason it failed.
+5. On a card, turn on **Add a virtual gathering** and pick when the room opens (at the
+   start, or 15 minutes to 2 hours before). Guests who answer **Joining virtually** get a
+   Join button on their invitation that turns on at that time and works until the end.
+   Hosts can open the room any time and join as "Party cam" with mute, remove and lock
+   controls. Guests who said they can't make it, or haven't replied, are asked to reply first.
 
 The UI is fully custom: no LiveKit stylesheet, logos or prefabs. Rooms are named
 `yule-<card id>`. Guest tokens can only publish camera and mic, and they expire when

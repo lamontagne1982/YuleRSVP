@@ -8,7 +8,7 @@ export async function POST(request: NextRequest) {
   const json = (body: Record<string, unknown>, status = 200) =>
     NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
-  if (!isLiveConfigured()) return json({ error: "The live room isn't set up yet." }, 503);
+  if (!isLiveConfigured()) return json({ error: "Video isn't set up yet." }, 503);
 
   let body: { cardId?: unknown; identity?: unknown; action?: unknown };
   try {

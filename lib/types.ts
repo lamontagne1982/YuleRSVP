@@ -5,10 +5,19 @@ export type RsvpStatus = "pending" | "accepted" | "declined" | "tentative";
 export type RsvpChoice = Exclude<RsvpStatus, "pending">;
 export type GiftMode = "none" | "grab_bag" | "secret_santa";
 export type GiftDelivery = "manual" | "automatic";
+/** How an accepted guest is coming. */
+export type AttendMode = "in_person" | "virtual";
+/** What the guest picks on their invite. "tentative" is only kept for older replies. */
+export type RsvpPick = "in_person" | "virtual" | "declined";
+/** One label for a reply: in person, virtual, maybe (older replies), can't make it, or awaiting. */
+export type Attendance = AttendMode | "tentative" | "declined" | "pending";
 
 export type Profile = {
   id: string;
   display_name: string | null;
+  /** Lowercase, unique. Null until chosen (added in migration 003). */
+  username?: string | null;
+  username_prompt_dismissed_at?: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -40,8 +49,13 @@ export type Card = {
   /** IANA time zone the party date/time are in, e.g. America/New_York. */
   timezone: string;
   special_instructions: string | null;
+  /** Virtual gathering on/off (the column kept its v4 name). */
   live_room_enabled: boolean;
   live_room_locked: boolean;
+  /** Hosting in person (false = online-only gathering). Migration 003. */
+  in_person: boolean;
+  /** Minutes before the start that the virtual room opens. Migration 003. */
+  virtual_opens_minutes: number;
   gift_mode: GiftMode;
   /** numeric(10,2) comes back as a number or string depending on the driver. */
   gift_budget: number | string | null;
@@ -71,6 +85,7 @@ export type ResponseRow = {
   id: string;
   invitation_id: string;
   status: RsvpStatus;
+  attend_mode: AttendMode | null;
   note: string | null;
   responded_at: string | null;
   updated_at: string;
@@ -107,14 +122,18 @@ export type PublicInvite = {
   special_instructions: string | null;
   host_name: string | null;
   rsvp_status: RsvpStatus;
+  rsvp_mode: AttendMode | null;
   rsvp_note: string | null;
+  in_person: boolean;
   live_room_enabled: boolean;
+  virtual_opens_minutes: number;
   gift: PublicGift;
 };
 
-/** Result of public.submit_public_rsvp(p_token, p_status, p_note). */
+/** Result of public.respond_to_invite(p_token, p_choice, p_note). */
 export type PublicRsvpResult = {
   rsvp_status: RsvpStatus;
+  rsvp_mode: AttendMode | null;
   rsvp_note: string | null;
   responded_at: string | null;
 };
@@ -136,6 +155,9 @@ export type LiveAccess = {
   host_name: string | null;
   live_room_enabled: boolean;
   live_room_locked: boolean;
+  virtual_opens_minutes?: number;
+  rsvp_status?: RsvpStatus;
+  rsvp_mode?: AttendMode | null;
   starts_at: string;
   ends_at: string;
 };

@@ -314,7 +314,7 @@ export function GiftSection({
         <p className="mt-4 rounded-xl bg-white/70 px-4 py-3 text-sm text-muted">
           {rsvpStatus === "declined"
             ? "Sorry you can't make it. The Secret Santa is for guests who are coming."
-            : "Reply Accept or Maybe to join the Secret Santa."}
+            : "Reply that you’re coming (in person or virtually) to join the Secret Santa."}
         </p>
       ) : (
         <>

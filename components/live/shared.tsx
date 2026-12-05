@@ -61,7 +61,7 @@ export function FrameDecor({ glow = false }: { glow?: boolean }) {
   );
 }
 
-export function LiveTopBar({ title, right }: { title: string; right?: React.ReactNode }) {
+export function LiveTopBar({ title, right, subtitle }: { title: string; right?: React.ReactNode; subtitle?: string }) {
   return (
     <header className="relative z-20 flex items-center gap-3 px-4 pt-[max(env(safe-area-inset-top),0.75rem)] pb-3 sm:px-6">
       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/[0.06] ring-1 ring-white/10">
@@ -69,7 +69,7 @@ export function LiveTopBar({ title, right }: { title: string; right?: React.Reac
       </span>
       <div className="min-w-0 flex-1">
         <p className="truncate font-display text-[17px] leading-tight font-semibold text-cream">{title}</p>
-        <p className="text-[11px] tracking-[0.2em] text-gold-300/80 uppercase">Live party room</p>
+        <p className="text-[11px] tracking-[0.2em] text-gold-300/80 uppercase">{subtitle ?? "Virtual gathering"}</p>
       </div>
       {right}
     </header>

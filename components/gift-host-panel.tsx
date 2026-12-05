@@ -135,7 +135,7 @@ export function GiftHostPanel({
       <div className="mt-6 grid gap-8 lg:grid-cols-[16rem_minmax(0,1fr)]">
         <ol className="space-y-4 border-line/50 lg:border-r lg:pr-6">
           <Step n={1} title="Guests join" done={joined.length >= 3} active={!drawn}>
-            {joined.length} joined. Guests who accept or reply maybe can opt in on their invite.
+            {joined.length} joined. Guests who are coming, in person or virtually, can opt in on their invite.
           </Step>
           <Step n={2} title="Draw names" done={drawn} active={joined.length >= 3 && !drawn}>
             Random and private. Nobody draws themselves.

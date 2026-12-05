@@ -43,7 +43,7 @@ const FEATURES: { icon: IconName; title: string; body: string }[] = [
   {
     icon: "check",
     title: "Replies in one tap",
-    body: "Guests can accept, decline, or answer maybe, add a note, and change their answer any time.",
+    body: "Coming in person, joining virtually, or can't make it. Guests add a note and can change their answer any time.",
   },
   {
     icon: "chart",
@@ -56,13 +56,17 @@ const FEATURES: { icon: IconName; title: string; body: string }[] = [
     body: "A friendly message is prefilled in your own Mail or Messages app, so it comes from you.",
   },
   {
-    icon: "gift",
-    title: "All the little details",
-    body: "Add grab bag limits, what to bring, or parking notes right on the card.",
+    icon: "video",
+    title: "Room for everyone",
+    body: "Add a virtual gathering to any party, or host one online only. Faraway family joins by video from their invitation.",
   },
 ];
 
 const FAQ = [
+  {
+    q: "What if some of the family can't travel?",
+    a: "Add a virtual gathering when you create the card. Guests choose Coming in person or Joining virtually, and virtual guests get a Join button on their invitation when the room opens. No app or account needed.",
+  },
   {
     q: "Do my guests need an account?",
     a: "No. Each guest opens their private link, reads the card, and replies. That's all.",
@@ -103,8 +107,8 @@ export default function LandingPage() {
             </h1>
             <p className="mt-6 max-w-xl text-lg leading-relaxed text-cream/75">
               Send each guest a beautiful card in a wax-sealed envelope that
-              opens when they tap it. They reply in one tap, and you see every
-              answer in one place.
+              opens when they tap it. Family who can&apos;t travel can join a
+              virtual gathering, so everyone you love is in the room, near and far.
             </p>
             <div className="mt-9 flex flex-wrap items-center gap-3">
               <Link href="/login?mode=signup" className="btn btn-lg btn-gold">

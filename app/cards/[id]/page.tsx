@@ -17,13 +17,16 @@ import { LocalTime } from "@/components/local-time";
 import { PageFallback } from "@/components/page-fallback";
 import { PartyCountdown } from "@/components/party-countdown";
 import { RsvpBar, RsvpLegend } from "@/components/rsvp-bar";
+import { SchemaNotice } from "@/components/schema-notice";
 import { StatusBadge } from "@/components/status-badge";
 import { TrackSantaCompactLink } from "@/components/track-santa-compact";
 import { WhenText } from "@/components/when-text";
 import { requireUser } from "@/lib/auth";
 import { emailConfigured, emailFrom } from "@/lib/email/resend";
 import { formatPartyWhen } from "@/lib/format";
-import { formatZonedTime, LIVE_OPENS_MINUTES, partyWindow, timeZoneCity } from "@/lib/party-time";
+import { isSchemaOutdated } from "@/lib/db-error";
+import { isLiveConfigured } from "@/lib/live-config";
+import { formatZonedTime, opensMinutes, partyWindow, timeZoneCity } from "@/lib/party-time";
 import { listContacts } from "@/lib/queries";
 import {
   DELIVERY_LABELS,
@@ -86,7 +89,7 @@ function DetailRow({
   label,
   children,
 }: {
-  icon: "calendar" | "pin" | "gift" | "envelope";
+  icon: "calendar" | "pin" | "gift" | "envelope" | "video";
   label: string;
   children: React.ReactNode;
 }) {
@@ -117,7 +120,7 @@ async function CardDetail({ params, searchParams }: PageProps) {
     supabase
       .from("invitations")
       .select(
-        "id, token, recipient_name, contact_id, created_at, gift_opt_in, last_emailed_at, email_send_count, contacts(email, phone), responses(status, note, responded_at)",
+        "id, token, recipient_name, contact_id, created_at, gift_opt_in, last_emailed_at, email_send_count, contacts(email, phone), responses(status, attend_mode, note, responded_at)",
       )
       .eq("card_id", id)
       .order("created_at", { ascending: true })
@@ -139,8 +142,18 @@ async function CardDetail({ params, searchParams }: PageProps) {
       .returns<(Omit<GiftSendRow, "guest"> & { invitation_id: string })[]>(),
   ]);
 
+  if (isSchemaOutdated(cardRes.error) || isSchemaOutdated(guestsRes.error)) {
+    return (
+      <HostShell title="Card">
+        <SchemaNotice />
+      </HostShell>
+    );
+  }
   const card = cardRes.data;
   if (!card) notFound();
+  const inPerson = card.in_person ?? true;
+  const opens = opensMinutes(card.virtual_opens_minutes);
+  const videoReady = isLiveConfigured();
   const mailReady = emailConfigured();
 
   const guests = guestsRes.data ?? [];
@@ -185,7 +198,7 @@ async function CardDetail({ params, searchParams }: PageProps) {
           {card.live_room_enabled && (
             <Link href={liveHref} className="btn btn-pine">
               <Icon name="video" className="h-4 w-4" />
-              Live room
+              Virtual room
             </Link>
           )}
         </>
@@ -215,9 +228,16 @@ async function CardDetail({ params, searchParams }: PageProps) {
                     </span>
                   </DetailRow>
                 </div>
-                <DetailRow icon="pin" label="Where">
-                  <span className="whitespace-pre-wrap">{card.party_address}</span>
-                </DetailRow>
+                {inPerson && (
+                  <DetailRow icon="pin" label="Where">
+                    <span className="whitespace-pre-wrap">{card.party_address}</span>
+                  </DetailRow>
+                )}
+                {card.live_room_enabled && (
+                  <DetailRow icon="video" label={inPerson ? "Also online" : "Where"}>
+                    <span>{inPerson ? "Virtual gathering for family who can't travel" : "Online, virtual gathering"}</span>
+                  </DetailRow>
+                )}
                 {card.special_instructions && (
                   <DetailRow icon="gift" label="Good to know">
                     <span className="whitespace-pre-wrap text-muted">{card.special_instructions}</span>
@@ -246,13 +266,32 @@ async function CardDetail({ params, searchParams }: PageProps) {
               ? "No guests on this card yet."
               : `${replied} of ${counts.total} ${counts.total === 1 ? "guest has" : "guests have"} replied`}
           </p>
-          <p className="mt-5 font-display text-5xl leading-none font-semibold">
-            {counts.accepted}
-            <span className="ml-2 text-base font-normal text-muted">coming</span>
-          </p>
+          {card.live_room_enabled && inPerson ? (
+            <div className="mt-5 grid grid-cols-2 gap-3">
+              <div className="rounded-2xl bg-pine/[0.06] px-4 py-3">
+                <p className="font-display text-4xl leading-none font-semibold text-pine">{counts.in_person}</p>
+                <p className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-muted">
+                  <Icon name="pin" className="h-3.5 w-3.5 text-pine" />
+                  In person
+                </p>
+              </div>
+              <div className="rounded-2xl bg-frost/10 px-4 py-3">
+                <p className="font-display text-4xl leading-none font-semibold text-frost">{counts.virtual}</p>
+                <p className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-muted">
+                  <Icon name="video" className="h-3.5 w-3.5 text-frost" />
+                  Virtually
+                </p>
+              </div>
+            </div>
+          ) : (
+            <p className="mt-5 font-display text-5xl leading-none font-semibold">
+              {counts.accepted}
+              <span className="ml-2 text-base font-normal text-muted">{inPerson ? "coming" : "joining"}</span>
+            </p>
+          )}
           <RsvpBar counts={counts} className="mt-5 h-2.5" />
           <div className="mt-5">
-            <RsvpLegend counts={counts} />
+            <RsvpLegend counts={counts} showVirtual={card.live_room_enabled} />
           </div>
         </section>
       </div>
@@ -274,6 +313,7 @@ async function CardDetail({ params, searchParams }: PageProps) {
                 startsAt={partyWin.startsAt}
                 endsAt={partyWin.endsAt}
                 liveHref={card.live_room_enabled ? liveHref : null}
+                opensMinutes={opens}
                 tone="light"
               />
             ) : (
@@ -284,7 +324,7 @@ async function CardDetail({ params, searchParams }: PageProps) {
             <dl className="mt-auto grid grid-cols-3 gap-3 border-t border-line/50 pt-5">
               {[
                 card.live_room_enabled
-                  ? { label: "Room opens", value: formatZonedTime(partyWin.startsAt - LIVE_OPENS_MINUTES * 60_000, card.timezone), icon: "video" as const }
+                  ? { label: "Room opens", value: formatZonedTime(partyWin.startsAt - opens * 60_000, card.timezone), icon: "video" as const }
                   : { label: "Day", value: new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: card.timezone }).format(partyWin.startsAt), icon: "calendar" as const },
                 { label: "Starts", value: card.party_time ? formatZonedTime(partyWin.startsAt, card.timezone) : "All day", icon: "clock" as const },
                 {
@@ -309,8 +349,8 @@ async function CardDetail({ params, searchParams }: PageProps) {
           <section className="surface p-6">
             <div className="flex items-center justify-between gap-3">
               <h2 className="flex items-center gap-2 font-display text-xl font-semibold">
-                <Icon name="video" className="h-5 w-5 text-berry" />
-                Live room
+                <Icon name="video" className="h-5 w-5 text-frost" />
+                Virtual gathering
               </h2>
               <span className={`chip ${card.live_room_enabled ? "border-pine/15 bg-pine/10 text-pine" : ""}`}>
                 {card.live_room_enabled ? (card.live_room_locked ? "Locked" : "On") : "Off"}
@@ -319,17 +359,33 @@ async function CardDetail({ params, searchParams }: PageProps) {
             {card.live_room_enabled ? (
               <>
                 <p className="mt-2 text-sm text-muted">
-                  Guests can join from {LIVE_OPENS_MINUTES} minutes before the start
+                  Virtual guests can join {opens === 0 ? "at the start time" : `${opens} minutes before the start`}
                   {partyWin ? (
                     <>
-                      {" "}(<LocalTime iso={new Date(partyWin.startsAt - LIVE_OPENS_MINUTES * 60_000).toISOString()} />)
+                      {" "}(<LocalTime iso={new Date(partyWin.startsAt - opens * 60_000).toISOString()} />)
                     </>
                   ) : null}{" "}
                   until the end. You can open it any time.
                 </p>
+                <p
+                  className={`mt-3 flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold ${
+                    videoReady ? "bg-pine/10 text-pine" : "bg-gold/15 text-gold-900"
+                  }`}
+                >
+                  <span className={`h-2 w-2 rounded-full ${videoReady ? "bg-pine" : "bg-gold"}`} aria-hidden="true" />
+                  {videoReady ? "Video is set up" : "Video isn't set up yet (see README, “Video”)"}
+                </p>
                 <Link href={liveHref} className="btn btn-pine mt-4 w-full">
-                  Open live room
+                  Open the room
                 </Link>
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <Link href={`${`/check?from=${encodeURIComponent(`/cards/${card.id}`)}`}#connection`} className="btn btn-sm btn-outline">
+                    Start test room
+                  </Link>
+                  <Link href={`/check?from=${encodeURIComponent(`/cards/${card.id}`)}`} className="btn btn-sm btn-outline">
+                    Test camera &amp; mic
+                  </Link>
+                </div>
                 <div className="mt-4 border-t border-line/50 pt-4">
                   <ActionSwitch
                     action={setLiveRoomLocked}
@@ -342,9 +398,9 @@ async function CardDetail({ params, searchParams }: PageProps) {
               </>
             ) : (
               <p className="mt-2 text-sm text-muted">
-                Let faraway family join by video.{" "}
+                Bring in the family who can&apos;t travel, by video.{" "}
                 <Link href={`/cards/${card.id}/edit`} className="font-semibold text-berry hover:underline">
-                  Turn it on
+                  Add a virtual gathering
                 </Link>
               </p>
             )}
@@ -419,6 +475,7 @@ async function CardDetail({ params, searchParams }: PageProps) {
                 const contact = first(guest.contacts);
                 const url = inviteUrl(origin, guest.token);
                 const status = statusOf(guest);
+                const mode = response?.attend_mode ?? null;
                 return (
                   <li
                     key={guest.id}
@@ -445,7 +502,7 @@ async function CardDetail({ params, searchParams }: PageProps) {
                     </div>
 
                     <div className="justify-self-end lg:justify-self-start">
-                      <StatusBadge status={status} />
+                      <StatusBadge status={status} mode={mode} />
                       <p className="mt-1 text-right text-[11px] text-muted lg:text-left">
                         <LocalTime iso={response?.responded_at ?? null} fallback="Not yet" />
                       </p>

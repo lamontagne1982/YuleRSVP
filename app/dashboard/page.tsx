@@ -8,28 +8,36 @@ import { PageFallback } from "@/components/page-fallback";
 import { requireUser } from "@/lib/auth";
 import { listCardsWithTallies } from "@/lib/queries";
 import { tallies } from "@/lib/rsvp";
+import type { Profile } from "@/lib/types";
+import { suggestUsername } from "@/lib/username";
+import { FlashToast } from "@/components/flash-toast";
+import { UsernamePrompt } from "./username-prompt";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
-export default function DashboardPage() {
+export default function DashboardPage({ searchParams }: { searchParams: Promise<{ notice?: string | string[] }> }) {
   return (
     <Suspense fallback={<PageFallback label="Loading your invitations…" />}>
-      <Dashboard />
+      <Dashboard searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function Dashboard() {
+async function Dashboard({ searchParams }: { searchParams: Promise<{ notice?: string | string[] }> }) {
+  const { notice } = await searchParams;
   const { supabase, email } = await requireUser();
 
   const [{ data: profile }, { cards, error }, contactsRes] = await Promise.all([
-    supabase.from("profiles").select("display_name").maybeSingle(),
+    supabase.from("profiles").select("*").maybeSingle<Profile>(),
     listCardsWithTallies(supabase),
     supabase.from("contacts").select("id", { count: "exact", head: true }),
   ]);
 
   const name = profile?.display_name || email?.split("@")[0] || "there";
   const contactCount = contactsRes.count ?? 0;
+  // Only once migration 003 has added usernames, and only until they choose one or say "Not now".
+  const askForUsername =
+    profile != null && "username" in profile && !profile.username && !profile.username_prompt_dismissed_at;
   const overall = tallies(cards.flatMap((card) => card.invitations ?? []));
   const replied = overall.total - overall.pending;
   const firstCardHref = cards[0] ? `/cards/${cards[0].id}` : "/cards/new";
@@ -70,8 +78,8 @@ async function Dashboard() {
 
   const stats: { label: string; value: number; icon: IconName; tone: string }[] = [
     { label: "Guests invited", value: overall.total, icon: "users", tone: "bg-pine text-gold-300" },
-    { label: "Coming", value: overall.accepted, icon: "check", tone: "bg-pine-600 text-cream" },
-    { label: "Maybe", value: overall.tentative, icon: "help", tone: "bg-gold text-pine-950" },
+    { label: "Coming in person", value: overall.in_person, icon: "pin", tone: "bg-pine-600 text-cream" },
+    { label: "Joining virtually", value: overall.virtual, icon: "video", tone: "bg-frost text-cream" },
     { label: "Awaiting reply", value: overall.pending, icon: "clock", tone: "bg-parchment text-pine" },
   ];
 
@@ -87,6 +95,8 @@ async function Dashboard() {
         </Link>
       }
     >
+      {notice === "welcome" && <FlashToast message="You're all set. Welcome to YuleRSVP!" tone="success" />}
+      {askForUsername && <UsernamePrompt suggestion={suggestUsername(profile?.display_name || email || "")} />}
       <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         {stats.map((stat) => (
           <div key={stat.label} className="surface flex items-center gap-4 p-5">

@@ -66,3 +66,28 @@ export async function muteParticipantMic(room: string, identity: string): Promis
 export async function removeParticipant(room: string, identity: string): Promise<void> {
   await roomService().removeParticipant(room, identity);
 }
+
+/** Which video settings are missing (names only, never values). */
+export function missingLiveEnv(): string[] {
+  return (["NEXT_PUBLIC_LIVEKIT_URL", "LIVEKIT_API_KEY", "LIVEKIT_API_SECRET"] as const).filter((name) => !process.env[name]);
+}
+
+/**
+ * Ask the video server for its room list: proves the URL is reachable and the
+ * API key and secret are accepted. Times out after 8 seconds.
+ */
+export async function pingLiveServer(): Promise<{ ok: true } | { ok: false; reason: "unreachable" | "rejected" | "timeout" }> {
+  const svc = roomService();
+  const timeout = new Promise<"timeout">((resolve) => setTimeout(() => resolve("timeout"), 8000));
+  try {
+    const result = await Promise.race([svc.listRooms().then(() => "ok" as const), timeout]);
+    return result === "ok" ? { ok: true } : { ok: false, reason: "timeout" };
+  } catch (error) {
+    const text = String((error as { message?: string; status?: number })?.message ?? error);
+    const status = (error as { status?: number })?.status;
+    if (status === 401 || status === 403 || /unauthori[sz]ed|invalid.*(token|key)|signature/i.test(text)) {
+      return { ok: false, reason: "rejected" };
+    }
+    return { ok: false, reason: "unreachable" };
+  }
+}

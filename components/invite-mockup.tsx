@@ -52,7 +52,7 @@ export function InviteMockup() {
             <span className="w-[13%] bg-gold" />
             <span className="w-[7%] bg-berry" />
           </div>
-          <p className="mt-1.5 text-muted">9 coming · 2 maybe</p>
+          <p className="mt-1.5 text-muted">7 in person · 2 virtually</p>
         </div>
       </div>
     </div>
