@@ -66,21 +66,6 @@ export function giftSubject(s: DueSend): string {
     : `${party.charAt(0).toUpperCase()}${party.slice(1)} is coming up: your Secret Santa gift for ${firstName(s.match_name)}`;
 }
 
-export function giftSms(s: DueSend, link: string): string {
-  const budget = formatBudget(s.gift_budget, s.gift_currency);
-  const party = partyName(s);
-  const lead =
-    s.kind === "match"
-      ? `Hi ${firstName(s.guest_name)}! You're Secret Santa for ${s.match_name} at ${party}.`
-      : `Reminder: ${party} is coming up. Your Secret Santa gift is for ${s.match_name}.`;
-  const shown = s.match_wishlist.slice(0, 3).map((w) => w.label.replace(/[.!?…]+$/, ""));
-  const wish = shown.length
-    ? ` Wishlist: ${shown.join(", ")}${s.match_wishlist.length > shown.length ? ", and more" : ""}.`
-    : "";
-  const ship = s.match_has_shipping ? " They're joining from afar: their mailing address is on your invitation." : "";
-  return `YuleRSVP: ${lead}${budget ? ` Budget up to ${budget}.` : ""}${wish}${ship} Details: ${link}\nReply STOP to opt out.`;
-}
-
 export function giftEmailText(s: DueSend, link: string): string {
   const budget = formatBudget(s.gift_budget, s.gift_currency);
   const when = formatPartyWhen(s.party_date, s.party_time);

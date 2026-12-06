@@ -10,6 +10,7 @@ import { ConfirmButton } from "@/components/confirm-button";
 import { FlashToast } from "@/components/flash-toast";
 import { GiftHostPanel, type GiftPairing, type GiftSendRow } from "@/components/gift-host-panel";
 import { GuestShareLinks } from "@/components/guest-share-links";
+import { GuestTextsPanel, TextStatusChip, type GuestTextRow, type TextStatus } from "@/components/guest-texts-panel";
 import { GuestTypeSelect } from "@/components/guest-type-select";
 import { InviteGroupsPanel } from "@/components/invite-groups-panel";
 import { PartyPlan } from "@/components/party-plan";
@@ -30,6 +31,8 @@ import { resolveHostName, viaDisplayName } from "@/lib/host-name";
 import { formatPartyWhen } from "@/lib/format";
 import { isSchemaOutdated } from "@/lib/db-error";
 import { isLiveConfigured } from "@/lib/live-config";
+import { smsConfigured } from "@/lib/messaging/providers";
+import { partyClock, smsTime } from "@/lib/messaging/sms-copy";
 import { formatZonedTime, opensMinutes, partyWindow, timeZoneCity } from "@/lib/party-time";
 import { listContacts } from "@/lib/queries";
 import { effective, typeBadges, type CardOffers } from "@/lib/invite-types";
@@ -86,6 +89,21 @@ const NOTICES: Record<string, { text: string; tone: "success" | "error" }> = {
   delete_failed: { text: "We couldn't delete this card. Please try again.", tone: "error" },
 };
 
+type SmsOverview = {
+  invitation_id: string;
+  phone: string | null;
+  confirmed_at: string | null;
+  opted_out: boolean;
+  erased: boolean;
+  confirm_count: number;
+  last_confirm_at: string | null;
+  invitation_sent: boolean;
+  reminder_sent_at: string | null;
+  santa_sent_at: string | null;
+  has_match: boolean;
+  last_error: string | null;
+};
+
 type PageProps = {
   params: Promise<{ id: string }>;
   searchParams: Promise<{ notice?: string | string[] }>;
@@ -130,7 +148,7 @@ async function CardDetail({ params, searchParams }: PageProps) {
 
   const { supabase, userId, email: hostEmail, signupName } = await requireUser();
 
-  const [cardRes, guestsRes, contactsRes, origin, pairingsRes, sendsRes, inviteTypes, optOutsRes, profileRes] = await Promise.all([
+  const [cardRes, guestsRes, contactsRes, origin, pairingsRes, sendsRes, inviteTypes, optOutsRes, profileRes, smsRes] = await Promise.all([
     supabase.from("cards").select("*").eq("id", id).maybeSingle<Card>(),
     supabase
       .from("invitations")
@@ -158,6 +176,7 @@ async function CardDetail({ params, searchParams }: PageProps) {
     loadInviteTypes(supabase, id),
     supabase.rpc("card_email_opt_outs", { p_card_id: id }),
     supabase.from("profiles").select("display_name, username").eq("id", userId).maybeSingle<{ display_name: string | null; username: string | null }>(),
+    supabase.rpc("card_sms_overview", { p_card_id: id }),
   ]);
 
   if (isSchemaOutdated(cardRes.error) || isSchemaOutdated(guestsRes.error)) {
@@ -198,6 +217,37 @@ async function CardDetail({ params, searchParams }: PageProps) {
     grab_bag: card.gift_grab_bag ?? card.gift_mode === "grab_bag",
     secret_santa: card.gift_secret_santa ?? card.gift_mode === "secret_santa",
   };
+  // Texts (v6.2): status per guest from card_sms_overview (migration 005).
+  const smsSchemaReady = !smsRes.error;
+  const smsById = new Map(((smsRes.data ?? []) as SmsOverview[]).map((o) => [o.invitation_id, o]));
+  const textStatusOf = (g: GuestRow): TextStatus => {
+    const o = smsById.get(g.id);
+    if (g.guest_erased_at || o?.erased) return "erased";
+    if (!o) return "not_texted";
+    if (o.opted_out) return "unsubscribed";
+    if (o.confirmed_at) return "confirmed";
+    if (o.confirm_count > 0) return "pending";
+    return "not_texted";
+  };
+  const { now: nowMs, today: todayInZone } = partyClock(card.timezone);
+  const textRows: GuestTextRow[] = guests.map((g) => {
+    const o = smsById.get(g.id);
+    return {
+      invitationId: g.id,
+      name: g.recipient_name,
+      phone: o?.phone ?? null,
+      savedPhone: first(g.contacts)?.phone ?? null,
+      status: textStatusOf(g),
+      confirmCount: o?.confirm_count ?? 0,
+      lastConfirmAt: o?.last_confirm_at ?? null,
+      confirmedAt: o?.confirmed_at ?? null,
+      invitationSent: o?.invitation_sent ?? false,
+      reminderSentAt: o?.reminder_sent_at ?? null,
+      santaSentAt: o?.santa_sent_at ?? null,
+      hasMatch: o?.has_match ?? false,
+      lastError: o?.last_error ?? null,
+    };
+  });
   const typeById = new Map(inviteTypes.map((t) => [t.id, t]));
   const defaultTypeId = inviteTypes.find((t) => t.is_default)?.id ?? inviteTypes[0]?.id ?? null;
   const typeOf = (g: GuestRow) => typeById.get(g.invite_type_id ?? defaultTypeId ?? "") ?? null;
@@ -494,8 +544,8 @@ async function CardDetail({ params, searchParams }: PageProps) {
             <p className="mt-1 max-w-2xl text-sm text-muted">
               Each guest has a private link. <strong className="font-semibold text-pine">Send invite</strong> emails a
               polished invitation from {viaDisplayName(hostInfo)} with replies coming to you. <strong className="font-semibold text-pine">Copy</strong>{" "}
-              and <strong className="font-semibold text-pine">Text</strong> let you share a link yourself. Nothing goes out
-              until you click.
+              and <strong className="font-semibold text-pine">Text</strong> (from your own phone) let you share a link yourself. To have
+              YuleRSVP text a guest, use <a href="#texts" className="font-semibold text-berry hover:underline">Texts</a> below. Nothing goes out until you click.
             </p>
           </div>
           <a href="#add-guests" className="btn btn-sm btn-outline">
@@ -594,11 +644,10 @@ async function CardDetail({ params, searchParams }: PageProps) {
                           />
                         ) : null}
                         <p className="mt-1 flex flex-wrap gap-1">
-                          {guest.sms_opt_in_at && !guest.sms_opt_out_at && (
-                            <span className="invite-chip bg-pine/10 py-0.5 text-[10px] text-pine">
-                              <Icon name="phone" className="h-3 w-3" />
-                              Texts on
-                            </span>
+                          {textStatusOf(guest) !== "not_texted" && textStatusOf(guest) !== "erased" && (
+                            <a href="#texts" className="hover:opacity-80">
+                              <TextStatusChip status={textStatusOf(guest)} />
+                            </a>
                           )}
                           {optedOut.has(guest.id) && (
                             <span className="invite-chip bg-berry/10 py-0.5 text-[10px] text-berry">Unsubscribed from email</span>
@@ -663,6 +712,22 @@ async function CardDetail({ params, searchParams }: PageProps) {
           </div>
         )}
       </section>
+
+      {guests.length > 0 && (
+        <GuestTextsPanel
+          cardId={card.id}
+          rows={textRows}
+          hostName={hostInfo.neutral ? null : hostInfo.name}
+          configured={smsConfigured()}
+          schemaReady={smsSchemaReady}
+          partyTime={smsTime(card.party_time)}
+          partyDayLabel={formatPartyWhen(card.party_date, null)}
+          isPartyDay={todayInZone === card.party_date}
+          partyOver={todayInZone > card.party_date}
+          secretSanta={offers.secret_santa}
+          now={nowMs}
+        />
+      )}
 
       {/* Add guests */}
       <section id="add-guests" className="surface mt-8 scroll-mt-24 p-6">

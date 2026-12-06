@@ -38,7 +38,7 @@ export function GuestShareLinks({
         Open
       </a>
       {phone && (
-        <a href={smsHref(phone, body)} className={segment} title={`Text ${phone}`}>
+        <a href={smsHref(phone, body)} className={segment} title={`Text ${phone} from your own phone (opens Messages)`}>
           <Icon name="message" className="h-3.5 w-3.5 max-[400px]:hidden" />
           Text
         </a>

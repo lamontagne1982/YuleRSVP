@@ -93,8 +93,8 @@ export function PreferencesForm({ token, prefs }: { token: string; prefs: GuestP
         </h2>
         <p className="mt-1 text-sm text-muted">
           {smsOn
-            ? `Text reminders are on${prefs.sms_phone_last4 ? ` for •••${prefs.sms_phone_last4}` : ""}. You can also reply STOP to any text.`
-            : "You're not getting texts for this invitation. You can opt in on the invitation page."}
+            ? `Texts from your host are on${prefs.sms_phone_last4 ? ` for •••${prefs.sms_phone_last4}` : ""}. You can also reply STOP to any text.`
+            : "You're not getting texts for this invitation. Texts start only if your host texts you and you reply YES."}
         </p>
         {smsOn && (
           <button type="button" onClick={textsOff} disabled={pending} className="btn btn-sm btn-outline mt-3">

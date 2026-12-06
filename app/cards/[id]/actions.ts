@@ -9,6 +9,7 @@ import type { ActionResult, AddGuestsState, CardFormState } from "@/lib/form-sta
 import { inviteContacts } from "@/lib/invitations";
 import { saveInviteTypes } from "@/lib/invite-types-server";
 import { sendAllUnsent, sendOneInvitation } from "@/lib/email/send-invitations";
+import { HOST_SMS_KINDS, hostSendSms, type HostSmsKind } from "@/lib/messaging/host-sms";
 import { formString, isUuid } from "@/lib/validation";
 
 export async function addInvitations(
@@ -259,4 +260,19 @@ export async function setGuestInviteType(cardId: string, invitationId: string, t
   }
   revalidatePath(`/cards/${cardId}`);
   return ok("Invitation updated. Their link shows the change right away.");
+}
+
+/**
+ * Texts (v6.2): the host enters a guest's mobile number and sends the
+ * confirmation request, resends it, or sends the reminder / Secret Santa text to
+ * guests who replied YES. All rules are enforced by sms_host_claim.
+ */
+export async function sendGuestText(cardId: string, invitationId: string, kind: HostSmsKind, phone?: string | null): Promise<ActionResult> {
+  if (!isUuid(cardId) || !isUuid(invitationId)) return fail("That guest could not be found.");
+  if (!HOST_SMS_KINDS.includes(kind)) return fail("Unknown text.");
+  if (phone != null && (typeof phone !== "string" || phone.length > 40)) return fail("Enter a US or Canadian mobile number, like (555) 123-4567.");
+  const { supabase, userId, email, signupName } = await requireUser();
+  const outcome = await hostSendSms({ supabase, userId, email, signupName }, invitationId, kind, phone ?? null);
+  revalidatePath(`/cards/${cardId}`);
+  return outcome.ok ? ok(outcome.message) : fail(outcome.error);
 }

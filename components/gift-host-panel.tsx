@@ -205,7 +205,7 @@ export function GiftHostPanel({
                 pendingLabel="Locking…"
                 confirm={
                   card.ss_delivery === "automatic"
-                    ? "Lock the names? Guests can reveal their match, and emails and texts go out on schedule."
+                    ? "Lock the names? Guests can reveal their match, and emails go out on schedule."
                     : "Lock the names? Guests can then reveal who they're shopping for."
                 }
               >
@@ -263,7 +263,7 @@ export function GiftHostPanel({
                 <p className="mt-2 text-sm text-muted">
                   {locked
                     ? `Nothing sent yet. Matches go out on ${shortDate(sendDate)}.`
-                    : "Lock the names to schedule emails and texts."}
+                    : "Lock the names to schedule the emails."}
                 </p>
               ) : (
                 <ul className="mt-2 divide-y divide-line/40 rounded-2xl ring-1 ring-line/60">

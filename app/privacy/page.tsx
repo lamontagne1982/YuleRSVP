@@ -16,7 +16,7 @@ export default function PrivacyPage() {
       <LegalSection title="What we collect">
         <ul className="list-disc space-y-1 pl-5">
           <li><strong>Hosts:</strong> your email, optional username and display name, and the cards, guest lists and contacts you create.</li>
-          <li><strong>Guests:</strong> the name, email or phone your host entered; your RSVP and note; and, only if you add them, a Secret Santa wishlist, a mailing address for gifts, and a mobile number for texts.</li>
+          <li><strong>Guests:</strong> the name, email or phone your host entered; your RSVP and note; a mobile number your host enters to text you the invitation; and, only if you add them, a Secret Santa wishlist and a mailing address for gifts.</li>
           <li><strong>Video rooms:</strong> audio and video are relayed live to other guests and are not recorded by {LEGAL.brand}.</li>
           <li><strong>Technical:</strong> sign-in cookies and basic server logs needed to run the service.</li>
         </ul>
@@ -29,11 +29,13 @@ export default function PrivacyPage() {
       </LegalSection>
       <LegalSection title="Text messages">
         <p>
-          We text you only if you ticked the text box on your own invitation. The texts are: a confirmation that you
-          signed up, a party-day reminder, and, if you join the Secret Santa, a match message and a reminder. Message
-          frequency varies, up to {MAX_MESSAGES_PER_EVENT} messages per event. Message and data rates may apply. Reply
-          STOP to any text to opt out, or HELP for help. See the{" "}
-          <a href="/sms-terms" className="font-semibold text-berry">SMS Terms</a>.
+          {LEGAL.brand} texts are started by your host. When a host enters your mobile number and chooses to text you
+          the invitation, {LEGAL.brand} sends one message asking you to reply YES. Nothing else is sent unless you reply
+          YES. After you reply YES, you get your invitation link, and then only the messages or reminders the host
+          chooses to send for that party (such as a party-day reminder or a Secret Santa notice). Message frequency
+          varies, up to {MAX_MESSAGES_PER_EVENT} messages per event. Msg &amp; data rates may apply. Reply STOP to any
+          text to opt out, or HELP for help. Your host can resend the YES request at most twice, never after you reply
+          STOP. See the <a href="/sms-terms" className="font-semibold text-berry">SMS Terms</a>.
         </p>
       </LegalSection>
       <LegalSection title="Who we share it with">

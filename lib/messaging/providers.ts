@@ -2,6 +2,7 @@ import "server-only";
 
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { SendResult } from "@/lib/email/resend";
+import { isRegisteredSms } from "@/lib/messaging/sms-copy";
 
 /**
  * SMS (Twilio). Email lives in lib/email/resend.ts (official Resend SDK).
@@ -9,7 +10,10 @@ import type { SendResult } from "@/lib/email/resend";
  * number) or TWILIO_FROM_NUMBER (a toll-free or local number, or an MG… SID).
  * Nothing here depends on the number type: toll-free verification or A2P 10DLC
  * registration is done in Twilio, not in the app. Texts go to US/Canada numbers (+1).
- * Only guest-consented numbers are ever passed in (see set_sms_consent / gift_claim_due_sends).
+ * v6.2: the only callers are lib/messaging/host-sms.ts (host-triggered texts) and the
+ * YES handler in /api/twilio/inbound. Every number is claimed first in the database
+ * (sms_host_claim / sms_record_yes), which enforces YES, STOP and rate limits, and
+ * sendSms() itself refuses any body that isn't one of the four registered texts.
  */
 export function smsConfigured(): boolean {
   return Boolean(
@@ -57,6 +61,11 @@ async function readError(res: Response): Promise<string> {
 
 /** Twilio Messages API (form-encoded, Basic auth). */
 export async function sendSms(msg: { to: string; body: string }): Promise<SendResult> {
+  if (!isRegisteredSms(msg.body)) {
+    console.error("sendSms: refused a text that isn't one of the registered campaign messages");
+    return { ok: false, error: "Not a registered message" };
+  }
+  if (!canText(msg.to)) return { ok: false, error: "Texts go only to US and Canadian numbers (+1)" };
   const sid = process.env.TWILIO_ACCOUNT_SID!;
   const base = process.env.TWILIO_API_BASE ?? "https://api.twilio.com";
   const params = new URLSearchParams({ To: msg.to, Body: msg.body });

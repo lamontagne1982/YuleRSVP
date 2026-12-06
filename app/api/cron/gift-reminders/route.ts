@@ -1,11 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { emailConfigured, emailSiteUrl, sendEmail, type SendResult } from "@/lib/email/resend";
-import { sendSms, smsConfigured, toE164 } from "@/lib/messaging/providers";
-import { giftEmailHtml, giftEmailText, giftHost, giftSms, giftSubject, type DueSend } from "@/lib/messaging/gift-messages";
-import { partyDaySms } from "@/lib/messaging/sms-copy";
-import { formatPartyTime } from "@/lib/format";
-import { timeZoneAbbreviation } from "@/lib/party-time";
+import { giftEmailHtml, giftEmailText, giftHost, giftSubject, type DueSend } from "@/lib/messaging/gift-messages";
 import { createJobClient } from "@/lib/supabase/job";
 
 export const maxDuration = 60;
@@ -18,11 +14,14 @@ function authorized(request: NextRequest, secret: string): boolean {
 }
 
 /**
- * Daily Vercel Cron: sends Secret Santa matches N days before each party, a
- * reminder 3 days before, and a party-day text to guests who opted in to texts.
- * Claims are recorded in gift_sends, so a send never repeats. The database only
- * returns guest-consented phone numbers that haven't replied STOP, and emails
- * that haven't unsubscribed.
+ * Daily Vercel Cron: emails Secret Santa matches N days before each party and a
+ * reminder 3 days before. Claims are recorded in gift_sends, so a send never
+ * repeats, and unsubscribed emails are skipped.
+ *
+ * EMAIL ONLY (v6.2). This job never sends texts: the registered texting
+ * campaign allows only host-triggered texts (see lib/messaging/host-sms.ts).
+ * Asking the database for the "email" channel alone means no SMS or party-day
+ * rows are ever claimed.
  */
 export async function GET(request: NextRequest) {
   const secret = process.env.CRON_SECRET;
@@ -33,12 +32,12 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const channels = [emailConfigured() && "email", smsConfigured() && "sms"].filter(Boolean) as string[];
-  if (channels.length === 0) {
-    return NextResponse.json({ ok: true, skipped: "No email or SMS provider configured", sent: 0 });
+  if (!emailConfigured()) {
+    return NextResponse.json({ ok: true, skipped: "No email provider configured", sent: 0 });
   }
+  const channels = ["email"];
 
-  // Links in emails and texts must point at the public site, never localhost.
+  // Links in emails must point at the public site, never localhost.
   const site = emailSiteUrl();
   if (!site.ok) {
     return NextResponse.json({ error: site.error }, { status: 503 });
@@ -60,18 +59,7 @@ export async function GET(request: NextRequest) {
     const link = `${origin}/invite/${encodeURIComponent(item.token)}`;
     const unsubscribe = `${origin}/optout/${encodeURIComponent(item.token)}`;
     let result: SendResult;
-    if (item.kind === "party_day") {
-      const to = item.channel === "sms" && item.to_phone ? toE164(item.to_phone) : null;
-      const when = item.party_time
-        ? `at ${formatPartyTime(item.party_time)} ${timeZoneAbbreviation(item.timezone, Date.now())}`
-        : "today";
-      result = to
-        ? await sendSms({
-            to,
-            body: partyDaySms({ title: item.title || "The party", when, virtual: item.attend_mode === "virtual", opensMinutes: item.virtual_opens_minutes ?? 30, link }),
-          })
-        : { ok: false, error: "No consented phone" };
-    } else if (item.channel === "email" && item.to_email) {
+    if (item.channel === "email" && item.kind !== "party_day" && item.to_email) {
       result = await sendEmail(
         {
           to: item.to_email,
@@ -84,11 +72,9 @@ export async function GET(request: NextRequest) {
         },
         `gift-${item.send_id}`,
       );
-    } else if (item.channel === "sms" && item.to_phone) {
-      const to = toE164(item.to_phone);
-      result = to ? await sendSms({ to, body: giftSms(item, link) }) : { ok: false, error: "Phone number isn't in international format (+1…)" };
     } else {
-      result = { ok: false, error: "No address for this channel" };
+      // Never reached with channels = ["email"]; texts are not sent from this job.
+      result = { ok: false, error: "Texts are not sent by the scheduled job" };
     }
 
     const { error: finishError } = await supabase.rpc("gift_finish_send", {

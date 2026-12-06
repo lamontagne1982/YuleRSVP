@@ -1,13 +1,9 @@
 "use server";
 
-import { publicHostName } from "@/lib/host-name";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { normalizeWishUrl } from "@/lib/gift";
 import { isSchemaOutdated } from "@/lib/db-error";
-import { canText, sendSms, smsConfigured, toE164 } from "@/lib/messaging/providers";
-import { CONSENT_VERSION, confirmationSms } from "@/lib/messaging/sms-copy";
-import { createJobClient } from "@/lib/supabase/job";
 import type { PublicRsvpResult, RsvpPick, SecretSantaMatch, WishlistItem } from "@/lib/types";
 
 const PICKS: readonly RsvpPick[] = ["in_person", "virtual", "declined"];
@@ -128,47 +124,25 @@ export async function saveShipping(token: string, address: string): Promise<Gues
 }
 
 /**
- * Text-message consent, given by the guest on their own invitation (never by the host).
- * Stores the time and the wording version; sends one confirmation text.
+ * Texts (v6.2): a guest can only turn texts OFF here. Texts start when the host
+ * texts them and they reply YES (see /api/twilio/inbound). Nothing is sent.
  */
 export async function setSmsConsent(
   token: string,
   optIn: boolean,
-  phone: string,
+  _phone?: string,
 ): Promise<GuestResult<{ opted_in: boolean; phone_last4: string | null }>> {
+  void _phone;
   if (badToken(token)) return { data: null, error: "Invite not found." };
-  const e164 = optIn ? toE164(typeof phone === "string" ? phone : "") : null;
-  if (optIn && !e164) return { data: null, error: "Enter a US or Canadian mobile number, like (555) 123-4567." };
-  if (optIn && e164 && !canText(e164)) return { data: null, error: "Texts can only go to US and Canadian mobile numbers right now. You can still RSVP and get your reminders by email." };
+  if (optIn) return { data: null, error: "Texts start when your host texts you and you reply YES." };
 
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("set_sms_consent", {
-    p_token: token,
-    p_opt_in: optIn === true,
-    p_phone: e164,
-    p_version: CONSENT_VERSION,
-  });
+  const { data, error } = await supabase.rpc("set_sms_consent", { p_token: token, p_opt_in: false, p_phone: null, p_version: null });
   if (error) return { data: null, error: guestError(error) };
-  const result = data as { opted_in: boolean; phone_last4: string | null; send_confirmation: boolean };
-
-  const secret = process.env.CRON_SECRET;
-  if (result.opted_in && result.send_confirmation && smsConfigured() && secret && secret.length >= 24) {
-    const job = createJobClient();
-    const { data: claim } = await job.rpc("sms_claim_confirmation", { p_secret: secret, p_token: token });
-    const c = claim as { send_id: string; to_phone: string; host_name: string | null } | null;
-    if (c?.send_id) {
-      const sent = await sendSms({ to: c.to_phone, body: confirmationSms(publicHostName(c.host_name)) });
-      await job.rpc("gift_finish_send", {
-        p_secret: secret,
-        p_send_id: c.send_id,
-        p_ok: sent.ok,
-        p_provider_id: sent.ok ? sent.id : null,
-        p_error: sent.ok ? null : sent.error,
-      });
-    }
-  }
+  const result = data as { phone_last4: string | null };
   revalidatePath(`/invite/${token}`);
-  return { data: { opted_in: result.opted_in, phone_last4: result.phone_last4 }, error: null };
+  revalidatePath(`/optout/${token}`);
+  return { data: { opted_in: false, phone_last4: result?.phone_last4 ?? null }, error: null };
 }
 
 /* ----------------------------------------------------------------------------
