@@ -1,6 +1,8 @@
 import { formatBudget } from "@/lib/gift";
 import { formatPartyWhen } from "@/lib/format";
 import { firstName } from "@/lib/share";
+import { publicHostName } from "@/lib/host-name";
+import { inSentence } from "@/lib/email/invitation-email";
 import type { WishlistItem } from "@/lib/types";
 
 export type DueSend = {
@@ -45,20 +47,32 @@ function safeHref(url: string | null): string | null {
   }
 }
 
+/** "the Christmas party", "Maya's 7th birthday", or "Daniel's party" when the card has no title. */
+function partyName(s: DueSend): string {
+  const host = publicHostName(s.host_name);
+  const title = s.title?.trim();
+  return title ? inSentence(title) : host ? `${host}'s party` : "the party";
+}
+
+/** Host name to show guests, never an email address. */
+export function giftHost(s: DueSend): string | null {
+  return publicHostName(s.host_name);
+}
+
 export function giftSubject(s: DueSend): string {
-  const party = s.host_name ? `${s.host_name}'s party` : "the Christmas party";
+  const party = partyName(s);
   return s.kind === "match"
     ? `Your Secret Santa match for ${party}`
-    : `3 days to go: your Secret Santa gift for ${firstName(s.match_name)}`;
+    : `${party.charAt(0).toUpperCase()}${party.slice(1)} is coming up: your Secret Santa gift for ${firstName(s.match_name)}`;
 }
 
 export function giftSms(s: DueSend, link: string): string {
   const budget = formatBudget(s.gift_budget, s.gift_currency);
-  const party = s.host_name ? `${s.host_name}'s party` : "the party";
+  const party = partyName(s);
   const lead =
     s.kind === "match"
-      ? `Ho ho ho, ${firstName(s.guest_name)}! You're Secret Santa for ${s.match_name} at ${party}.`
-      : `Reminder: 3 days until ${party}. Your Secret Santa gift is for ${s.match_name}.`;
+      ? `Hi ${firstName(s.guest_name)}! You're Secret Santa for ${s.match_name} at ${party}.`
+      : `Reminder: ${party} is coming up. Your Secret Santa gift is for ${s.match_name}.`;
   const shown = s.match_wishlist.slice(0, 3).map((w) => w.label.replace(/[.!?…]+$/, ""));
   const wish = shown.length
     ? ` Wishlist: ${shown.join(", ")}${s.match_wishlist.length > shown.length ? ", and more" : ""}.`
@@ -73,10 +87,10 @@ export function giftEmailText(s: DueSend, link: string): string {
   const lines = [
     `Hi ${firstName(s.guest_name)},`,
     "",
-    s.kind === "match" ? `You're Secret Santa for: ${s.match_name}` : `Three days to go! You're shopping for ${s.match_name}.`,
+    s.kind === "match" ? `You're Secret Santa for ${s.match_name}.` : `The party is almost here. You're shopping for ${s.match_name}.`,
     budget ? `Budget: up to ${budget}` : "",
-    s.gift_note ? `Note from the host: ${s.gift_note}` : "",
-    `Party: ${when}`,
+    s.gift_note ? `Note from ${giftHost(s) ?? "the host"}: ${s.gift_note}` : "",
+    `${partyName(s).charAt(0).toUpperCase()}${partyName(s).slice(1)}: ${when}`,
     "",
     s.match_wishlist.length ? `${possessive(firstName(s.match_name))} wishlist:` : `${firstName(s.match_name)} hasn't added a wishlist yet.`,
     ...s.match_wishlist.map((w) => `  • ${w.label}${w.url ? ` (${w.url})` : ""}`),
@@ -95,8 +109,9 @@ export function giftEmailHtml(s: DueSend, link: string, unsubscribeUrl?: string)
   const when = formatPartyWhen(s.party_date, s.party_time);
   const serif = "Fraunces, Georgia, 'Times New Roman', serif";
   const sans = "Inter, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
-  const host = s.host_name ? esc(s.host_name) : "Your host";
-  const heading = s.kind === "match" ? "You're shopping for" : "Three days to go. You're shopping for";
+  const host = giftHost(s) ? esc(giftHost(s) as string) : "the host";
+  const party = esc(partyName(s));
+  const heading = s.kind === "match" ? "You're shopping for" : "The party is almost here. You're shopping for";
   const preheader =
     s.kind === "match" ? `You drew ${s.match_name}. Their wishlist is inside.` : `A reminder about your gift for ${s.match_name}.`;
 
@@ -138,8 +153,8 @@ ${href ? `<a href="${esc(href)}" style="float:right;font:600 12px/1.6 ${sans};co
           Hi ${esc(firstName(s.guest_name))},<br>
           ${
             s.kind === "match"
-              ? `Names have been drawn for ${host}'s Christmas party, and you're Secret Santa for <strong>${esc(s.match_name)}</strong>. Keep it under your hat!`
-              : `Just three days until ${host}'s party. Here's a quick look at <strong>${esc(possessive(firstName(s.match_name)))}</strong> wishlist in case you still need a gift.`
+              ? `Names have been drawn for ${party}, and you're Secret Santa for <strong>${esc(s.match_name)}</strong>. Keep it under your hat!`
+              : `${party.charAt(0).toUpperCase()}${party.slice(1)} is coming up. Here&rsquo;s a quick look at <strong>${esc(possessive(firstName(s.match_name)))}</strong> wishlist, in case you still need a gift.`
           }
         </td></tr>
         <tr><td style="padding:14px 24px 4px;">
@@ -157,7 +172,7 @@ ${href ? `<a href="${esc(href)}" style="float:right;font:600 12px/1.6 ${sans};co
         </td></tr>
       </table>
     </td></tr>
-    <tr><td align="center" style="padding-top:18px;font:12px/1.5 ${sans};color:#7e9486;">Sent for ${host} &middot; you're receiving this because you joined the Secret Santa.${unsubscribeUrl ? `<br><a href="${esc(unsubscribeUrl)}" style="color:#7e9486;">Unsubscribe from YuleRSVP emails</a>` : ""}</td></tr>
+    <tr><td align="center" style="padding-top:18px;font:12px/1.5 ${sans};color:#7e9486;">Sent by ${host} via YuleRSVP. You&rsquo;re receiving this because you joined the Secret Santa.${unsubscribeUrl ? `<br><a href="${esc(unsubscribeUrl)}" style="color:#7e9486;">Unsubscribe from YuleRSVP emails</a>` : ""}</td></tr>
   </table>
 </td></tr></table>
 </body></html>`;

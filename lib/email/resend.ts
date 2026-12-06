@@ -13,6 +13,8 @@ export type SendResult = { ok: true; id: string | null } | { ok: false; error: s
 export type EmailMessage = {
   to: string;
   subject: string;
+  /** Sender display name, e.g. "Daniel via YuleRSVP". The address always comes from EMAIL_FROM. */
+  fromName?: string | null;
   html: string;
   text: string;
   /** Replies go here (e.g. the host). Falls back to EMAIL_REPLY_TO when set. */
@@ -38,10 +40,23 @@ export function emailFrom(): string {
   return process.env.EMAIL_FROM?.trim() || DEFAULT_EMAIL_FROM;
 }
 
+/** The address part of EMAIL_FROM ("YuleRSVP <invites@yulersvp.com>" → "invites@yulersvp.com"). */
+export function emailFromAddress(): string {
+  const raw = emailFrom();
+  const m = /<([^>]+)>/.exec(raw);
+  return (m ? m[1] : raw).trim();
+}
+
+/** `"Daniel via YuleRSVP" <invites@yulersvp.com>`: quoted display name, nothing that could break the header. */
+export function formatFrom(displayName: string | null | undefined): string {
+  const name = (displayName ?? "").replace(/[\u0000-\u001f"\\<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 70);
+  return name ? `"${name}" <${emailFromAddress()}>` : emailFrom();
+}
+
 function toPayload(msg: EmailMessage) {
   const replyTo = msg.replyTo || process.env.EMAIL_REPLY_TO || undefined;
   return {
-    from: emailFrom(),
+    from: formatFrom(msg.fromName),
     to: [msg.to],
     subject: msg.subject,
     html: msg.html,

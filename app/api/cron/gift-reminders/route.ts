@@ -2,7 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { emailConfigured, emailSiteUrl, sendEmail, type SendResult } from "@/lib/email/resend";
 import { sendSms, smsConfigured, toE164 } from "@/lib/messaging/providers";
-import { giftEmailHtml, giftEmailText, giftSms, giftSubject, type DueSend } from "@/lib/messaging/gift-messages";
+import { giftEmailHtml, giftEmailText, giftHost, giftSms, giftSubject, type DueSend } from "@/lib/messaging/gift-messages";
 import { partyDaySms } from "@/lib/messaging/sms-copy";
 import { formatPartyTime } from "@/lib/format";
 import { timeZoneAbbreviation } from "@/lib/party-time";
@@ -76,6 +76,7 @@ export async function GET(request: NextRequest) {
         {
           to: item.to_email,
           subject: giftSubject(item),
+          fromName: giftHost(item) ? `${giftHost(item)} via YuleRSVP` : null,
           html: giftEmailHtml(item, link, unsubscribe),
           text: `${giftEmailText(item, link)}\n\nUnsubscribe: ${unsubscribe}`,
           tags: [{ name: "category", value: item.kind === "match" ? "secret_santa_match" : "secret_santa_reminder" }],

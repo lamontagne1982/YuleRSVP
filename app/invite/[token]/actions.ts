@@ -1,10 +1,11 @@
 "use server";
 
+import { publicHostName } from "@/lib/host-name";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { normalizeWishUrl } from "@/lib/gift";
 import { isSchemaOutdated } from "@/lib/db-error";
-import { sendSms, smsConfigured, toE164 } from "@/lib/messaging/providers";
+import { canText, sendSms, smsConfigured, toE164 } from "@/lib/messaging/providers";
 import { CONSENT_VERSION, confirmationSms } from "@/lib/messaging/sms-copy";
 import { createJobClient } from "@/lib/supabase/job";
 import type { PublicRsvpResult, RsvpPick, SecretSantaMatch, WishlistItem } from "@/lib/types";
@@ -137,7 +138,8 @@ export async function setSmsConsent(
 ): Promise<GuestResult<{ opted_in: boolean; phone_last4: string | null }>> {
   if (badToken(token)) return { data: null, error: "Invite not found." };
   const e164 = optIn ? toE164(typeof phone === "string" ? phone : "") : null;
-  if (optIn && !e164) return { data: null, error: "Enter a mobile number, like (555) 123-4567 or +44 7700 900123." };
+  if (optIn && !e164) return { data: null, error: "Enter a US or Canadian mobile number, like (555) 123-4567." };
+  if (optIn && e164 && !canText(e164)) return { data: null, error: "Texts can only go to US and Canadian mobile numbers right now. You can still RSVP and get your reminders by email." };
 
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("set_sms_consent", {
@@ -155,7 +157,7 @@ export async function setSmsConsent(
     const { data: claim } = await job.rpc("sms_claim_confirmation", { p_secret: secret, p_token: token });
     const c = claim as { send_id: string; to_phone: string; host_name: string | null } | null;
     if (c?.send_id) {
-      const sent = await sendSms({ to: c.to_phone, body: confirmationSms(c.host_name) });
+      const sent = await sendSms({ to: c.to_phone, body: confirmationSms(publicHostName(c.host_name)) });
       await job.rpc("gift_finish_send", {
         p_secret: secret,
         p_send_id: c.send_id,

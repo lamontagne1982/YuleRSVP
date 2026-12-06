@@ -1,3 +1,5 @@
+import { inSentence } from "@/lib/grammar";
+
 /** First whitespace-separated word of a name, for a greeting. */
 const FAMILY_TITLES = new Set([
   "aunt", "auntie", "uncle", "cousin", "grandma", "grandpa", "granny", "nana", "papa",
@@ -21,11 +23,7 @@ export function inviteShareBody(opts: {
   when: string;
   url: string;
 }): string {
-  return `Hi ${firstName(opts.recipientName)}! You're invited to ${opts.cardTitle} on ${opts.when}. Please RSVP here: ${opts.url}`;
-}
-
-export function inviteShareSubject(cardTitle: string): string {
-  return `You're invited to ${cardTitle}`;
+  return `Hi ${firstName(opts.recipientName)}! You're invited to ${inSentence(opts.cardTitle)} on ${opts.when}. Please RSVP here: ${opts.url}`;
 }
 
 /**
@@ -38,10 +36,6 @@ export function encodeLinkText(value: string): string {
     /[!'()*]/g,
     (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
   );
-}
-
-export function mailtoHref(email: string, subject: string, body: string): string {
-  return `mailto:${email.trim()}?subject=${encodeLinkText(subject)}&body=${encodeLinkText(body)}`;
 }
 
 /**

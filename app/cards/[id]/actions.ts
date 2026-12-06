@@ -228,8 +228,8 @@ export async function setLiveRoomLocked(_prev: ActionResult, formData: FormData)
  */
 export async function sendInvitationEmail(cardId: string, invitationId: string, sendKey: string): Promise<ActionResult> {
   if (!isUuid(cardId) || !isUuid(invitationId)) return { ok: false, message: null, error: "That guest could not be found." };
-  const { supabase, userId, email } = await requireUser();
-  const outcome = await sendOneInvitation({ supabase, userId, email }, cardId, invitationId, sendKey);
+  const { supabase, userId, email, signupName } = await requireUser();
+  const outcome = await sendOneInvitation({ supabase, userId, email, signupName }, cardId, invitationId, sendKey);
   revalidatePath(`/cards/${cardId}`);
   return outcome.ok ? { ok: true, message: outcome.message, error: null } : { ok: false, message: null, error: outcome.error };
 }
@@ -237,8 +237,8 @@ export async function sendInvitationEmail(cardId: string, invitationId: string, 
 /** Email every guest who has an address and hasn't been emailed yet (Resend batch). */
 export async function sendInvitationEmailsToUnsent(cardId: string, sendKey: string): Promise<ActionResult> {
   if (!isUuid(cardId)) return { ok: false, message: null, error: "That card could not be found." };
-  const { supabase, userId, email } = await requireUser();
-  const outcome = await sendAllUnsent({ supabase, userId, email }, cardId, sendKey);
+  const { supabase, userId, email, signupName } = await requireUser();
+  const outcome = await sendAllUnsent({ supabase, userId, email, signupName }, cardId, sendKey);
   revalidatePath(`/cards/${cardId}`);
   return outcome.ok ? { ok: true, message: outcome.message, error: null } : { ok: false, message: null, error: outcome.error };
 }

@@ -8,7 +8,7 @@ import { consentLabel, SMS_BRAND } from "@/lib/messaging/sms-copy";
 import { setSmsConsent } from "./actions";
 
 /**
- * Guest-given text consent (A2P 10DLC). The box starts unchecked, nothing is
+ * Guest-given text consent (toll-free verification or A2P 10DLC). The box starts unchecked, nothing is
  * pre-filled from the host's address book, and RSVP never depends on it.
  */
 export function SmsOptIn({

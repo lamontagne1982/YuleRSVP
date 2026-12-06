@@ -25,7 +25,8 @@ import { StatusBadge } from "@/components/status-badge";
 import { TrackSantaCompactLink } from "@/components/track-santa-compact";
 import { WhenText } from "@/components/when-text";
 import { requireUser } from "@/lib/auth";
-import { emailConfigured, emailFrom } from "@/lib/email/resend";
+import { emailConfigured, formatFrom } from "@/lib/email/resend";
+import { resolveHostName, viaDisplayName } from "@/lib/host-name";
 import { formatPartyWhen } from "@/lib/format";
 import { isSchemaOutdated } from "@/lib/db-error";
 import { isLiveConfigured } from "@/lib/live-config";
@@ -127,9 +128,9 @@ async function CardDetail({ params, searchParams }: PageProps) {
   const { notice } = await searchParams;
   const flash = typeof notice === "string" ? NOTICES[notice] : undefined;
 
-  const { supabase, email: hostEmail } = await requireUser();
+  const { supabase, userId, email: hostEmail, signupName } = await requireUser();
 
-  const [cardRes, guestsRes, contactsRes, origin, pairingsRes, sendsRes, inviteTypes, optOutsRes] = await Promise.all([
+  const [cardRes, guestsRes, contactsRes, origin, pairingsRes, sendsRes, inviteTypes, optOutsRes, profileRes] = await Promise.all([
     supabase.from("cards").select("*").eq("id", id).maybeSingle<Card>(),
     supabase
       .from("invitations")
@@ -156,6 +157,7 @@ async function CardDetail({ params, searchParams }: PageProps) {
       .returns<(Omit<GiftSendRow, "guest"> & { invitation_id: string })[]>(),
     loadInviteTypes(supabase, id),
     supabase.rpc("card_email_opt_outs", { p_card_id: id }),
+    supabase.from("profiles").select("display_name, username").eq("id", userId).maybeSingle<{ display_name: string | null; username: string | null }>(),
   ]);
 
   if (isSchemaOutdated(cardRes.error) || isSchemaOutdated(guestsRes.error)) {
@@ -171,6 +173,7 @@ async function CardDetail({ params, searchParams }: PageProps) {
   const opens = opensMinutes(card.virtual_opens_minutes);
   const videoReady = isLiveConfigured();
   const mailReady = emailConfigured();
+  const hostInfo = resolveHostName({ displayName: profileRes.data?.display_name, username: profileRes.data?.username, signupName, email: hostEmail });
 
   const guests = guestsRes.data ?? [];
   const invitedContactIds = new Set(guests.map((g) => g.contact_id));
@@ -489,31 +492,50 @@ async function CardDetail({ params, searchParams }: PageProps) {
           <div>
             <h2 className="font-display text-2xl font-semibold">Guests</h2>
             <p className="mt-1 max-w-2xl text-sm text-muted">
-              Each guest has a private link. <strong className="font-semibold text-pine">Send invite</strong> emails
-              it from YuleRSVP with replies coming to you. <strong className="font-semibold text-pine">Email</strong> and{" "}
-              <strong className="font-semibold text-pine">Text</strong> open your own apps instead. Nothing goes out until
-              you click.
+              Each guest has a private link. <strong className="font-semibold text-pine">Send invite</strong> emails a
+              polished invitation from {viaDisplayName(hostInfo)} with replies coming to you. <strong className="font-semibold text-pine">Copy</strong>{" "}
+              and <strong className="font-semibold text-pine">Text</strong> let you share a link yourself. Nothing goes out
+              until you click.
             </p>
           </div>
-          {guests.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2">
-              <a href="#add-guests" className="btn btn-sm btn-outline">
-                <Icon name="plus" className="h-3.5 w-3.5" />
-                Add guests
-              </a>
-              <BulkInviteEmailButton
-                cardId={card.id}
-                configured={mailReady}
-                from={emailFrom()}
-                replyTo={hostEmail}
-                recipients={guests.flatMap((g) => {
-                  const address = first(g.contacts)?.email;
-                  return !g.last_emailed_at && address && !optedOut.has(g.id) ? [{ name: g.recipient_name, email: address }] : [];
-                })}
-              />
-            </div>
-          )}
+          <a href="#add-guests" className="btn btn-sm btn-outline">
+            <Icon name="plus" className="h-3.5 w-3.5" />
+            Add guests
+          </a>
         </div>
+
+        {hostInfo.neutral && (
+          <div role="note" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-gold/60 bg-parchment px-4 py-3 text-sm text-pine">
+            <p>
+              <strong className="font-semibold">Add your name before you send.</strong> Guests will see &ldquo;Someone who loves
+              you&rdquo; because your profile has no display name.
+            </p>
+            <Link href="/account" className="btn btn-sm btn-outline">Set my name</Link>
+          </div>
+        )}
+
+        {guests.length > 0 && (
+          <div className="surface mt-4 flex flex-wrap items-center justify-between gap-4 p-5">
+            <div className="min-w-0">
+              <p className="font-display text-lg font-semibold">Ready to send?</p>
+              <p className="text-sm text-muted">
+                Emails come from <span className="font-medium text-pine">{viaDisplayName(hostInfo)}</span>
+                {hostEmail ? <> and replies go to you.</> : "."}
+              </p>
+            </div>
+            <BulkInviteEmailButton
+              cardId={card.id}
+              configured={mailReady}
+              from={formatFrom(viaDisplayName(hostInfo))}
+              replyTo={hostEmail}
+              hostNameMissing={hostInfo.neutral}
+              recipients={guests.flatMap((g) => {
+                const address = first(g.contacts)?.email;
+                return !g.last_emailed_at && address && !optedOut.has(g.id) ? [{ name: g.recipient_name, email: address }] : [];
+              })}
+            />
+          </div>
+        )}
 
         {guests.length === 0 ? (
           <div className="surface mt-4 flex flex-col items-center px-6 py-12 text-center">
@@ -619,7 +641,6 @@ async function CardDetail({ params, searchParams }: PageProps) {
                           recipientName={guest.recipient_name}
                           cardTitle={card.title}
                           when={whenLabel}
-                          email={contact?.email ?? null}
                           phone={contact?.phone ?? null}
                         />
                       </div>

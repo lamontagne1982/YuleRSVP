@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { LegalPage, LegalSection } from "@/components/legal-page";
 import { LEGAL } from "@/lib/legal";
+import { MAX_MESSAGES_PER_EVENT } from "@/lib/messaging/sms-copy";
 
 export const metadata: Metadata = { title: "Privacy Policy" };
 
@@ -28,9 +29,11 @@ export default function PrivacyPage() {
       </LegalSection>
       <LegalSection title="Text messages">
         <p>
-          We text you only if you ticked the text-reminder box on your own invitation. Your mobile number and consent
-          are not shared with third parties or affiliates for their marketing. Reply STOP to any text to opt out. See
-          the <a href="/sms-terms" className="font-semibold text-berry">SMS Terms</a>.
+          We text you only if you ticked the text box on your own invitation. The texts are: a confirmation that you
+          signed up, a party-day reminder, and, if you join the Secret Santa, a match message and a reminder. Message
+          frequency varies, up to {MAX_MESSAGES_PER_EVENT} messages per event. Message and data rates may apply. Reply
+          STOP to any text to opt out, or HELP for help. See the{" "}
+          <a href="/sms-terms" className="font-semibold text-berry">SMS Terms</a>.
         </p>
       </LegalSection>
       <LegalSection title="Who we share it with">
@@ -39,6 +42,11 @@ export default function PrivacyPage() {
           is shown only to the person who drew you, never to the host. We use service providers to run {LEGAL.brand}:
           Vercel (hosting), Supabase (database and sign-in), Resend (email), Twilio (texts) and LiveKit (video). They
           process data on our behalf. We may disclose information if required by law.
+        </p>
+        <p>
+          No mobile information will be shared with third parties or affiliates for marketing or promotional purposes.
+          All the above categories exclude text messaging originator opt-in data and consent; this information won&apos;t be
+          shared with any third parties.
         </p>
       </LegalSection>
       <LegalSection title="Your choices">

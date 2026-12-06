@@ -177,7 +177,7 @@ export function InviteEmailButton({
           aria-busy={pending}
           title={tip ? undefined : emailed ? `Email ${name} again at ${email}` : `Email ${name} at ${email}`}
           onClick={() => (emailed ? setConfirming(true) : send())}
-          className={`btn btn-sm min-w-[6.75rem] shrink-0 max-sm:w-full max-sm:py-2 ${emailed ? "btn-outline" : "btn-pine"} ${tip ? "pointer-events-none" : ""}`}
+          className={`btn btn-sm min-w-[6.75rem] shrink-0 max-sm:w-full max-sm:py-2 ${emailed ? "btn-outline" : "btn-primary"} ${tip ? "pointer-events-none" : ""}`}
         >
           {pending ? <Spinner /> : <Icon name={emailed ? "mail" : "send"} className="h-3.5 w-3.5" />}
           {pending ? "Sending…" : emailed ? "Resend" : "Send invite"}
@@ -204,12 +204,15 @@ export function BulkInviteEmailButton({
   configured,
   from,
   replyTo,
+  hostNameMissing = false,
 }: {
   cardId: string;
   recipients: { name: string; email: string }[];
   configured: boolean;
   from: string;
   replyTo: string | null;
+  /** The host has no display name: the dialog says so. */
+  hostNameMissing?: boolean;
 }) {
   const { pending, send } = useSend((key) => sendInvitationEmailsToUnsent(cardId, key));
   const [confirming, setConfirming] = useState(false);
@@ -228,10 +231,10 @@ export function BulkInviteEmailButton({
           disabled={Boolean(tip) || pending}
           aria-busy={pending}
           onClick={() => setConfirming(true)}
-          className={`btn btn-sm btn-primary ${tip ? "pointer-events-none" : ""}`}
+          className={`btn btn-lg btn-primary ${tip ? "pointer-events-none" : ""}`}
         >
-          {pending ? <Spinner /> : <Icon name="send" className="h-3.5 w-3.5" />}
-          {pending ? "Sending…" : count > 0 ? `Email everyone not yet sent (${count})` : "All invites emailed"}
+          {pending ? <Spinner className="h-4 w-4" /> : <Icon name="send" className="h-4 w-4" />}
+          {pending ? "Sending…" : count > 0 ? `Send invites to all (${count})` : "All invites sent"}
         </button>
       </WithTooltip>
       <ConfirmDialog
@@ -250,6 +253,11 @@ export function BulkInviteEmailButton({
             </li>
           ))}
         </ul>
+        {hostNameMissing && (
+          <p className="mt-3 rounded-xl bg-parchment px-3 py-2 text-xs text-pine">
+            Your profile has no display name, so guests will see &ldquo;Someone who loves you&rdquo;. You can set it in Account first.
+          </p>
+        )}
         <p className="mt-3 text-xs">
           From <span className="font-medium text-pine">{from}</span>
           {replyTo && (

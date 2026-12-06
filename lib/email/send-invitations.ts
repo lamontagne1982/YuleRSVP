@@ -3,10 +3,11 @@ import type { ServerClient } from "@/lib/auth";
 import { emailConfigured, emailSiteUrl, sendEmail, sendEmailBatch, type EmailMessage, type SendResult } from "@/lib/email/resend";
 import { invitationEmailHtml, invitationEmailText, invitationSubject } from "@/lib/email/invitation-email";
 import { inviteUrl } from "@/lib/site";
+import { resolveHostName, viaDisplayName, type HostName } from "@/lib/host-name";
 import { effective } from "@/lib/invite-types";
 import type { Card, InviteType } from "@/lib/types";
 
-type Host = { supabase: ServerClient; userId: string; email: string | null };
+type Host = { supabase: ServerClient; userId: string; email: string | null; signupName?: string | null };
 
 type GuestRow = {
   id: string;
@@ -36,7 +37,7 @@ async function loadCard(host: Host, cardId: string) {
   // RLS already limits cards to the signed-in host; the owner check makes it explicit.
   const [{ data: card }, { data: profile }, { data: types, error: typesError }, { data: optOuts, error: optOutError }] = await Promise.all([
     host.supabase.from("cards").select("*").eq("id", cardId).maybeSingle<Card>(),
-    host.supabase.from("profiles").select("display_name").eq("id", host.userId).maybeSingle<{ display_name: string | null }>(),
+    host.supabase.from("profiles").select("display_name, username").eq("id", host.userId).maybeSingle<{ display_name: string | null; username: string | null }>(),
     host.supabase.from("invite_types").select("*").eq("card_id", cardId).returns<InviteType[]>(),
     host.supabase.rpc("card_email_opt_outs", { p_card_id: cardId }),
   ]);
@@ -46,13 +47,14 @@ async function loadCard(host: Host, cardId: string) {
   // Never email without knowing who unsubscribed.
   if (optOutError) return { error: "Couldn't check email preferences. Run migrations/004_v6.sql, then try again." } as const;
   const optedOut = new Set(((optOuts ?? []) as (string | { card_email_opt_outs: string })[]).map((r) => (typeof r === "string" ? r : r.card_email_opt_outs)));
-  return { card, hostName: profile?.display_name?.trim() || null, types: types ?? [], optedOut };
+  const host_ = resolveHostName({ displayName: profile?.display_name, username: profile?.username, signupName: host.signupName, email: host.email });
+  return { card, host: host_, types: types ?? [], optedOut };
 }
 
-type Loaded = { card: Card; hostName: string | null; types: InviteType[]; optedOut: Set<string> };
+type Loaded = { card: Card; host: HostName; types: InviteType[]; optedOut: Set<string> };
 
 function buildMessage(host: Host, loaded: Loaded, guest: GuestRow, to: string, siteUrl: string): EmailMessage {
-  const { card, hostName, types } = loaded;
+  const { card, host: hostInfo, types } = loaded;
   const type = types.find((t) => t.id === guest.invite_type_id) ?? types.find((t) => t.is_default) ?? null;
   const caps = type
     ? effective(type, {
@@ -65,7 +67,7 @@ function buildMessage(host: Host, loaded: Loaded, guest: GuestRow, to: string, s
   const unsubscribeUrl = `${siteUrl}/optout/${encodeURIComponent(guest.token)}`;
   const input = {
     card,
-    hostName,
+    hostName: hostInfo.neutral ? null : hostInfo.name,
     access: caps ? { in_person: caps.in_person, virtual: caps.virtual, sees_address: caps.sees_address, note: type?.guest_note ?? null } : null,
     unsubscribeUrl,
     recipientName: guest.recipient_name,
@@ -76,6 +78,7 @@ function buildMessage(host: Host, loaded: Loaded, guest: GuestRow, to: string, s
   return {
     to,
     subject: invitationSubject(input),
+    fromName: viaDisplayName(hostInfo),
     html: invitationEmailHtml(input),
     text: invitationEmailText(input),
     replyTo: host.email,

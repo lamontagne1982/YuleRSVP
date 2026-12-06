@@ -26,6 +26,14 @@ export default function TermsPage() {
           <li>You&apos;re responsible for what you write on your cards and for keeping your password safe.</li>
         </ul>
       </LegalSection>
+      <LegalSection title="Text messages and privacy">
+        <p>
+          Texts are sent only to guests who opt in on their own invitation. The rules for those texts (what we send,
+          how often, rates, STOP and HELP) are in our <a href="/sms-terms" className="font-semibold text-berry">SMS Terms</a>.
+          How we handle personal information is in our <a href="/privacy" className="font-semibold text-berry">Privacy Policy</a>.
+          Both are part of these terms.
+        </p>
+      </LegalSection>
       <LegalSection title="Video rooms">
         <p>Be kind. Hosts can mute or remove participants. Don&apos;t record others without their permission.</p>
       </LegalSection>

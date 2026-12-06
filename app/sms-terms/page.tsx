@@ -12,8 +12,9 @@ export default function SmsTermsPage() {
       <LegalSection title="Program">
         <p>
           <strong>{LEGAL.brand} party texts.</strong> Guests who opt in on their own invitation receive texts about
-          that party: an opt-in confirmation, RSVP updates, a party-day reminder (with the video-room link for virtual
-          guests) and, if they join, Secret Santa match and reminder messages.
+          that party: a sign-up confirmation, a party-day reminder (with the video-room link for virtual guests) and, if
+          they join the Secret Santa, a match message and a reminder. Nothing else is sent. Texts go to mobile numbers in
+          the United States and Canada.
         </p>
       </LegalSection>
       <LegalSection title="How you opt in">
@@ -41,8 +42,8 @@ export default function SmsTermsPage() {
       </LegalSection>
       <LegalSection title="Privacy">
         <p>
-          Mobile numbers and opt-in information are not shared with or sold to third parties or affiliates for marketing
-          purposes. See our <a href="/privacy" className="font-semibold text-berry">Privacy Policy</a>.
+          No mobile information will be shared with third parties or affiliates for marketing or promotional purposes.
+          Text messaging originator opt-in data and consent won&apos;t be shared with any third parties. See our <a href="/privacy" className="font-semibold text-berry">Privacy Policy</a>.
         </p>
       </LegalSection>
       <LegalSection title="Sender">

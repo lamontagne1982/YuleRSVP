@@ -1,5 +1,6 @@
 import { DEFAULT_TIME_ZONE, opensMinutes, safeTimeZone } from "@/lib/party-time";
 import { isEffect, isIntensity } from "@/lib/occasions";
+import { publicHostName } from "@/lib/host-name";
 import type { PublicGift, PublicInvite } from "@/lib/types";
 
 const NO_GIFT: PublicGift = {
@@ -38,6 +39,8 @@ export function normalizeInvite(raw: Partial<PublicInvite> & Record<string, unkn
   const address = typeof raw.party_address === "string" && raw.party_address.trim() ? raw.party_address : null;
   return {
     ...(raw as PublicInvite),
+    // Guests never see an email address where the host's name belongs.
+    host_name: publicHostName(raw.host_name as string | null | undefined),
     category: typeof raw.category === "string" ? raw.category : "christmas",
     design: typeof raw.design === "string" ? raw.design : "snowman",
     effect: isEffect(raw.effect) ? raw.effect : "snow",

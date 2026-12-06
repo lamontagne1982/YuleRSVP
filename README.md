@@ -100,7 +100,7 @@ unknown rules. Everything else builds unchanged on 15.5 (checked with 15.5.29).
 | `/contacts` | Add contacts (form on the left), searchable list with delete |
 | `/cards` | All your cards with reply bars |
 | `/cards/new` | Create a card: **occasion** (Christmas, Birthday, New Year's, Hanukkah, Thanksgiving/Friendsgiving, General) and 24 designs, **opening effect** (snow, sparkles, confetti, gold dust, petals, balloons, none) with intensity, optional chime and **Preview opening**, when/where, gift exchange, **Who gets what** (invite types), and optionally pick guests. Live preview with "Preview as" each invite type |
-| `/cards/[id]` | Card summary (art, greeting, When, Where), countdown, replies split **in person / virtually**, gift exchange panel, virtual gathering panel (video status, Open the room, Start test room, Test camera & mic, lock), guest list with **Send invite / Resend** (emailed from YuleRSVP) plus Copy · Open · Email · Text per guest, **Email everyone not yet sent**, add or remove guests, Preview as guest, delete card |
+| `/cards/[id]` | Card summary (art, greeting, When, Where), countdown, replies split **in person / virtually**, gift exchange panel, virtual gathering panel (video status, Open the room, Start test room, Test camera & mic, lock), guest list with **Send invite / Resend** (emailed from YuleRSVP) plus Copy · Open · Text per guest, **Send invites to all**, add or remove guests, Preview as guest, delete card |
 | `/cards/[id]/edit` | Edit everything on a card, including time zone, end time, gift exchange, and how people gather: **In person** (address) and/or **Add a virtual gathering** (with when the room opens) |
 | `/cards/[id]/live` | Host live room: join as yourself or as the **Party cam** (rear camera, shown big to everyone); mute one or everyone, spotlight, lower hands, remove, lock |
 | `/invite/[token]` | Public guest page: wax-sealed envelope that opens to the real card (or the card directly), live countdown, **Coming in person / Joining virtually / Can't make it** with a note (choices match the host's format), grab bag or Secret Santa (opt in, wishlist, reveal), a "Your seat" block with **Join the gathering** for virtual guests (active when the room opens) and Test camera & mic, Track Santa |
@@ -141,7 +141,7 @@ wishlist, mailing address and phone. Hosts can delete their account from Account
   "Aunt Mabel Henderson" becomes "Hi Aunt Mabel!". The Text link uses the
   iOS/macOS Messages form `sms:NUMBER&body=...`.
 - **Invites are never sent automatically.** **Send invite** emails one guest from
-  YuleRSVP (through Resend) when you click it; **Email everyone not yet sent** does
+  YuleRSVP (through Resend) when you click it; **Send invites to all** does
   the rest after a confirm. Email and Text open your own Mail or Messages app with
   a prefilled note instead. The only automatic messages are Secret Santa matches,
   and only when the host picks "Email and text them" and locks the names.
@@ -236,15 +236,21 @@ the official `resend` SDK. Invitations and Secret Santa mail share it.
 
 ### Invitation emails
 
-- **Send invite** on a guest row emails that guest a branded invitation (card art,
-  greeting, When in the card's time zone, Where with a Maps link, Good to know, and
-  a big **Open your invitation** button to their private link) with a plain-text
-  version. Replies go to the host's sign-in email (reply-to), so guests can answer
-  you directly.
+- **Send invite** on a guest row emails that guest a branded invitation (card art
+  in the category's colors, "Daniel invited you to the Christmas party", the host's
+  note, When in the card's time zone, Where with a Maps link, an in-person / by-video
+  line that matches the guest's invite type, Good to know, and a big **Open your
+  invitation** button; no raw URL is printed in the body) with a plain-text version.
+  It is the only way email leaves the app (there is no "open my mail app" button).
+- **Who it's from.** The From name is the host's name: `"Daniel via YuleRSVP"
+  <invites@yulersvp.com>`. The name comes from the profile display name, then the
+  username, then the sign-up name, and never from an email address; with none, the
+  email says "Someone who loves you" and the card page asks the host to set a name
+  in Account. Replies go to the host's sign-in email (reply-to).
 - The button is disabled, with a tooltip, when the contact has no email or Resend
   isn't configured. After a send the row shows **Emailed Dec 5, 1:10 AM** (in your
   own time zone) and the button becomes **Resend**, which asks first.
-- **Email everyone not yet sent** lists who will get it, then sends through
+- **Send invites to all** lists who will get it, then sends through
   Resend's batch endpoint (up to 100 per request, one request at a time).
 - **No double sends:** every click gets its own Resend idempotency key
   (`invite/<invitation id>/<click id>`; bulk: `invite-all/<card id>/<click id>/<n>`).
@@ -261,19 +267,24 @@ box on their own invitation and enter their number. The consent time and wording
 version are stored (`invitations.sms_opt_in_at`, `sms_consent_version`). Phone
 numbers hosts type into Contacts are never texted by YuleRSVP; the host's **Text**
 button opens the host's own Messages app. See `sms-compliance.md` for the exact
-opt-in wording, sample messages and URLs for the A2P 10DLC campaign.
+opt-in wording, sample messages and URLs for the toll-free verification (or A2P 10DLC campaign).
 
 Texts sent: one opt-in confirmation, the Secret Santa match and reminder (if they
 joined), and a party-day reminder (with the room link for virtual guests). At most
 6 per event. Every text starts with "YuleRSVP:" and ends with "Reply STOP to opt out".
 
-1. Create a Twilio account, buy an SMS number and put it in a **Messaging Service**.
-2. **A2P 10DLC (US):** register a Brand and a Campaign under **Messaging >
-   Regulatory Compliance** (details in `sms-compliance.md`). Approval can take
-   days to weeks. Don't send until it's approved.
-3. Set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_MESSAGING_SERVICE_SID`
-   (or `TWILIO_FROM_NUMBER`).
-4. In the Messaging Service (Integration), set **Incoming messages > Send a webhook**
+1. Create a Twilio account and buy a **toll-free number** (a local number also works).
+   Texts go to US and Canadian numbers.
+2. **Toll-free verification (US/Canada):** submit the toll-free verification form for
+   the number under **Messaging > Regulatory Compliance** (answers in
+   `sms-compliance.md`). Unverified toll-free numbers are blocked by carriers, so
+   don't send until it's approved. With a local number, register an A2P 10DLC Brand
+   and Campaign instead.
+3. Set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and either `TWILIO_FROM_NUMBER`
+   (for example `+18885550142`) or `TWILIO_MESSAGING_SERVICE_SID` for a Messaging
+   Service that contains the number. The app doesn't care which kind of number it is.
+4. In the Messaging Service (Integration), or on the number itself if you use it
+   directly, set **Incoming messages > Send a webhook**
    to `https://www.yulersvp.com/api/twilio/inbound` (HTTP POST). The route checks
    Twilio's signature with your auth token, records STOP / UNSUBSCRIBE / CANCEL /
    END / QUIT / STOPALL / REVOKE / OPTOUT (and plain "stop texting me") as an

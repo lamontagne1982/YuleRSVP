@@ -5,7 +5,10 @@ import type { SendResult } from "@/lib/email/resend";
 
 /**
  * SMS (Twilio). Email lives in lib/email/resend.ts (official Resend SDK).
- * Sender: TWILIO_MESSAGING_SERVICE_SID (MG…, recommended for A2P 10DLC) or TWILIO_FROM_NUMBER.
+ * Sender: TWILIO_MESSAGING_SERVICE_SID (MG…, a Messaging Service holding your
+ * number) or TWILIO_FROM_NUMBER (a toll-free or local number, or an MG… SID).
+ * Nothing here depends on the number type: toll-free verification or A2P 10DLC
+ * registration is done in Twilio, not in the app. Texts go to US/Canada numbers (+1).
  * Only guest-consented numbers are ever passed in (see set_sms_consent / gift_claim_due_sends).
  */
 export function smsConfigured(): boolean {
@@ -21,7 +24,9 @@ function senderParam(): [string, string] {
   const service = process.env.TWILIO_MESSAGING_SERVICE_SID?.trim();
   if (service) return ["MessagingServiceSid", service];
   const from = process.env.TWILIO_FROM_NUMBER!.trim();
-  return [from.startsWith("MG") ? "MessagingServiceSid" : "From", from];
+  if (from.startsWith("MG")) return ["MessagingServiceSid", from];
+  // "(888) 555-0142" or "1-888-555-0142" in the env var still works.
+  return ["From", toE164(from) ?? from];
 }
 
 /**
@@ -55,7 +60,7 @@ export async function sendSms(msg: { to: string; body: string }): Promise<SendRe
   const sid = process.env.TWILIO_ACCOUNT_SID!;
   const base = process.env.TWILIO_API_BASE ?? "https://api.twilio.com";
   const params = new URLSearchParams({ To: msg.to, Body: msg.body });
-  // A Messaging Service SID (MG...) is recommended for A2P 10DLC; a plain number also works.
+  // A Messaging Service SID (MG...) or a plain number (toll-free or local) both work.
   const [key, value] = senderParam();
   params.set(key, value);
   try {
@@ -74,6 +79,11 @@ export async function sendSms(msg: { to: string; body: string }): Promise<SendRe
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : "Network error" };
   }
+}
+
+/** Automated texts go to US and Canadian numbers (+1): toll-free and A2P 10DLC senders are North America only. */
+export function canText(e164: string): boolean {
+  return /^\+1\d{10}$/.test(e164);
 }
 
 /** Best-effort E.164 for US/Canada numbers saved as "(555) 123-4567". Others must already start with +. */
