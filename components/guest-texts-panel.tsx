@@ -1,29 +1,27 @@
 "use client";
 
-import Link from "next/link";
 import { useRef, useState, useTransition } from "react";
 import { sendGuestText } from "@/app/cards/[id]/actions";
 import { Avatar } from "@/components/avatar";
 import { Icon } from "@/components/icons";
 import { LocalTime } from "@/components/local-time";
 import { toast } from "@/components/toaster";
-import { confirmRequestSms, invitationSms, MAX_CONFIRM_REQUESTS, reminderSms, santaSms } from "@/lib/messaging/sms-copy";
+import { invitationSms, MAX_INVITATION_TEXTS, optInWelcomeSms, reminderSms, santaSms } from "@/lib/messaging/sms-copy";
 
-type Kind = "confirm_request" | "invitation" | "reminder" | "santa";
+type Kind = "invitation" | "reminder" | "santa";
 
-export type TextStatus = "not_texted" | "pending" | "confirmed" | "unsubscribed" | "erased";
+/** v6.3: opt-in is site-wide and set only by the guest's own checkbox. */
+export type TextStatus = "not_opted_in" | "opted_in" | "unsubscribed" | "erased";
 
 export type GuestTextRow = {
   invitationId: string;
   name: string;
-  /** The number the host entered for texts, else the contact's saved phone (prefill only). */
+  /** The number the guest gave on this invitation, else the phone you saved for them. */
   phone: string | null;
-  savedPhone: string | null;
+  phoneSource: "guest" | "contacts" | null;
   status: TextStatus;
-  confirmCount: number;
-  lastConfirmAt: string | null;
-  confirmedAt: string | null;
-  invitationSent: boolean;
+  invitationCount: number;
+  lastInvitationAt: string | null;
   reminderSentAt: string | null;
   santaSentAt: string | null;
   hasMatch: boolean;
@@ -31,17 +29,15 @@ export type GuestTextRow = {
 };
 
 export const TEXT_STATUS_LABEL: Record<TextStatus, string> = {
-  not_texted: "Not texted",
-  pending: "Confirmation sent",
-  confirmed: "Confirmed (YES)",
+  not_opted_in: "Not opted in",
+  opted_in: "Opted in",
   unsubscribed: "Unsubscribed",
   erased: "Erased their details",
 };
 
 export const TEXT_STATUS_TONE: Record<TextStatus, string> = {
-  not_texted: "bg-line/30 text-muted",
-  pending: "bg-gold/15 text-pine",
-  confirmed: "bg-pine/10 text-pine",
+  not_opted_in: "bg-line/30 text-muted",
+  opted_in: "bg-pine/10 text-pine",
   unsubscribed: "bg-berry/10 text-berry",
   erased: "bg-line/30 text-muted",
 };
@@ -51,14 +47,6 @@ const DAY = 24 * 60 * 60 * 1000;
 function formatPhone(e164: string | null): string {
   const m = /^\+1(\d{3})(\d{3})(\d{4})$/.exec(e164 ?? "");
   return m ? `(${m[1]}) ${m[2]}-${m[3]}` : (e164 ?? "");
-}
-
-/** Prefill from the address book: "+1 555 201 2222" -> "(555) 201-2222" (other formats left as typed). */
-function tidySaved(phone: string | null): string {
-  const d = (phone ?? "").replace(/\D/g, "");
-  if (d.length === 10) return formatPhone(`+1${d}`);
-  if (d.length === 11 && d.startsWith("1")) return formatPhone(`+${d}`);
-  return phone ?? "";
 }
 
 export function TextStatusChip({ status }: { status: TextStatus }) {
@@ -72,25 +60,35 @@ export function TextStatusChip({ status }: { status: TextStatus }) {
 
 /** Small disabled-reason line under a button. */
 function Why({ children }: { children: React.ReactNode }) {
-  return <p className="mt-1 text-[11px] leading-snug text-muted">{children}</p>;
+  return <p className="mt-1 max-w-[16rem] text-[11px] leading-snug text-muted">{children}</p>;
 }
 
 function useSend(cardId: string) {
   const [pendingKey, setPendingKey] = useState<string | null>(null);
   const [, startTransition] = useTransition();
   const busy = useRef(false);
-  const send = (key: string, invitationId: string, kind: Kind, phone?: string, onDone?: () => void) => {
-    if (busy.current) return;
+  const send = (key: string, jobs: { invitationId: string; kind: Kind }[], quiet = false) => {
+    if (busy.current || jobs.length === 0) return;
     busy.current = true;
     setPendingKey(key);
     startTransition(async () => {
+      let sent = 0;
+      let lastError: string | null = null;
+      let lastMessage: string | null = null;
       try {
-        const result = await sendGuestText(cardId, invitationId, kind, phone ?? null);
-        if (result.error) toast(result.error, "error");
-        else {
-          toast(result.message ?? "Sent.", "success");
-          onDone?.();
+        for (const j of jobs) {
+          const result = await sendGuestText(cardId, j.invitationId, j.kind);
+          if (result.error) lastError = result.error;
+          else {
+            sent += 1;
+            lastMessage = result.message ?? null;
+          }
         }
+        if (jobs.length === 1) {
+          if (lastError) toast(lastError, "error");
+          else if (!quiet) toast(lastMessage ?? "Sent.", "success");
+        } else if (sent) toast(`Texted ${sent} of ${jobs.length} guests.${lastError ? ` Some didn't send: ${lastError}` : ""}`, lastError ? "error" : "success");
+        else toast(lastError ?? "Nothing was sent.", "error");
       } catch {
         toast("Something went wrong. Please try again.", "error");
       } finally {
@@ -105,7 +103,6 @@ function useSend(cardId: string) {
 export function GuestTextsPanel({
   cardId,
   rows,
-  hostName,
   configured,
   schemaReady,
   partyTime,
@@ -117,8 +114,6 @@ export function GuestTextsPanel({
 }: {
   cardId: string;
   rows: GuestTextRow[];
-  /** Null when the host has no display name: texting is blocked until they add one. */
-  hostName: string | null;
   configured: boolean;
   schemaReady: boolean;
   /** "7pm" / "7:30pm", or null when the card has no start time. */
@@ -131,12 +126,12 @@ export function GuestTextsPanel({
   now: number;
 }) {
   const { pendingKey, send } = useSend(cardId);
-  const [editing, setEditing] = useState<Record<string, string>>({});
-  const blocked = !hostName || !configured || !schemaReady || partyOver;
+  const blocked = !configured || !schemaReady || partyOver;
   const counts = rows.reduce(
     (acc, r) => ({ ...acc, [r.status]: (acc[r.status] ?? 0) + 1 }),
     {} as Partial<Record<TextStatus, number>>,
   );
+  const notYetTexted = rows.filter((r) => r.status === "opted_in" && r.invitationCount === 0);
 
   return (
     <section className="mt-10" id="texts" aria-labelledby="texts-heading">
@@ -144,50 +139,58 @@ export function GuestTextsPanel({
         <div className="min-w-0">
           <h2 id="texts-heading" className="font-display text-2xl font-semibold">Texts</h2>
           <p className="mt-1 max-w-2xl text-sm text-muted">
-            Text a guest their invitation. YuleRSVP sends <strong className="font-semibold text-pine">one message asking them to reply YES</strong>.
-            Their invitation link goes out automatically when they do. Reminders and Secret Santa texts go only to guests who replied YES.
+            Guests choose texts themselves with an optional checkbox on their invitation page. Opting in is one-time and works for every YuleRSVP party.
           </p>
         </div>
         <p className="flex flex-wrap gap-1.5 text-xs" aria-label="Text status summary">
-          <span className={`invite-chip py-0.5 ${TEXT_STATUS_TONE.confirmed}`}>{counts.confirmed ?? 0} confirmed</span>
-          <span className={`invite-chip py-0.5 ${TEXT_STATUS_TONE.pending}`}>{counts.pending ?? 0} waiting for YES</span>
+          <span className={`invite-chip py-0.5 ${TEXT_STATUS_TONE.opted_in}`}>{counts.opted_in ?? 0} opted in</span>
+          <span className={`invite-chip py-0.5 ${TEXT_STATUS_TONE.not_opted_in}`}>{counts.not_opted_in ?? 0} not opted in</span>
           <span className={`invite-chip py-0.5 ${TEXT_STATUS_TONE.unsubscribed}`}>{counts.unsubscribed ?? 0} unsubscribed</span>
         </p>
       </div>
 
+      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+        <div className="rounded-2xl border border-line/60 bg-white/70 p-4 text-sm">
+          <p className="flex items-center gap-2 font-semibold text-pine">
+            <Icon name="mail" className="h-4 w-4 text-berry" /> Not opted in? Email the invitation.
+          </p>
+          <p className="mt-1 text-muted">
+            Use <strong className="font-semibold text-pine">Send invite</strong> in the guest list. Their invitation page has a “Get texts about parties” checkbox they can tick if they want texts.
+          </p>
+        </div>
+        <div className="rounded-2xl border border-pine/30 bg-pine/5 p-4 text-sm">
+          <p className="flex items-center gap-2 font-semibold text-pine">
+            <Icon name="message" className="h-4 w-4 text-berry" /> Opted in? Text them directly.
+          </p>
+          <p className="mt-1 text-muted">
+            No email needed: text the invitation link instead, then a party-day reminder{secretSanta ? " and their Secret Santa notice" : ""}. Only you can choose to send these.
+          </p>
+        </div>
+      </div>
+
       {!schemaReady && (
         <div role="note" className="mt-4 rounded-2xl border border-gold/60 bg-parchment px-4 py-3 text-sm text-pine">
-          <strong className="font-semibold">One more step:</strong> run <code>migrations/005_v6.2.sql</code> in the Supabase SQL editor to turn on texting.
+          <strong className="font-semibold">One more step:</strong> run <code>migrations/006_v6.3.sql</code> in the Supabase SQL editor to turn on texting.
         </div>
       )}
       {schemaReady && !configured && (
         <div role="note" className="mt-4 rounded-2xl border border-gold/60 bg-parchment px-4 py-3 text-sm text-pine">
-          <strong className="font-semibold">Texting isn&apos;t switched on yet.</strong> Add the Twilio settings in Vercel and redeploy. Until then these buttons stay off.
-        </div>
-      )}
-      {!hostName && (
-        <div role="note" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-gold/60 bg-parchment px-4 py-3 text-sm text-pine">
-          <p>
-            <strong className="font-semibold">Add your name to send texts.</strong> The text starts with your name, so guests know who invited them.
-          </p>
-          <Link href="/account" className="btn btn-sm btn-outline">Set my name</Link>
+          Texting isn&apos;t set up yet. Add the Twilio settings in Vercel (see README), then redeploy. Email invitations work as usual.
         </div>
       )}
       {partyOver && (
-        <div role="note" className="mt-4 rounded-2xl border border-line/60 bg-white/70 px-4 py-3 text-sm text-muted">
-          This party has already happened, so texting is closed.
-        </div>
+        <p className="mt-4 text-sm text-muted">This party is over, so texts are off for this card.</p>
       )}
 
       <details className="group mt-4 rounded-2xl border border-line/60 bg-white/70 [&_summary::-webkit-details-marker]:hidden">
-        <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-sm font-semibold text-pine">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-semibold text-pine">
           <span className="flex items-center gap-2"><Icon name="eye" className="h-4 w-4 text-berry" /> See exactly what guests receive</span>
-          <Icon name="chevronRight" className="h-4 w-4 transition group-open:rotate-90" />
+          <Icon name="chevronRight" className="h-4 w-4 shrink-0 transition group-open:rotate-90" />
         </summary>
         <ol className="grid gap-3 px-4 pb-4 text-sm">
           {[
-            ["When you tap Text invite", confirmRequestSms(hostName ?? "[Your name]")],
-            ["Automatically, after they reply YES", invitationSms("their-private-link")],
+            ["Once, right after a guest opts in (sent by YuleRSVP)", optInWelcomeSms()],
+            ["Invitation text (you choose to send)", invitationSms("their-private-link")],
             ["Party-day reminder (you choose to send)", reminderSms(partyTime ?? "[start time]", "their-private-link")],
             ...(secretSanta ? [["Secret Santa notice (you choose to send)", santaSms("their-private-link")]] : []),
           ].map(([label, body]) => (
@@ -199,20 +202,31 @@ export function GuestTextsPanel({
         </ol>
       </details>
 
+      {notYetTexted.length > 1 && (
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            className="btn btn-sm btn-pine"
+            disabled={blocked || pendingKey !== null}
+            onClick={() => send("all", notYetTexted.map((r) => ({ invitationId: r.invitationId, kind: "invitation" as const })))}
+          >
+            <Icon name="send" className="h-3.5 w-3.5" />
+            {pendingKey === "all" ? "Sending…" : `Text the invitation to ${notYetTexted.length} opted-in guests`}
+          </button>
+          <span className="text-xs text-muted">Only guests who opted in and haven&apos;t been texted for this party.</span>
+        </div>
+      )}
+
       {rows.length === 0 ? null : (
         <ul className="surface mt-4 divide-y divide-line/40 overflow-hidden">
           {rows.map((r) => {
             const k = (kind: Kind) => `${r.invitationId}:${kind}`;
-            const isEditing = editing[r.invitationId] !== undefined;
-            const phoneValue = editing[r.invitationId] ?? "";
-            const startEdit = () => setEditing((e) => ({ ...e, [r.invitationId]: formatPhone(r.phone) || tidySaved(r.savedPhone) }));
-            const stopEdit = () => setEditing((e) => { const n = { ...e }; delete n[r.invitationId]; return n; });
-            const sinceLast = r.lastConfirmAt ? now - new Date(r.lastConfirmAt).getTime() : Infinity;
-            const resendWhy =
-              r.confirmCount >= MAX_CONFIRM_REQUESTS
-                ? `You've sent the most allowed (${MAX_CONFIRM_REQUESTS}). Share their link another way.`
+            const sinceLast = r.lastInvitationAt ? now - new Date(r.lastInvitationAt).getTime() : Infinity;
+            const inviteWhy =
+              r.invitationCount >= MAX_INVITATION_TEXTS
+                ? `Sent ${MAX_INVITATION_TEXTS} times, the most allowed.`
                 : sinceLast < DAY
-                  ? "You can resend once every 24 hours."
+                  ? "Sent. You can resend once every 24 hours."
                   : null;
             const reminderWhy = !partyTime
               ? "Add a start time to the card to send this. The text includes it."
@@ -222,9 +236,10 @@ export function GuestTextsPanel({
                   ? `Available on the party day (${partyDayLabel}). The text says “today”.`
                   : null;
             const santaWhy = r.santaSentAt ? "Secret Santa text sent." : !r.hasMatch ? "Available once names are drawn and locked and this guest has a match." : null;
+            const canSend = r.status === "opted_in" && !blocked;
 
             return (
-              <li key={r.invitationId} className="grid gap-3 px-5 py-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] lg:items-start">
+              <li key={r.invitationId} className="grid gap-3 px-4 py-4 sm:px-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] lg:items-start">
                 <div className="flex min-w-0 items-center gap-3">
                   <Avatar name={r.name} />
                   <div className="min-w-0">
@@ -233,129 +248,68 @@ export function GuestTextsPanel({
                       <TextStatusChip status={r.status} />
                       {r.phone && r.status !== "erased" && <span className="tabular-nums">{formatPhone(r.phone)}</span>}
                     </p>
-                    {r.status === "pending" && (
+                    {r.status === "opted_in" && r.invitationCount > 0 && (
                       <p className="mt-1 text-[11px] text-muted">
-                        {r.confirmCount} of {MAX_CONFIRM_REQUESTS} sent · last <LocalTime iso={r.lastConfirmAt} />
-                      </p>
-                    )}
-                    {r.status === "confirmed" && (
-                      <p className="mt-1 text-[11px] text-muted">
-                        Replied YES <LocalTime iso={r.confirmedAt} />
-                        {r.invitationSent ? " · invitation link sent" : ""}
+                        Invitation texted {r.invitationCount}× · last <LocalTime iso={r.lastInvitationAt} />
                       </p>
                     )}
                   </div>
                 </div>
 
                 <div className="min-w-0">
-                  {(r.status === "not_texted" || isEditing) && (
-                    <form
-                      className="flex flex-wrap items-end gap-2"
-                      onSubmit={(event) => {
-                        event.preventDefault();
-                        const value = isEditing ? phoneValue : (new FormData(event.currentTarget).get("phone") as string);
-                        send(k("confirm_request"), r.invitationId, "confirm_request", value, stopEdit);
-                      }}
-                    >
-                      <label className="field-label min-w-[12rem] flex-1">
-                        <span className="text-xs">Guest&apos;s mobile number</span>
-                        <input
-                          name="phone"
-                          type="tel"
-                          inputMode="tel"
-                          autoComplete="off"
-                          className="input"
-                          placeholder="(555) 123-4567"
-                          defaultValue={isEditing ? undefined : formatPhone(r.phone) || tidySaved(r.savedPhone)}
-                          value={isEditing ? phoneValue : undefined}
-                          onChange={isEditing ? (e) => setEditing((s) => ({ ...s, [r.invitationId]: e.target.value })) : undefined}
-                          disabled={blocked}
-                        />
-                      </label>
-                      <button type="submit" className="btn btn-sm btn-pine" disabled={blocked || pendingKey !== null}>
-                        <Icon name="message" className="h-3.5 w-3.5" />
-                        {pendingKey === k("confirm_request") ? "Sending…" : "Text invite"}
-                      </button>
-                      {isEditing && (
-                        <button type="button" className="btn btn-sm btn-outline" onClick={stopEdit}>Cancel</button>
-                      )}
-                      <p className="w-full text-[11px] text-muted">US and Canadian numbers. Sends one message asking them to reply YES.</p>
-                    </form>
+                  {r.status === "not_opted_in" && (
+                    <p className="text-sm text-muted">
+                      Email them the invitation. They can tick “Get texts about parties” on their invitation page to get texts.
+                    </p>
                   )}
-
-                  {r.status === "pending" && !isEditing && (
-                    <div className="flex flex-wrap items-start gap-2">
-                      <div>
-                        <button
-                          type="button"
-                          className="btn btn-sm btn-outline"
-                          disabled={blocked || Boolean(resendWhy) || pendingKey !== null}
-                          onClick={() => send(k("confirm_request"), r.invitationId, "confirm_request")}
-                        >
-                          <Icon name="refresh" className="h-3.5 w-3.5" />
-                          {pendingKey === k("confirm_request") ? "Sending…" : "Resend confirmation"}
-                        </button>
-                        {resendWhy && <Why>{resendWhy}</Why>}
-                      </div>
-                      <button type="button" className="inline-flex items-center gap-1.5 self-center px-2 py-1.5 text-xs font-semibold text-berry hover:underline disabled:opacity-50" onClick={startEdit} disabled={blocked}>
-                        <Icon name="edit" className="h-3.5 w-3.5" />
-                        Change number
-                      </button>
-                    </div>
-                  )}
-
-                  {r.status === "confirmed" && (
-                    <div className="flex flex-wrap items-start gap-2">
-                      {!r.invitationSent && (
-                        <div>
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-pine"
-                            disabled={blocked || pendingKey !== null}
-                            onClick={() => send(k("invitation"), r.invitationId, "invitation")}
-                          >
-                            <Icon name="send" className="h-3.5 w-3.5" />
-                            {pendingKey === k("invitation") ? "Sending…" : "Resend invitation link"}
-                          </button>
-                          <Why>The automatic invitation text didn&apos;t go through.</Why>
-                        </div>
-                      )}
-                      <div>
-                        <button
-                          type="button"
-                          className="btn btn-sm btn-outline"
-                          disabled={blocked || Boolean(reminderWhy) || pendingKey !== null}
-                          onClick={() => send(k("reminder"), r.invitationId, "reminder")}
-                        >
-                          <Icon name="clock" className="h-3.5 w-3.5" />
-                          {pendingKey === k("reminder") ? "Sending…" : "Send party-day reminder"}
-                        </button>
-                        {reminderWhy && <Why>{reminderWhy}</Why>}
-                      </div>
-                      {secretSanta && (
-                        <div>
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-outline"
-                            disabled={blocked || Boolean(santaWhy) || pendingKey !== null}
-                            onClick={() => send(k("santa"), r.invitationId, "santa")}
-                          >
-                            <Icon name="gift" className="h-3.5 w-3.5" />
-                            {pendingKey === k("santa") ? "Sending…" : "Send Secret Santa text"}
-                          </button>
-                          {santaWhy && <Why>{santaWhy}</Why>}
-                        </div>
-                      )}
-                    </div>
-                  )}
-
                   {r.status === "unsubscribed" && (
                     <p className="text-sm text-muted">
-                      They replied STOP or turned texts off. YuleRSVP won&apos;t text this number unless they reply START.
+                      They replied STOP or turned texts off. YuleRSVP won&apos;t text this number unless they opt in again. Email still works.
                     </p>
                   )}
                   {r.status === "erased" && <p className="text-sm text-muted">This guest erased their details, so they can&apos;t be texted.</p>}
-                  {r.lastError && r.status !== "unsubscribed" && r.status !== "erased" && (
+
+                  <div className="mt-2 flex flex-wrap items-start gap-2">
+                    <div>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-pine"
+                        disabled={!canSend || Boolean(inviteWhy) || pendingKey !== null}
+                        onClick={() => send(k("invitation"), [{ invitationId: r.invitationId, kind: "invitation" }])}
+                      >
+                        <Icon name="send" className="h-3.5 w-3.5" />
+                        {pendingKey === k("invitation") ? "Sending…" : r.invitationCount > 0 ? "Resend invitation text" : "Text invitation"}
+                      </button>
+                      {r.status === "opted_in" && inviteWhy && <Why>{inviteWhy}</Why>}
+                    </div>
+                    <div>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-outline"
+                        disabled={!canSend || Boolean(reminderWhy) || pendingKey !== null}
+                        onClick={() => send(k("reminder"), [{ invitationId: r.invitationId, kind: "reminder" }])}
+                      >
+                        <Icon name="clock" className="h-3.5 w-3.5" />
+                        {pendingKey === k("reminder") ? "Sending…" : "Party-day reminder"}
+                      </button>
+                      {r.status === "opted_in" && reminderWhy && <Why>{reminderWhy}</Why>}
+                    </div>
+                    {secretSanta && (
+                      <div>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-outline"
+                          disabled={!canSend || Boolean(santaWhy) || pendingKey !== null}
+                          onClick={() => send(k("santa"), [{ invitationId: r.invitationId, kind: "santa" }])}
+                        >
+                          <Icon name="gift" className="h-3.5 w-3.5" />
+                          {pendingKey === k("santa") ? "Sending…" : "Secret Santa text"}
+                        </button>
+                        {r.status === "opted_in" && santaWhy && <Why>{santaWhy}</Why>}
+                      </div>
+                    )}
+                  </div>
+                  {r.lastError && r.status === "opted_in" && (
                     <p className="mt-2 flex items-center gap-1.5 text-[11px] text-berry">
                       <Icon name="alert" className="h-3 w-3" /> Last text didn&apos;t go through.
                     </p>

@@ -5,6 +5,6 @@ export const LEGAL = {
   site: "https://www.yulersvp.com",
   /** Placeholder contact: set SUPPORT_EMAIL in Vercel to change the address shown. */
   contact: () => process.env.SUPPORT_EMAIL?.trim() || "support@yulersvp.com",
-  updated: "December 5, 2026",
+  updated: "December 6, 2026",
   minAge: 13,
 };

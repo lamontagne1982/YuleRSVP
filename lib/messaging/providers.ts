@@ -10,10 +10,11 @@ import { isRegisteredSms } from "@/lib/messaging/sms-copy";
  * number) or TWILIO_FROM_NUMBER (a toll-free or local number, or an MG… SID).
  * Nothing here depends on the number type: toll-free verification or A2P 10DLC
  * registration is done in Twilio, not in the app. Texts go to US/Canada numbers (+1).
- * v6.2: the only callers are lib/messaging/host-sms.ts (host-triggered texts) and the
- * YES handler in /api/twilio/inbound. Every number is claimed first in the database
- * (sms_host_claim / sms_record_yes), which enforces YES, STOP and rate limits, and
- * sendSms() itself refuses any body that isn't one of the four registered texts.
+ * v6.3: the only callers are lib/messaging/host-sms.ts (host-triggered texts) and the
+ * opt-in checkbox action (joinTexts, the one welcome text). Every send is claimed
+ * first in the database (sms_host_claim / sms_opt_in), which enforces the site-wide
+ * opt-in, STOP and rate limits, and sendSms() itself refuses any body that isn't one
+ * of the four registered texts, and any number that isn't +1.
  */
 export function smsConfigured(): boolean {
   return Boolean(

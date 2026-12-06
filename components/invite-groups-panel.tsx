@@ -38,7 +38,7 @@ export function InviteGroupsPanel({
   });
 
   return (
-    <section className="surface p-6" aria-labelledby="groups-heading">
+    <section className="surface min-w-0 p-4 sm:p-6" aria-labelledby="groups-heading">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="groups-heading" className="flex items-center gap-2 font-display text-xl font-semibold">
           <Icon name="users" className="h-5 w-5 text-berry" />

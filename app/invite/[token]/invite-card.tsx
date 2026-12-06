@@ -196,6 +196,8 @@ export function InviteCard({ invite, token }: { invite: PublicInvite; token: str
               virtual={invite.live_room_enabled}
               partyInPerson={invite.party_in_person}
             />
+            {/* Optional text opt-in, right below the RSVP buttons (v6.3). */}
+            <SmsOptIn token={token} initial={invite.sms} />
           </div>
 
           {gift.secret_santa && (
@@ -211,7 +213,6 @@ export function InviteCard({ invite, token }: { invite: PublicInvite; token: str
           )}
 
           <div className="mt-6 grid gap-3">
-            <SmsOptIn token={token} initial={invite.sms} />
             {cat.santaTracker && <TrackSantaLink token={token} />}
             <GuestTips invite={invite} token={token} />
           </div>

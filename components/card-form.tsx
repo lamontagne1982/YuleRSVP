@@ -640,7 +640,7 @@ export function CardForm({
                     Email them
                   </span>
                   <span className="mt-1 block text-xs leading-relaxed text-muted">
-                    We email each guest a link to their reveal, plus a reminder 3 days before. To text a guest who replied YES, use Texts on the card page.
+                    We email each guest a link to their reveal, plus a reminder 3 days before. Guests who opted in to texts can also get a Secret Santa text from Texts on the card page.
                   </span>
                 </OptionCard>
               </div>

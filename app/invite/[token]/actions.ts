@@ -1,6 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
+import { canText, sendSms, smsConfigured } from "@/lib/messaging/providers";
+import { CONSENT_LABEL, CONSENT_VERSION, optInWelcomeSms, toUsE164 } from "@/lib/messaging/sms-copy";
+import { createJobClient } from "@/lib/supabase/job";
 import { createClient } from "@/lib/supabase/server";
 import { normalizeWishUrl } from "@/lib/gift";
 import { isSchemaOutdated } from "@/lib/db-error";
@@ -124,9 +128,63 @@ export async function saveShipping(token: string, address: string): Promise<Gues
 }
 
 /**
- * Texts (v6.2): a guest can only turn texts OFF here. Texts start when the host
- * texts them and they reply YES (see /api/twilio/inbound). Nothing is sent.
+ * Texts (v6.3): the guest ticks the (unchecked by default) box on the
+ * invitation page and enters a mobile number. That opts the NUMBER in to
+ * YuleRSVP texts once, for every host. The first time, one welcome text goes
+ * out. Ticking is optional: RSVPs never depend on it.
  */
+export async function joinTexts(
+  token: string,
+  agreed: boolean,
+  phone: string,
+): Promise<GuestResult<{ opted_in: boolean; phone_last4: string | null; already: boolean; welcome_sent: boolean }>> {
+  if (badToken(token)) return { data: null, error: "Invite not found." };
+  if (agreed !== true) return { data: null, error: "Tick the box to join texts." };
+  const e164 = toUsE164(phone);
+  if (!e164 || !canText(e164)) return { data: null, error: "Enter a US or Canadian mobile number, like (555) 123-4567." };
+  const secret = process.env.CRON_SECRET;
+  if (!secret || secret.length < 24) return { data: null, error: "Texts aren't available yet. You'll still get your invitations by email." };
+
+  const h = await headers();
+  const ip = (h.get("x-forwarded-for") ?? "").split(",")[0].trim() || h.get("x-real-ip") || null;
+  const ua = h.get("user-agent");
+  const job = createJobClient();
+  const { data, error } = await job.rpc("sms_opt_in", {
+    p_secret: secret,
+    p_token: token,
+    p_phone: e164,
+    p_version: CONSENT_VERSION,
+    p_consent_text: CONSENT_LABEL,
+    p_ip: ip,
+    p_user_agent: ua,
+    p_can_send: smsConfigured(),
+  });
+  if (error) {
+    if (isSchemaOutdated(error)) return { data: null, error: "Texts aren't available yet. You'll still get your invitations by email." };
+    return { data: null, error: guestError(error) };
+  }
+  const r = data as { already: boolean; phone_last4: string | null; send_id: string | null };
+
+  let welcomeSent = false;
+  if (r.send_id) {
+    const sent = await sendSms({ to: e164, body: optInWelcomeSms() });
+    welcomeSent = sent.ok;
+    const { error: finishError } = await job.rpc("sms_finish_send", {
+      p_send_id: r.send_id,
+      p_ok: sent.ok,
+      p_provider_id: sent.ok ? sent.id : null,
+      p_error: sent.ok ? null : sent.error,
+      p_secret: secret,
+    });
+    if (finishError) console.error("sms_finish_send", finishError);
+    if (!sent.ok) console.error("joinTexts welcome", sent.error);
+  }
+  revalidatePath(`/invite/${token}`);
+  revalidatePath(`/optout/${token}`);
+  return { data: { opted_in: true, phone_last4: r.phone_last4, already: r.already, welcome_sent: welcomeSent }, error: null };
+}
+
+/** Turn texts OFF (site-wide, same as replying STOP). */
 export async function setSmsConsent(
   token: string,
   optIn: boolean,
@@ -134,7 +192,7 @@ export async function setSmsConsent(
 ): Promise<GuestResult<{ opted_in: boolean; phone_last4: string | null }>> {
   void _phone;
   if (badToken(token)) return { data: null, error: "Invite not found." };
-  if (optIn) return { data: null, error: "Texts start when your host texts you and you reply YES." };
+  if (optIn) return { data: null, error: "To get texts, tick the box on your invitation and enter your number." };
 
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("set_sms_consent", { p_token: token, p_opt_in: false, p_phone: null, p_version: null });

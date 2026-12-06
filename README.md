@@ -100,14 +100,14 @@ unknown rules. Everything else builds unchanged on 15.5 (checked with 15.5.29).
 | `/contacts` | Add contacts (form on the left), searchable list with delete |
 | `/cards` | All your cards with reply bars |
 | `/cards/new` | Create a card: **occasion** (Christmas, Birthday, New Year's, Hanukkah, Thanksgiving/Friendsgiving, General) and 24 designs, **opening effect** (snow, sparkles, confetti, gold dust, petals, balloons, none) with intensity, optional chime and **Preview opening**, when/where, gift exchange, **Who gets what** (invite types), and optionally pick guests. Live preview with "Preview as" each invite type |
-| `/cards/[id]` | Card summary (art, greeting, When, Where), countdown, replies split **in person / virtually**, gift exchange panel, virtual gathering panel (video status, Open the room, Start test room, Test camera & mic, lock), guest list with **Send invite / Resend** (emailed from YuleRSVP) plus Copy · Open · Text per guest, **Send invites to all**, **Texts** (enter a guest's mobile, Text invite / Resend confirmation, status, party-day reminder and Secret Santa texts for guests who replied YES), add or remove guests, Preview as guest, delete card |
+| `/cards/[id]` | Card summary (art, greeting, When, Where), countdown, replies split **in person / virtually**, gift exchange panel, virtual gathering panel (video status, Open the room, Start test room, Test camera & mic, lock), guest list with **Send invite / Resend** (emailed from YuleRSVP) plus Copy · Open · Text per guest, **Send invites to all**, **Texts** (per guest: Not opted in / Opted in / Unsubscribed; for opted-in guests: Text invitation, party-day reminder, Secret Santa text, and Text the invitation to all opted-in guests), add or remove guests, Preview as guest, delete card |
 | `/cards/[id]/edit` | Edit everything on a card, including time zone, end time, gift exchange, and how people gather: **In person** (address) and/or **Add a virtual gathering** (with when the room opens) |
 | `/cards/[id]/live` | Host live room: join as yourself or as the **Party cam** (rear camera, shown big to everyone); mute one or everyone, spotlight, lower hands, remove, lock |
-| `/invite/[token]` | Public guest page: wax-sealed envelope that opens to the real card (or the card directly), live countdown, **Coming in person / Joining virtually / Can't make it** with a note (choices match the host's format), grab bag or Secret Santa (opt in, wishlist, reveal), a "Your seat" block with **Join the gathering** for virtual guests (active when the room opens) and Test camera & mic, Track Santa |
+| `/invite/[token]` | Public guest page: wax-sealed envelope that opens to the real card (or the card directly), live countdown, **Coming in person / Joining virtually / Can't make it** with a note (choices match the host's format), grab bag or Secret Santa (opt in, wishlist, reveal), a "Your seat" block with **Join the gathering** for virtual guests (active when the room opens) and Test camera & mic, an optional **Get texts about parties** checkbox (unchecked) with a mobile number, right below the RSVP buttons, Track Santa |
 | `/invite/[token]/live` | Guest live room: lobby with camera/mic preview and an optional name tag ("Grandma · Boston"), then the room: gallery (paged: 6/9/16 per page) or speaker view, raise hand, reactions, chat, people list |
 | `/optout/[token]` | Guest preferences: unsubscribe from emails, turn off texts, erase my details |
 | `/privacy`, `/terms`, `/sms-terms` | Legal pages (placeholder text marked for legal review) |
-| `/api/twilio/inbound` | Twilio inbound webhook (signature-checked): YES (sends the invitation link), STOP/START/HELP |
+| `/api/twilio/inbound` | Twilio inbound webhook (signature-checked): STOP (site-wide opt-out) / START / HELP |
 | `/api/live/token` | Issues LiveKit tokens (guest by invite token, host by session) |
 | `/api/cron/gift-reminders` | Daily Vercel Cron: Secret Santa match and reminder emails (never texts) |
 | `/santa` | Christmas Eve Santa tracker: 3D globe, live position, nine reindeer. `?from=/invite/<token>` adds a "Back to your invitation" link |
@@ -145,7 +145,7 @@ wishlist, mailing address and phone. Hosts can delete their account from Account
   the rest after a confirm. Email and Text open your own Mail or Messages app with
   a prefilled note instead. The only automatic emails are Secret Santa matches,
   and only when the host picks "Email them" and locks the names. The only automatic
-  text is the invitation link a guest gets right after replying YES.
+  text is the one welcome text a guest gets right after ticking the text opt-in box.
 - **The envelope animation:** the seal pops, the flap swings open in 3D, then the
   real invitation (art, greeting, date and place) slides up out of the pocket and
   the envelope drops away. Visitors with "reduce motion" turned on skip straight
@@ -262,28 +262,31 @@ the official `resend` SDK. Invitations and Secret Santa mail share it.
 
 ## Setting up texts (Twilio)
 
-**How texting works (v6.2, matches the registered A2P 10DLC campaign):** on a card's
-**Texts** section the host enters a guest's mobile number and taps **Text invite**.
-YuleRSVP sends one message asking the guest to reply YES. Nothing else is sent until
-they do. When they reply YES, their invitation link goes out automatically. After
-that the host can send a party-day reminder (party day only) or a Secret Santa notice
-(once the guest has a match). The host can resend the YES request (max 3, once per
-24 hours, never after STOP). These four messages are the only texts the app can send;
-`sendSms()` refuses anything else. Exact wording, segments and rules: `sms-compliance.md`.
-The guest-row **Text** link still just opens the host's own Messages app.
+**How texting works (v6.3, matches the registered A2P 10DLC campaign):** the host
+always emails the invitation first. On the invitation page, right below the RSVP buttons,
+the guest sees an optional, unchecked **Get texts about parties** box with the registered
+wording and a mobile-number field. Ticking it and tapping **Join texts** opts that number
+in once, for every YuleRSVP host and card (`sms_subscribers`), and sends one welcome text.
+After that, on a card's **Texts** section, the host can text any guest marked **Opted in**
+the invitation link (max 3, once per 24 hours), a party-day reminder (party day only, card
+needs a start time) and a Secret Santa notice (once the guest has a match). STOP opts the
+number out of all YuleRSVP texts; START resubscribes. These four messages are the only
+texts the app can send; `sendSms()` refuses anything else. Exact wording, segments and
+rules: `sms-compliance.md`. The guest-row **Text** link still just opens the host's own
+Messages app.
 
-1. Run `migrations/005_v6.2.sql` in the Supabase SQL editor.
+1. Run `migrations/006_v6.3.sql` in the Supabase SQL editor (works whether or not you ran
+   `005_v6.2.sql`; 005 is now an empty placeholder).
 2. Register the A2P 10DLC brand and campaign, buy a local number and put it in a
    Messaging Service.
 3. Set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_MESSAGING_SERVICE_SID`
    (or `TWILIO_FROM_NUMBER`) in Vercel, then redeploy. `CRON_SECRET` must be set (the
-   webhook uses it) and match `private.set_job_secret('cron', …)`.
+   opt-in checkbox and the webhook use it) and match `private.set_job_secret('cron', …)`.
 4. In the Messaging Service > Integration, set **Incoming messages > Send a webhook** to
-   `https://www.yulersvp.com/api/twilio/inbound` (HTTP POST). The YES step depends on it.
-5. In the Messaging Service > Opt-Out Management, remove **YES** from the opt-in keywords
-   (Twilio otherwise answers YES with its own resubscribe text). If you customize the
-   STOP/HELP/START replies there, set `SMS_KEYWORD_REPLIES=twilio`.
-6. Texts skip any number that has opted out (`sms_opt_outs`), on every card.
+   `https://www.yulersvp.com/api/twilio/inbound` (HTTP POST). STOP and START depend on it.
+5. YES is no longer special in the app. If you customize the STOP/HELP/START replies in
+   Opt-Out Management, set `SMS_KEYWORD_REPLIES=twilio`.
+6. Texts skip any number that has opted out (`sms_opt_outs`), for every host.
 
 ## Setting up the daily cron (Vercel)
 

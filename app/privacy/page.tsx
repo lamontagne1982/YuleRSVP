@@ -16,7 +16,7 @@ export default function PrivacyPage() {
       <LegalSection title="What we collect">
         <ul className="list-disc space-y-1 pl-5">
           <li><strong>Hosts:</strong> your email, optional username and display name, and the cards, guest lists and contacts you create.</li>
-          <li><strong>Guests:</strong> the name, email or phone your host entered; your RSVP and note; a mobile number your host enters to text you the invitation; and, only if you add them, a Secret Santa wishlist and a mailing address for gifts.</li>
+          <li><strong>Guests:</strong> the name, email or phone your host entered; your RSVP and note; a mobile number you give if you choose to join {LEGAL.brand} texts on an invitation page, with the date, time, wording and page of your opt-in; and, only if you add them, a Secret Santa wishlist and a mailing address for gifts.</li>
           <li><strong>Video rooms:</strong> audio and video are relayed live to other guests and are not recorded by {LEGAL.brand}.</li>
           <li><strong>Technical:</strong> sign-in cookies and basic server logs needed to run the service.</li>
         </ul>
@@ -29,13 +29,14 @@ export default function PrivacyPage() {
       </LegalSection>
       <LegalSection title="Text messages">
         <p>
-          {LEGAL.brand} texts are started by your host. When a host enters your mobile number and chooses to text you
-          the invitation, {LEGAL.brand} sends one message asking you to reply YES. Nothing else is sent unless you reply
-          YES. After you reply YES, you get your invitation link, and then only the messages or reminders the host
-          chooses to send for that party (such as a party-day reminder or a Secret Santa notice). Message frequency
-          varies, up to {MAX_MESSAGES_PER_EVENT} messages per event. Msg &amp; data rates may apply. Reply STOP to any
-          text to opt out, or HELP for help. Your host can resend the YES request at most twice, never after you reply
-          STOP. See the <a href="/sms-terms" className="font-semibold text-berry">SMS Terms</a>.
+          You get {LEGAL.brand} texts only if you choose them: on an invitation page, tick the optional, unchecked
+          “Join {LEGAL.brand} texts” box and enter your mobile number. It isn&apos;t required to RSVP. We send one
+          confirmation text when you opt in. Your opt-in is one-time and site-wide: any {LEGAL.brand} host who has your
+          number (because you gave it on their invitation, or they saved it for you) may then text you party invitation
+          links and optional reminders, such as a party-day reminder or a Secret Santa notice. Hosts see only whether a
+          number on their own guest list is opted in, never where or when you opted in. Message frequency varies per party: typically up to {MAX_MESSAGES_PER_EVENT} texts per party (the invitation link, a party-day reminder and a Secret Santa notice), plus one confirmation when you opt in. Msg &amp; data rates
+          may apply. Reply STOP to any text to opt out of all {LEGAL.brand} texts, START to resubscribe, or HELP for
+          help. See the <a href="/sms-terms" className="font-semibold text-berry">SMS Terms</a>.
         </p>
       </LegalSection>
       <LegalSection title="Who we share it with">
@@ -60,8 +61,8 @@ export default function PrivacyPage() {
       </LegalSection>
       <LegalSection title="Retention">
         <p>
-          Cards and replies stay until the host deletes them or their account. Opt-out records (your email or number and
-          the date) are kept so we can keep honoring them.
+          Cards and replies stay until the host deletes them or their account. Opt-in and opt-out records (your email or number,
+          the date and the wording you agreed to) are kept so we can prove consent and keep honoring opt-outs.
         </p>
       </LegalSection>
       <LegalSection title="Children">

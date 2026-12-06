@@ -23,17 +23,17 @@ export default function TermsPage() {
         <ul className="list-disc space-y-1 pl-5">
           <li>Only add people you know and who would expect to hear from you about your event.</li>
           <li>Don&apos;t use {LEGAL.brand} for spam, marketing, or anything unlawful, harassing or hateful.</li>
-          <li>Only enter a guest&apos;s mobile number if it&apos;s theirs and they&apos;d expect to hear from you about your event. {LEGAL.brand} texts them once to ask for a YES; nothing else goes out unless they reply YES.</li>
+          <li>Hosts can&apos;t sign guests up for texts. Only text guests marked Opted in (they ticked the box themselves), and only about your party.</li>
           <li>You&apos;re responsible for what you write on your cards and for keeping your password safe.</li>
         </ul>
       </LegalSection>
       <LegalSection title="Text messages and privacy">
         <p>
-          {LEGAL.brand} texts start with the host: a host enters a guest&apos;s mobile number and chooses to text the
-          invitation, and {LEGAL.brand} sends one message asking the guest to reply YES. The invitation link and any
-          messages or reminders the host chooses to send go out only after the guest replies YES. Message frequency
-          varies, up to {MAX_MESSAGES_PER_EVENT} messages per event. Msg &amp; data rates may apply. Reply STOP to cancel,
-          HELP for help. The full rules (what we send, how often, rates, STOP and HELP) are in our{" "}
+          Hosts send invitations by email first. On the invitation page a guest may tick an optional, unchecked box to
+          join {LEGAL.brand} texts and enter their mobile number. Joining is one-time and covers every {LEGAL.brand}
+          party: after that, any {LEGAL.brand} host who has that number may text party invitation links and optional
+          reminders. Ticking the box is never required to RSVP. Message frequency varies per party: typically up to {MAX_MESSAGES_PER_EVENT} texts per party (the invitation link, a party-day reminder and a Secret Santa notice), plus one confirmation when you opt in. Msg &amp; data
+          rates may apply. Reply STOP to cancel (this stops texts from every {LEGAL.brand} host), HELP for help. The full rules (what we send, how often, rates, STOP and HELP) are in our{" "}
           <a href="/sms-terms" className="font-semibold text-berry">SMS Terms</a>.
           How we handle personal information is in our <a href="/privacy" className="font-semibold text-berry">Privacy Policy</a>.
           Both are part of these terms.

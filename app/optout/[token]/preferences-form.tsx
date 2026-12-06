@@ -93,8 +93,8 @@ export function PreferencesForm({ token, prefs }: { token: string; prefs: GuestP
         </h2>
         <p className="mt-1 text-sm text-muted">
           {smsOn
-            ? `Texts from your host are on${prefs.sms_phone_last4 ? ` for •••${prefs.sms_phone_last4}` : ""}. You can also reply STOP to any text.`
-            : "You're not getting texts for this invitation. Texts start only if your host texts you and you reply YES."}
+            ? `YuleRSVP texts are on${prefs.sms_phone_last4 ? ` for •••${prefs.sms_phone_last4}` : ""}. Turning them off (or replying STOP to any text) stops texts from every YuleRSVP host.`
+            : "You're not getting YuleRSVP texts on this invitation. To join, tick the \u201cGet texts about parties\u201d box on your invitation page. It's optional."}
         </p>
         {smsOn && (
           <button type="button" onClick={textsOff} disabled={pending} className="btn btn-sm btn-outline mt-3">

@@ -92,12 +92,10 @@ const NOTICES: Record<string, { text: string; tone: "success" | "error" }> = {
 type SmsOverview = {
   invitation_id: string;
   phone: string | null;
-  confirmed_at: string | null;
-  opted_out: boolean;
-  erased: boolean;
-  confirm_count: number;
-  last_confirm_at: string | null;
-  invitation_sent: boolean;
+  phone_source: "guest" | "contacts" | null;
+  status: "not_opted_in" | "opted_in" | "unsubscribed" | "erased";
+  invitation_count: number;
+  last_invitation_at: string | null;
   reminder_sent_at: string | null;
   santa_sent_at: string | null;
   has_match: boolean;
@@ -217,17 +215,12 @@ async function CardDetail({ params, searchParams }: PageProps) {
     grab_bag: card.gift_grab_bag ?? card.gift_mode === "grab_bag",
     secret_santa: card.gift_secret_santa ?? card.gift_mode === "secret_santa",
   };
-  // Texts (v6.2): status per guest from card_sms_overview (migration 005).
+  // Texts (v6.3): site-wide opt-in status per guest from card_sms_overview (migration 006).
   const smsSchemaReady = !smsRes.error;
   const smsById = new Map(((smsRes.data ?? []) as SmsOverview[]).map((o) => [o.invitation_id, o]));
   const textStatusOf = (g: GuestRow): TextStatus => {
-    const o = smsById.get(g.id);
-    if (g.guest_erased_at || o?.erased) return "erased";
-    if (!o) return "not_texted";
-    if (o.opted_out) return "unsubscribed";
-    if (o.confirmed_at) return "confirmed";
-    if (o.confirm_count > 0) return "pending";
-    return "not_texted";
+    if (g.guest_erased_at) return "erased";
+    return smsById.get(g.id)?.status ?? "not_opted_in";
   };
   const { now: nowMs, today: todayInZone } = partyClock(card.timezone);
   const textRows: GuestTextRow[] = guests.map((g) => {
@@ -236,12 +229,10 @@ async function CardDetail({ params, searchParams }: PageProps) {
       invitationId: g.id,
       name: g.recipient_name,
       phone: o?.phone ?? null,
-      savedPhone: first(g.contacts)?.phone ?? null,
+      phoneSource: o?.phone_source ?? null,
       status: textStatusOf(g),
-      confirmCount: o?.confirm_count ?? 0,
-      lastConfirmAt: o?.last_confirm_at ?? null,
-      confirmedAt: o?.confirmed_at ?? null,
-      invitationSent: o?.invitation_sent ?? false,
+      invitationCount: o?.invitation_count ?? 0,
+      lastInvitationAt: o?.last_invitation_at ?? null,
       reminderSentAt: o?.reminder_sent_at ?? null,
       santaSentAt: o?.santa_sent_at ?? null,
       hasMatch: o?.has_match ?? false,
@@ -390,7 +381,7 @@ async function CardDetail({ params, searchParams }: PageProps) {
       </div>
 
       {/* Countdown, live room, Santa */}
-      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <section className="surface flex flex-col p-6">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="font-display text-xl font-semibold">Countdown</h2>
@@ -503,7 +494,7 @@ async function CardDetail({ params, searchParams }: PageProps) {
       </div>
 
       {/* Invite types + day-of plan */}
-      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <InviteGroupsPanel
           cardId={card.id}
           types={inviteTypes}
@@ -537,15 +528,16 @@ async function CardDetail({ params, searchParams }: PageProps) {
       </div>
 
       {/* Guests */}
-      <section className="mt-10">
+      <section className="mt-10" id="guests">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="font-display text-2xl font-semibold">Guests</h2>
             <p className="mt-1 max-w-2xl text-sm text-muted">
               Each guest has a private link. <strong className="font-semibold text-pine">Send invite</strong> emails a
               polished invitation from {viaDisplayName(hostInfo)} with replies coming to you. <strong className="font-semibold text-pine">Copy</strong>{" "}
-              and <strong className="font-semibold text-pine">Text</strong> (from your own phone) let you share a link yourself. To have
-              YuleRSVP text a guest, use <a href="#texts" className="font-semibold text-berry hover:underline">Texts</a> below. Nothing goes out until you click.
+              and <strong className="font-semibold text-pine">Text</strong> (from your own phone) let you share a link yourself. Guests marked{" "}
+              <strong className="font-semibold text-pine">Opted in</strong> chose YuleRSVP texts, so you can text them the invitation from{" "}
+              <a href="#texts" className="font-semibold text-berry hover:underline">Texts</a> below instead of emailing. Everyone else gets it by email, with an optional text sign-up on their invitation page. Nothing goes out until you click.
             </p>
           </div>
           <a href="#add-guests" className="btn btn-sm btn-outline">
@@ -644,8 +636,8 @@ async function CardDetail({ params, searchParams }: PageProps) {
                           />
                         ) : null}
                         <p className="mt-1 flex flex-wrap gap-1">
-                          {textStatusOf(guest) !== "not_texted" && textStatusOf(guest) !== "erased" && (
-                            <a href="#texts" className="hover:opacity-80">
+                          {textStatusOf(guest) !== "erased" && (
+                            <a href="#texts" className="hover:opacity-80" title={textStatusOf(guest) === "opted_in" ? "Opted in to texts: you can text the invitation instead of emailing it" : "Not texting: email the invitation"}>
                               <TextStatusChip status={textStatusOf(guest)} />
                             </a>
                           )}
@@ -717,7 +709,6 @@ async function CardDetail({ params, searchParams }: PageProps) {
         <GuestTextsPanel
           cardId={card.id}
           rows={textRows}
-          hostName={hostInfo.neutral ? null : hostInfo.name}
           configured={smsConfigured()}
           schemaReady={smsSchemaReady}
           partyTime={smsTime(card.party_time)}

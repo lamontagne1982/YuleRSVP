@@ -1,24 +1,28 @@
 /**
  * Every text YuleRSVP can send, in one place. These are the exact messages
- * registered with the Twilio A2P 10DLC campaign: do not change the wording.
- * /workspace docs (sms-compliance.md) quote them verbatim.
+ * registered with the Twilio A2P 10DLC campaign (web-form checkbox opt-in):
+ * do not change the wording. sms-compliance.md quotes them verbatim.
  *
- * App-sent texts (host-initiated flow):
- *   1. confirmRequestSms  host enters a number and taps "Text invite"
- *   2. invitationSms      automatic, only after the guest replies YES
- *   3. reminderSms        host-triggered, YES guests only, party day only
- *   4. santaSms           host-triggered, YES guests with a Secret Santa match
+ * App-sent texts (only to numbers that opted in with the checkbox):
+ *   1. optInWelcomeSms  right after the guest ticks the box and submits (once per number)
+ *   2. invitationSms    host-triggered
+ *   3. reminderSms      host-triggered, party day only, card must have a start time
+ *   4. santaSms         host-triggered, guest has a Secret Santa match
  * Keyword replies (HELP / START, and STOP for plain-language requests) are
  * the standard replies below, sent by the webhook only when
  * SMS_KEYWORD_REPLIES=app; with "twilio", Twilio Advanced Opt-Out answers.
  */
 
 export const SMS_BRAND = "YuleRSVP";
-/** Stored on invitations.sms_consent_version when the guest replies YES. */
-export const CONSENT_VERSION = "sms-v3-yes-2026-12";
-/** Per guest per event: up to 3 confirmation requests, the invitation, a reminder and a Secret Santa notice. */
-export const MAX_MESSAGES_PER_EVENT = 6;
-export const MAX_CONFIRM_REQUESTS = 3;
+/** Stored with each checkbox opt-in (sms_subscribers.consent_version). */
+export const CONSENT_VERSION = "sms-v3-2026-12";
+/** Exact checkbox label on the invitation page (also stored with each opt-in). */
+export const SMS_TERMS_URL = "https://www.yulersvp.com/terms";
+export const SMS_PRIVACY_URL = "https://www.yulersvp.com/privacy";
+export const CONSENT_LABEL = `Join YuleRSVP texts to get party invitations and reminders. Msg & data rates may apply. Reply STOP to cancel. Terms: ${SMS_TERMS_URL} Privacy: ${SMS_PRIVACY_URL}`;
+/** Per guest per party: up to 3 invitation texts, a reminder and a Secret Santa notice. */
+export const MAX_MESSAGES_PER_EVENT = 5;
+export const MAX_INVITATION_TEXTS = 3;
 
 /** Links in texts always use the registered public host (never localhost or a preview URL). */
 export const SMS_SITE = "https://www.yulersvp.com";
@@ -27,14 +31,14 @@ export function smsInviteLink(token: string): string {
   return `${SMS_SITE}/invite/${encodeURIComponent(token)}`;
 }
 
-/** 1. Sent when the host texts the invitation. Nothing else goes out until the guest replies YES. */
-export function confirmRequestSms(hostName: string): string {
-  return `${hostName} invited you to a party on YuleRSVP. Reply YES to receive the invitation and any messages or reminders the host chooses to send. Msg & data rates may apply. Reply HELP for help, STOP to cancel. Terms: https://www.yulersvp.com/terms Privacy: https://www.yulersvp.com/privacy`;
+/** 1. Sent once per number, right after the guest opts in on the invitation page. */
+export function optInWelcomeSms(): string {
+  return "You\u2019re opted in to YuleRSVP texts. You\u2019ll receive party invitations and optional reminders. Msg & data rates may apply. Reply STOP to cancel. Reply HELP for help.";
 }
 
-/** 2. Sent automatically when the guest replies YES. */
+/** 2. Host-triggered invitation link. */
 export function invitationSms(token: string): string {
-  return `You\u2019re confirmed! Here\u2019s your invitation: ${smsInviteLink(token)} Msg & data rates may apply. Reply STOP to opt out.`;
+  return `You\u2019re invited to a party. Details: ${smsInviteLink(token)} Reply STOP to opt out.`;
 }
 
 /** 3. Host-triggered on the day of the party. `time` like "7pm" or "7:30pm" (see smsTime). */
@@ -79,11 +83,10 @@ export function supportContact(): string {
 
 /* ---- Inbound keywords ----------------------------------------------------- */
 
-export type Keyword = "stop" | "start" | "help" | "yes" | null;
+export type Keyword = "stop" | "start" | "help" | null;
 
 const STOP = new Set(["STOP", "STOPALL", "STOP ALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT", "REVOKE", "OPTOUT", "OPT OUT"]);
 const START = new Set(["START", "UNSTOP"]);
-const YES = new Set(["YES", "Y"]);
 const HELP = new Set(["HELP", "INFO"]);
 
 const normalize = (body: string) => body.trim().toUpperCase().replace(/[.!?,;:'"\u2018\u2019\u201c\u201d]+/g, "").replace(/\s+/g, " ").trim();
@@ -99,7 +102,6 @@ export function classifyKeyword(body: string): Keyword {
   if (STOP.has(norm)) return "stop";
   if (START.has(norm)) return "start";
   if (HELP.has(norm)) return "help";
-  if (YES.has(norm)) return "yes";
   if (/\b(STOP|UNSUBSCRIBE|OPT ?OUT|REVOKE|REMOVE ME)\b/.test(norm)) return "stop";
   return null;
 }
@@ -135,16 +137,20 @@ export function smsSegments(body: string): { encoding: "GSM-7" | "UCS-2"; units:
  * no code path can send an unregistered message.
  */
 export function isRegisteredSms(body: string): boolean {
-  const tail = confirmRequestSms("");
-  if (body.endsWith(tail)) {
-    const host = body.slice(0, -tail.length);
-    return host.trim().length > 0 && host.length <= 60 && !/[\r\n]/.test(host);
-  }
+  if (body === optInWelcomeSms()) return true;
   const token = /\/invite\/([A-Za-z0-9_-]{16,200}) /.exec(body)?.[1];
   if (!token) return false;
   if (body === invitationSms(token) || body === santaSms(token)) return true;
-  const time = /^Reminder: The party is today at (\d{1,2}(?::\d{2})?(?:am|pm))\. /.exec(body)?.[1];
+  const time = /^Reminder: The party is today at ((?:1[0-2]|[1-9])(?::[0-5]\d)?(?:am|pm))\. /.exec(body)?.[1];
   return Boolean(time && body === reminderSms(time, token));
+}
+
+/** US/Canada number to E.164 (+1XXXXXXXXXX), or null. */
+export function toUsE164(input: string | null | undefined): string | null {
+  const d = (input ?? "").replace(/\D/g, "");
+  if (d.length === 10 && /^[2-9]/.test(d)) return `+1${d}`;
+  if (d.length === 11 && d.startsWith("1") && /^[2-9]/.test(d.slice(1))) return `+${d}`;
+  return null;
 }
 
 /** Now (ms) and today's date (YYYY-MM-DD) in the party's time zone: the reminder says "today". */

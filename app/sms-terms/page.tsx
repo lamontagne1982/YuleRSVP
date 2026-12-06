@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { LegalPage, LegalSection } from "@/components/legal-page";
 import { LEGAL } from "@/lib/legal";
-import { confirmRequestSms, invitationSms, MAX_MESSAGES_PER_EVENT, reminderSms, santaSms } from "@/lib/messaging/sms-copy";
+import { CONSENT_LABEL, invitationSms, MAX_MESSAGES_PER_EVENT, optInWelcomeSms, reminderSms, santaSms } from "@/lib/messaging/sms-copy";
 
 export const metadata: Metadata = { title: "SMS Terms" };
 
@@ -14,40 +14,46 @@ export default function SmsTermsPage() {
     <LegalPage title="SMS Terms" updated={LEGAL.updated}>
       <LegalSection title="Program">
         <p>
-          <strong>{LEGAL.brand} party texts.</strong> A host who invites you to a party on {LEGAL.brand} can choose to
-          text you the invitation. {LEGAL.brand} first sends one message asking you to reply YES. Nothing else is sent
-          unless you reply YES. After you reply YES, you get your invitation link and then only the messages or
-          reminders that host chooses to send about that party. No marketing. Texts go to mobile numbers in the United
-          States and Canada.
+          <strong>{LEGAL.brand} party texts.</strong> Party invitation links and optional reminders from hosts who use{" "}
+          {LEGAL.brand}, sent only to people who opted in. No marketing. Texts go to mobile numbers in the United States
+          and Canada.
         </p>
       </LegalSection>
       <LegalSection title="How you opt in">
-        <p>When a host enters your mobile number and chooses to text you the invitation, you receive:</p>
-        <blockquote className={quote}>{confirmRequestSms("[Host Name]")}</blockquote>
         <p>
-          Reply <strong>YES</strong> to opt in. If you don&apos;t reply, you won&apos;t get anything else, except that
-          the host may resend this same request (at most 3 requests in total, no more than once a day). Replying is not
-          a condition of attending, RSVPing or any purchase.
+          Your host emails you the invitation. On the invitation page, under the RSVP buttons, there&apos;s an optional
+          “Get texts about parties” box. It starts unchecked. To join, tick it, enter your mobile number and tap Join
+          texts. The checkbox reads:
+        </p>
+        <blockquote className={quote}>{CONSENT_LABEL}</blockquote>
+        <p>
+          Opting in is not required to RSVP, attend or buy anything. It&apos;s one-time and site-wide: after you opt in,
+          any {LEGAL.brand} host who has your number may text you party invitations and optional reminders until you
+          reply STOP.
         </p>
       </LegalSection>
-      <LegalSection title="What we send after you reply YES">
-        <p>Right away:</p>
+      <LegalSection title="What we send">
+        <p>Once, right after you opt in:</p>
+        <blockquote className={quote}>{optInWelcomeSms()}</blockquote>
+        <p>Then, only when a host chooses to send them:</p>
         <blockquote className={quote}>{invitationSms(SAMPLE_TOKEN)}</blockquote>
-        <p>Later, only if your host chooses to send them:</p>
         <blockquote className={quote}>{reminderSms("7pm", SAMPLE_TOKEN)}</blockquote>
         <blockquote className={quote}>{santaSms(SAMPLE_TOKEN)}</blockquote>
+        <p>These are the only texts {LEGAL.brand} sends, apart from the standard replies to STOP, START and HELP.</p>
       </LegalSection>
       <LegalSection title="Frequency and cost">
         <p>
-          Message frequency varies, up to {MAX_MESSAGES_PER_EVENT} messages per event. Msg &amp; data rates may apply.
-          Carriers are not liable for delayed or undelivered messages.
+          Message frequency varies per party: typically up to {MAX_MESSAGES_PER_EVENT} texts per party (the invitation
+          link, a party-day reminder and a Secret Santa notice), plus one confirmation when you opt in. Msg &amp; data
+          rates may apply. Carriers are not liable for delayed or undelivered messages.
         </p>
       </LegalSection>
       <LegalSection title="Opting out and help">
         <p>
           Reply <strong>STOP</strong> (or STOPALL, UNSUBSCRIBE, CANCEL, END or QUIT) to any message to stop all texts
-          from {LEGAL.brand}; you&apos;ll get one final confirmation. Reply <strong>START</strong> to resubscribe. Reply{" "}
-          <strong>HELP</strong> for help, or contact {contact}. You can also turn texts off on your invitation page.
+          from {LEGAL.brand}, from every host; you&apos;ll get one final confirmation. Reply <strong>START</strong> to
+          resubscribe. Reply <strong>HELP</strong> for help, or contact {contact}. You can also turn texts off on your
+          invitation page or from the “Email preferences &amp; your data” link.
         </p>
       </LegalSection>
       <LegalSection title="Privacy">
