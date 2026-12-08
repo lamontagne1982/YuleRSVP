@@ -10,6 +10,8 @@ import { requireUser } from "@/lib/auth";
 import { cardToFormValues } from "@/lib/card-input";
 import { typeToDraft } from "@/lib/invite-types";
 import { loadInviteTypes } from "@/lib/invite-types-server";
+import { giftV2Enabled } from "@/lib/gift-v2";
+import { usesJoiningChoice } from "@/lib/joining";
 import type { Card } from "@/lib/types";
 import { isUuid } from "@/lib/validation";
 
@@ -40,7 +42,15 @@ async function EditCard({ params }: PageProps) {
   for (const g of (guests.data ?? []) as { invite_type_id: string | null }[]) {
     if (g.invite_type_id) guestCounts[g.invite_type_id] = (guestCounts[g.invite_type_id] ?? 0) + 1;
   }
-  const initialValues = { ...cardToFormValues(card), invite_types: types.map(typeToDraft) };
+  // v6.6: cards on In person / Online / Either edit two simple notes instead of invite types.
+  const joining = usesJoiningChoice(types);
+  const note = (key: string) => types.find((t) => t.system_key === key)?.guest_note ?? "";
+  const initialValues = {
+    ...cardToFormValues(card),
+    invite_types: joining ? [] : types.map(typeToDraft),
+    ...(joining ? { join_in_person_note: note("in_person"), join_online_note: note("online") } : {}),
+  };
+  const giftV2 = giftV2Enabled() && "system_key" in (types[0] ?? {});
 
   return (
     <HostShell
@@ -59,6 +69,9 @@ async function EditCard({ params }: PageProps) {
         initialValues={initialValues}
         guestCounts={guestCounts}
         giftLocked={card.gift_mode === "secret_santa" && Boolean(card.ss_locked_at)}
+        joining={joining}
+        giftV2={giftV2}
+        giftDrawn={Boolean(card.ss_drawn_at)}
       />
     </HostShell>
   );

@@ -11,6 +11,10 @@ import { categoryOf, designLabel, honoreeLine } from "@/lib/occasions";
 import { partyWindow, timeZoneCity } from "@/lib/party-time";
 import type { PublicInvite } from "@/lib/types";
 import { GiftSection } from "./gift-section";
+import { GiftCallout } from "./gift-callout";
+import { GuestTodayHero } from "@/components/today-card";
+import { todayIn } from "@/lib/gift-v2";
+import type { InviteGiftV2 } from "@/lib/types";
 import { SharedList } from "@/components/shared-items/shared-list";
 import type { SharedItem } from "@/lib/shared-items";
 import { GuestTips, InviteSummary } from "./invite-summary";
@@ -22,7 +26,18 @@ import { SmsOptIn } from "./sms-opt-in";
  * already filtered by the guest's invite type on the server: a virtual-only
  * guest's payload has no address at all.
  */
-export function InviteCard({ invite, token, shared = [] }: { invite: PublicInvite; token: string; shared?: SharedItem[] }) {
+export function InviteCard({
+  invite,
+  token,
+  shared = [],
+  giftV2 = null,
+}: {
+  invite: PublicInvite;
+  token: string;
+  shared?: SharedItem[];
+  /** v6.6 gift exchange extras (null when GIFT_V2 is off or the card has no join-by date). */
+  giftV2?: InviteGiftV2 | null;
+}) {
   const cat = categoryOf(invite.category);
   const theme = cat.theme;
   const partyWin = partyWindow(invite);
@@ -34,6 +49,19 @@ export function InviteCard({ invite, token, shared = [] }: { invite: PublicInvit
   const honoree = honoreeLine(invite.category, invite.honoree_name, invite.honoree_age);
   const address = invite.party_address?.trim() || null;
   // Their reply no longer fits their invitation (host changed it after they answered).
+  // v6.6 party-day hero (spec 5.2): today in the party's zone is the party date.
+  const partyDay = Boolean(partyWin) && todayIn(invite.timezone) === invite.party_date;
+  const heroKind: "online" | "in_person" | "pending" | null = !partyDay
+    ? null
+    : invite.rsvp_status === "declined"
+      ? null
+      : invite.rsvp_status === "pending"
+        ? "pending"
+        : virtualGuest
+          ? "online"
+          : invite.in_person
+            ? "in_person"
+            : null;
   const mismatch =
     invite.rsvp_status === "accepted" &&
     ((invite.rsvp_mode === "in_person" && !invite.in_person) || (invite.rsvp_mode === "virtual" && !invite.live_room_enabled));
@@ -70,6 +98,19 @@ export function InviteCard({ invite, token, shared = [] }: { invite: PublicInvit
         </header>
 
         <div className="px-4 pt-7 pb-8 sm:px-8">
+          {heroKind && partyWin && (
+            <GuestTodayHero
+              kind={heroKind}
+              startsAt={partyWin.startsAt}
+              endsAt={partyWin.endsAt}
+              opensMinutes={invite.virtual_opens_minutes}
+              timeZone={invite.timezone}
+              liveHref={liveHref}
+              checkHref={`/check?from=${encodeURIComponent(`/invite/${token}`)}`}
+              address={address}
+              canSwitchOnline={invite.live_room_enabled && invite.in_person}
+            />
+          )}
           <h1 className="text-center font-display text-3xl leading-snug font-semibold text-pine">{invite.greeting}</h1>
           <div className="mx-auto my-6 flex items-center justify-center gap-3 text-gold" aria-hidden="true">
             <span className="h-px w-12 bg-gold/60" />
@@ -178,11 +219,14 @@ export function InviteCard({ invite, token, shared = [] }: { invite: PublicInvit
           {inPersonGuest && invite.live_room_enabled && (
             <p className="mt-4 flex items-start gap-2 rounded-xl bg-frost/10 px-4 py-3 text-sm text-pine">
               <Icon name="refresh" className="mt-0.5 h-4 w-4 shrink-0 text-frost" />
-              Can&apos;t make it in person after all? Change your reply to “Joining virtually” and the video room appears here.
+              Can&apos;t make it in person after all? Change your reply to “Joining online” and the video room appears here.
             </p>
           )}
 
-          <div className="mt-8 border-t border-line/60 pt-6">
+          <div id="reply" className="mt-8 scroll-mt-6 border-t border-line/60 pt-6">
+            {giftV2 && gift.secret_santa && !giftV2.excluded && (
+              <GiftCallout gift={gift} v2={giftV2} category={invite.category} />
+            )}
             {mismatch && (
               <p role="status" className="mb-4 flex items-start gap-2 rounded-xl bg-gold/20 px-4 py-3 text-sm text-pine">
                 <Icon name="alert" className="mt-0.5 h-4 w-4 shrink-0 text-berry" />
@@ -207,6 +251,9 @@ export function InviteCard({ invite, token, shared = [] }: { invite: PublicInvit
               <GiftSection
                 token={token}
                 gift={gift}
+                v2={giftV2}
+                category={invite.category}
+                partyDate={invite.party_date}
                 rsvpStatus={invite.rsvp_status}
                 hostName={invite.host_name}
                 remote={invite.rsvp_status !== "declined" && (!invite.in_person || invite.rsvp_mode === "virtual")}

@@ -14,7 +14,7 @@ import { FlashToast } from "@/components/flash-toast";
 import { HostTour } from "@/components/host-tour";
 import { UsernamePrompt } from "./username-prompt";
 import { HostNameForm } from "@/components/host-name-form";
-import { resolveHostName } from "@/lib/host-name";
+import { resolveHostName, nameLaterActive } from "@/lib/host-name";
 import { ActivityFeed } from "@/components/activity-feed";
 import { ShareRequests } from "@/components/share-requests";
 import { loadActivity } from "@/lib/activity";
@@ -44,6 +44,9 @@ async function Dashboard({ searchParams }: { searchParams: Promise<{ notice?: st
   const contactCount = contactsRes.count ?? 0;
   // Only once migration 003 has added usernames, and only until they choose one or say "Not now".
   // First-run tour once migration 004 adds tutorial_done_at (or when replayed from Account).
+  // v6.6: "Later" hides the name prompt here for 14 days (sending still asks).
+  const laterAt = profile != null && "name_prompt_later_at" in profile ? (profile as { name_prompt_later_at?: string | null }).name_prompt_later_at : null;
+  const nameLaterRecent = nameLaterActive(laterAt);
   const showTour = tour === "1" || (profile != null && "tutorial_done_at" in profile && !profile.tutorial_done_at);
   const askForUsername =
     profile != null && "username" in profile && !profile.username && !profile.username_prompt_dismissed_at;
@@ -106,9 +109,9 @@ async function Dashboard({ searchParams }: { searchParams: Promise<{ notice?: st
     >
       {notice === "welcome" && <FlashToast message="You're all set. Welcome to YuleRSVP!" tone="success" />}
       {showTour && <HostTour initiallyOpen />}
-      {host.neutral && !showTour && (
+      {host.neutral && !showTour && !nameLaterRecent && (
         <div className="mb-6">
-          <HostNameForm />
+          <HostNameForm allowLater />
         </div>
       )}
       {askForUsername && !showTour && !host.neutral && <UsernamePrompt suggestion={suggestUsername(profile?.display_name || email || "")} />}

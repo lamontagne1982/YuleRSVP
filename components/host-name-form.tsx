@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Icon } from "@/components/icons";
 import { toast } from "@/components/toaster";
-import { saveHostNameAction } from "@/app/account/actions";
+import { nameLaterAction, saveHostNameAction } from "@/app/account/actions";
 
 /**
  * v6.5: gentle inline "What should guests call you?" prompt. Shown on the
@@ -15,16 +15,21 @@ export function HostNameForm({
   title = "What should guests call you?",
   body = "Your name goes on every invitation and link preview, like \u201cDaniel L. invited you\u201d. Guests never see your username or email.",
   compact = false,
+  allowLater = false,
 }: {
   title?: string;
   body?: string;
   compact?: boolean;
+  /** v6.6: show a "Later" button that hides the prompt for now. */
+  allowLater?: boolean;
 }) {
   const router = useRouter();
   const [first, setFirst] = useState("");
   const [last, setLast] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const [hidden, setHidden] = useState(false);
+  if (hidden) return null;
   return (
     <form
       data-testid="host-name-form"
@@ -53,6 +58,24 @@ export function HostNameForm({
         </button>
       </div>
       {error && <p role="alert" className="mt-2 text-sm font-medium text-berry">{error}</p>}
+      {allowLater && (
+        <p className="mt-3 text-sm text-muted">
+          <button
+            type="button"
+            disabled={pending}
+            className="font-semibold text-pine underline underline-offset-2 hover:text-berry"
+            onClick={() => {
+              setHidden(true);
+              start(async () => {
+                await nameLaterAction();
+              });
+            }}
+          >
+            Later
+          </button>{" "}
+          · You&rsquo;ll be asked again before you send an invitation.
+        </p>
+      )}
     </form>
   );
 }

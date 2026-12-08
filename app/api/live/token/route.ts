@@ -84,7 +84,7 @@ export async function POST(request: NextRequest) {
       return json({ error: "You replied that you can't make it. Update your reply to join.", code: "declined" }, 403);
     }
     if (access.rsvp_status === "pending" || access.rsvp_status === "tentative") {
-      return json({ error: "Reply Joining virtually on your invitation first.", code: "no_reply" }, 403);
+      return json({ error: "Reply Joining online on your invitation first.", code: "no_reply" }, 403);
     }
     if (access.live_room_locked) return json({ error: "The host has locked the room for now.", code: "locked" }, 423);
 

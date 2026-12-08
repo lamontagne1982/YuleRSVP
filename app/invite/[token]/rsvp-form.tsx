@@ -19,7 +19,7 @@ const IN_PERSON: Choice = {
 };
 const VIRTUAL: Choice = {
   pick: "virtual",
-  label: "Joining virtually",
+  label: "Joining online",
   hint: "From wherever I am, by video",
   icon: "video",
   on: "border-frost bg-frost text-cream",
@@ -63,7 +63,7 @@ export function RsvpForm({
   const virtualChoice: Choice = inPerson
     ? VIRTUAL
     : partyInPerson
-      ? { ...VIRTUAL, label: "I'll join by video", hint: "See you on screen" }
+      ? { ...VIRTUAL, label: "Joining online", hint: "See you on screen" }
       : { ...VIRTUAL, label: "I'll be there", hint: "Joining by video" };
   const choices = [inPerson && IN_PERSON, virtual && virtualChoice, DECLINED].filter(Boolean) as Choice[];
   const alreadyResponded = initialStatus !== "pending";
@@ -95,7 +95,7 @@ export function RsvpForm({
       }
       const text =
         chosen === "virtual"
-          ? "Wonderful! Your seat in the virtual gathering is saved. Come back to this page when the room opens."
+          ? "Wonderful! You're joining online. Come back to this page when the room opens."
           : wasUpdate
             ? "Your reply has been updated."
             : "Thank you! Your reply was sent to your host. You can change it any time with this same link.";
@@ -147,6 +147,8 @@ export function RsvpForm({
           );
         })}
       </div>
+
+      <p className="-mt-2 text-center text-xs text-muted">You can change this any time, even on the day.</p>
 
       <label className="field-label">
         Note for your host <span className="font-normal text-muted">(optional)</span>

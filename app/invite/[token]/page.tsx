@@ -7,7 +7,10 @@ import { Logo } from "@/components/logo";
 import { Snowfall } from "@/components/snowfall";
 import { createClient } from "@/lib/supabase/server";
 import { normalizeInvite } from "@/lib/invite";
-import type { PublicInvite } from "@/lib/types";
+import type { InviteGiftV2, PublicInvite } from "@/lib/types";
+import { after } from "next/server";
+import { giftV2Enabled } from "@/lib/gift-v2";
+import { runGiftSends } from "@/lib/messaging/gift-sends";
 import { categoryOf, isEffect, isIntensity, isLightPage, occasionHeadline } from "@/lib/occasions";
 import { EnvelopeReveal } from "./envelope-reveal";
 import { StaticReveal } from "./static-reveal";
@@ -84,7 +87,27 @@ async function PublicInviteView({ params }: { params: Promise<{ token: string }>
 
   // Shared during the party (v6.5). Quietly empty before migration 008.
   const shared = invite.live_room_enabled ? await listSharedItems(supabase, { token, cardId: null }) : null;
-  const card = <InviteCard invite={invite} token={token} shared={shared?.ok ? shared.items : []} />;
+  // v6.6 gift exchange (GIFT_V2): draw on page load once the join-by date has passed
+  // (the daily job is a backstop), then read this guest's extras.
+  let giftV2: InviteGiftV2 | null = null;
+  if (giftV2Enabled() && invite.gift.secret_santa) {
+    const first = await supabase.rpc("get_invite_gift_v2", { p_token: token });
+    const v2 = (first.error ? null : first.data) as InviteGiftV2 | null;
+    if (v2?.join_by) {
+      giftV2 = v2;
+      if (v2.closed && !invite.gift.drawn && v2.auto_draw) {
+        const drawn = await supabase.rpc("gift_auto_draw_for_token", { p_token: token });
+        if ((drawn.data as { ok?: boolean } | null)?.ok) {
+          after(() => runGiftSends().catch((e) => console.error("gift sends after auto draw", e)));
+          const again = await supabase.rpc("get_public_invite", { p_token: token });
+          if (again.data) Object.assign(invite, normalizeInvite(again.data as PublicInvite));
+          const v2b = await supabase.rpc("get_invite_gift_v2", { p_token: token });
+          if (v2b.data) giftV2 = v2b.data as InviteGiftV2;
+        }
+      }
+    }
+  }
+  const card = <InviteCard invite={invite} token={token} shared={shared?.ok ? shared.items : []} giftV2={giftV2} />;
   const effect = isEffect(invite.effect) ? invite.effect : "none";
   const intensity = isIntensity(invite.effect_intensity) ? invite.effect_intensity : "medium";
 

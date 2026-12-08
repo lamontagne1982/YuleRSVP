@@ -1,22 +1,24 @@
 import { Icon, type IconName } from "@/components/icons";
+import { JOIN_SENTENCE } from "@/lib/joining";
 import type { PublicInvite } from "@/lib/types";
 
 /** "What you're invited to": the guest's invite type in plain words, computed by the server. */
 export function InviteSummary({ invite }: { invite: PublicInvite }) {
   const t = invite.invite_type;
   const partyHybrid = invite.party_in_person;
+  // v6.6: the same plain sentences as the host's In person / Online / Either choice.
   let headline: string;
-  if (t.in_person && t.virtual) headline = "You're invited in person, with a virtual backup.";
-  else if (t.in_person) headline = "You're invited in person.";
-  else if (partyHybrid) headline = "You're invited to join by video.";
-  else headline = "This is a virtual gathering.";
+  if (t.in_person && t.virtual) headline = JOIN_SENTENCE.either;
+  else if (t.in_person) headline = invite.live_room_enabled || !partyHybrid ? JOIN_SENTENCE.in_person : "You're invited in person.";
+  else if (partyHybrid) headline = JOIN_SENTENCE.online;
+  else headline = "This is an online gathering.";
 
   const items: { icon: IconName; label: string; on: boolean; detail?: string }[] = [
     ...(partyHybrid
       ? [{ icon: "pin" as const, label: "In person", on: t.in_person, detail: t.in_person ? undefined : "Not part of your invitation" }]
       : []),
     ...(invite.live_room_enabled || !partyHybrid
-      ? [{ icon: "video" as const, label: t.in_person ? "Virtual backup" : "Virtual", on: t.virtual }]
+      ? [{ icon: "video" as const, label: t.in_person ? "Online backup" : "Online", on: t.virtual }]
       : []),
     ...(t.grab_bag ? [{ icon: "gift" as const, label: "Grab bag", on: true }] : []),
     ...(t.secret_santa ? [{ icon: "shuffle" as const, label: "Secret Santa", on: true, detail: t.in_person ? undefined : "Join from afar" }] : []),
@@ -60,7 +62,7 @@ export function GuestTips({ invite, token }: { invite: PublicInvite; token: stri
   const tips: string[] = [
     "This link is just for you. Bookmark it: it's how you RSVP, change your answer, and come back later.",
     invite.in_person && invite.live_room_enabled
-      ? "Plans change? Switch to “Joining virtually” any time, even on the day."
+      ? "Plans change? Switch to “Joining online” any time, even on the day."
       : "Plans change? Update your reply any time and your host sees it right away.",
   ];
   if (invite.live_room_enabled) tips.push("Joining by video? Test your camera and mic before the day. No app or account needed.");

@@ -5,6 +5,8 @@ import { categoryOf } from "@/lib/occasions";
 import { shareWhen, SHARE_CODE_RE } from "@/lib/share-link";
 import type { SharePreview } from "@/lib/share-link-server";
 import { createJobClient } from "@/lib/supabase/job";
+import { giftName } from "@/lib/gift-v2";
+import { loadShareGift, shareGiftRibbon } from "@/lib/share-gift";
 
 /**
  * Rich link preview for the shared invite link (iMessage, WhatsApp, Android
@@ -139,14 +141,14 @@ async function loadFonts(): Promise<OgFont[]> {
 
 export default async function Image({ params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
-  const p = await preview(code);
-  const fonts = await loadFonts();
+  const [p, fonts, gift] = await Promise.all([preview(code), loadFonts(), loadShareGift(code)]);
 
   const on = p?.enabled === true ? p : null;
   const cat = categoryOf(on?.category);
   const headline = on ? (on.host_short ? `${on.host_short} invited you` : "You're invited") : "You're invited";
   const event = on ? on.title : "A party on YuleRSVP";
   const when = on ? shareWhen(on.party_date, on.party_time) : null;
+  const ribbon = on && gift ? shareGiftRibbon(gift, giftName(on.category)) : null;
 
   return new ImageResponse(
     (
@@ -166,6 +168,11 @@ export default async function Image({ params }: { params: Promise<{ code: string
           {when && (
             <div style={{ display: "flex", alignItems: "center", marginTop: 26 }}>
               <div style={{ display: "flex", background: PINE, color: CREAM, borderRadius: 999, padding: "12px 26px", fontSize: 28, fontWeight: 700 }}>{when}</div>
+            </div>
+          )}
+          {ribbon && (
+            <div style={{ display: "flex", alignItems: "center", marginTop: 16 }}>
+              <div style={{ display: "flex", background: GOLD, color: PINE, borderRadius: 999, padding: "10px 24px", fontSize: 26, fontWeight: 700 }}>{ribbon}</div>
             </div>
           )}
           <div style={{ display: "flex", marginTop: "auto", paddingTop: 30, alignItems: "center", fontSize: 24, color: "#4a5748" }}>

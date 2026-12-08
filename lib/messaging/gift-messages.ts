@@ -4,10 +4,11 @@ import { firstName } from "@/lib/share";
 import { hostFirstName, publicHostName } from "@/lib/host-name";
 import { inSentence } from "@/lib/email/invitation-email";
 import type { WishlistItem } from "@/lib/types";
+import { giftName, mailByDate, monthDay } from "@/lib/gift-v2";
 
 export type DueSend = {
   send_id: string;
-  kind: "match" | "reminder" | "party_day";
+  kind: "match" | "reminder" | "party_day" | "join_reminder" | "shop_nudge";
   channel: "email" | "sms";
   to_email: string | null;
   to_phone: string | null;
@@ -28,6 +29,10 @@ export type DueSend = {
   title?: string;
   attend_mode?: "in_person" | "virtual" | null;
   virtual_opens_minutes?: number;
+  /** v6.6 (migration 009). */
+  category?: string | null;
+  join_by?: string | null;
+  handoff?: "party" | "mail" | "mixed" | null;
 };
 
 /** "Grandma Rose's", "The Okafors'" */
@@ -59,11 +64,22 @@ export function giftHost(s: DueSend): string | null {
   return publicHostName(s.host_name);
 }
 
+/** "Secret Santa" on Christmas cards, "gift exchange" otherwise (v6.6). */
+const word = (s: DueSend) => giftName(s.category ?? "christmas", true);
+
+/** v6.6 cards (with a join-by date) say how the gift is handed over. */
+function handoffLine(s: DueSend): string | null {
+  if (!s.join_by) return null;
+  if (s.handoff === "mail") return `Mail your gift by ${monthDay(mailByDate(s.party_date))}.`;
+  if (s.handoff === "mixed") return `Gifts are handed over at the party, or mailed by ${monthDay(mailByDate(s.party_date))} if your match is joining online.`;
+  return "Gifts are handed over at the party.";
+}
+
 export function giftSubject(s: DueSend): string {
   const party = partyName(s);
   return s.kind === "match"
-    ? `Your Secret Santa match for ${party}`
-    : `${party.charAt(0).toUpperCase()}${party.slice(1)} is coming up: your Secret Santa gift for ${firstName(s.match_name)}`;
+    ? `Your ${word(s)} match for ${party}`
+    : `${party.charAt(0).toUpperCase()}${party.slice(1)} is coming up: your ${word(s)} gift for ${firstName(s.match_name)}`;
 }
 
 export function giftEmailText(s: DueSend, link: string): string {
@@ -72,8 +88,12 @@ export function giftEmailText(s: DueSend, link: string): string {
   const lines = [
     `Hi ${firstName(s.guest_name)},`,
     "",
-    s.kind === "match" ? `You're Secret Santa for ${s.match_name}.` : `The party is almost here. You're shopping for ${s.match_name}.`,
+    s.kind === "match"
+      ? word(s) === "Secret Santa" ? `You're Secret Santa for ${s.match_name}.` : `You're shopping for ${s.match_name} in the gift exchange.`
+      : `The party is almost here. You're shopping for ${s.match_name}.`,
     budget ? `Budget: up to ${budget}` : "",
+    handoffLine(s) ?? "",
+    s.kind !== "match" && s.join_by ? "When you've got it, tap “I've got my gift” on your page and we'll stop reminding you." : "",
     s.gift_note ? `Note from ${giftHost(s) ?? "the host"}: ${s.gift_note}` : "",
     `${partyName(s).charAt(0).toUpperCase()}${partyName(s).slice(1)}: ${when}`,
     "",
@@ -126,19 +146,22 @@ ${href ? `<a href="${esc(href)}" style="float:right;font:600 12px/1.6 ${sans};co
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#0c1c14;">
 <tr><td align="center" style="padding:32px 14px;">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;">
-    <tr><td align="center" style="padding-bottom:18px;font:600 11px/1 ${sans};letter-spacing:.3em;text-transform:uppercase;color:#e3c976;">Secret Santa</td></tr>
+    <tr><td align="center" style="padding-bottom:18px;font:600 11px/1 ${sans};letter-spacing:.3em;text-transform:uppercase;color:#e3c976;">${esc(word(s))}</td></tr>
     <tr><td style="background:#f7f1e3;border-radius:22px;padding:6px;">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #d9c27a;border-radius:18px;">
         <tr><td align="center" style="background:#7a1f1f;border-radius:17px 17px 0 0;padding:34px 24px 30px;">
           <div style="font:600 11px/1 ${sans};letter-spacing:.28em;text-transform:uppercase;color:#e3c976;">${esc(heading)}</div>
           <div style="margin-top:12px;font:600 40px/1.1 ${serif};color:#f7f1e3;">${esc(s.match_name)}</div>
           ${budget || s.gift_note ? `<div style="margin-top:10px;font:14px/1.5 ${sans};color:#f3dede;">${budget ? `Up to ${esc(budget)}` : ""}${budget && s.gift_note ? " &middot; " : ""}${s.gift_note ? esc(s.gift_note) : ""}</div>` : ""}
+          ${handoffLine(s) ? `<div style="margin-top:6px;font:14px/1.5 ${sans};color:#f3dede;">${esc(handoffLine(s) as string)}</div>` : ""}
         </td></tr>
         <tr><td style="padding:26px 24px 8px;font:15px/1.6 ${sans};color:#1a3a2a;">
           Hi ${esc(firstName(s.guest_name))},<br>
           ${
             s.kind === "match"
-              ? `Names have been drawn for ${party}, and you're Secret Santa for <strong>${esc(s.match_name)}</strong>. Keep it under your hat!`
+              ? word(s) === "Secret Santa"
+                ? `Names have been drawn for ${party}, and you're Secret Santa for <strong>${esc(s.match_name)}</strong>. Keep it under your hat!`
+                : `Names have been drawn for ${party}, and you're shopping for <strong>${esc(s.match_name)}</strong>. Keep it under your hat!`
               : `${party.charAt(0).toUpperCase()}${party.slice(1)} is coming up. Here&rsquo;s a quick look at <strong>${esc(possessive(firstName(s.match_name)))}</strong> wishlist, in case you still need a gift.`
           }
         </td></tr>
@@ -157,7 +180,7 @@ ${href ? `<a href="${esc(href)}" style="float:right;font:600 12px/1.6 ${sans};co
         </td></tr>
       </table>
     </td></tr>
-    <tr><td align="center" style="padding-top:18px;font:12px/1.5 ${sans};color:#7e9486;">Sent by ${host} via YuleRSVP. You&rsquo;re receiving this because you joined the Secret Santa.${unsubscribeUrl ? `<br><a href="${esc(unsubscribeUrl)}" style="color:#7e9486;">Unsubscribe from YuleRSVP emails</a>` : ""}</td></tr>
+    <tr><td align="center" style="padding-top:18px;font:12px/1.5 ${sans};color:#7e9486;">Sent by ${host} via YuleRSVP. You&rsquo;re receiving this because you joined the ${esc(word(s))}.${unsubscribeUrl ? `<br><a href="${esc(unsubscribeUrl)}" style="color:#7e9486;">Unsubscribe from YuleRSVP emails</a>` : ""}</td></tr>
   </table>
 </td></tr></table>
 </body></html>`;

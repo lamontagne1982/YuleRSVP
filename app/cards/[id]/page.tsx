@@ -9,6 +9,16 @@ import { CardArt } from "@/components/card-art";
 import { ConfirmButton } from "@/components/confirm-button";
 import { FlashToast } from "@/components/flash-toast";
 import { GiftHostPanel, type GiftPairing, type GiftSendRow } from "@/components/gift-host-panel";
+import { GiftHostPanelV2, type GiftV2Group, type GiftV2Progress } from "@/components/gift-host-panel-v2";
+import { GiftExcludeButton } from "@/components/gift-exclude-button";
+import { JoiningPanel, JoiningSwitchOffer } from "@/components/joining-panel";
+import { NextStepBar } from "@/components/next-step-bar";
+import { HostTodayCard } from "@/components/today-card";
+import { giftName, giftV2Enabled, isGiftV2, longDay } from "@/lib/gift-v2";
+import { JOIN_KEYS, JOIN_LABEL, joinChoicesFor, usesJoiningChoice } from "@/lib/joining";
+import { nextStep } from "@/lib/next-step";
+import { runGiftSends } from "@/lib/messaging/gift-sends";
+import { after } from "next/server";
 import { GuestShareLinks } from "@/components/guest-share-links";
 import { GuestTextsPanel, TextStatusChip, type GuestTextRow, type TextStatus } from "@/components/guest-texts-panel";
 import { GuestTypeSelect } from "@/components/guest-type-select";
@@ -44,7 +54,7 @@ import { partyClock, smsTime } from "@/lib/messaging/sms-copy";
 import { formatZonedTime, opensMinutes, partyWindow, timeZoneCity } from "@/lib/party-time";
 import { listContacts } from "@/lib/queries";
 import { effective, typeBadges, type CardOffers } from "@/lib/invite-types";
-import { loadInviteTypes } from "@/lib/invite-types-server";
+import { loadInviteTypes, loadJoiningUndo } from "@/lib/invite-types-server";
 import { categoryOf, honoreeLine } from "@/lib/occasions";
 import {
   first,
@@ -192,8 +202,37 @@ async function CardDetail({ params, searchParams }: PageProps) {
       </HostShell>
     );
   }
-  const card = cardRes.data;
+  let card = cardRes.data;
   if (!card) notFound();
+
+  // v6.6 gift exchange: draw names on page load once the join-by date has passed
+  // (the daily cron does the same; whichever comes first wins, safely).
+  const giftV2 = isGiftV2(card);
+  if (giftV2 && card.ss_auto_draw && !card.ss_drawn_at && card.ss_join_by && partyClock(card.timezone).today > card.ss_join_by) {
+    const drew = await supabase.rpc("gift_auto_draw_for_card", { p_card_id: card.id });
+    const result = drew.data as { ok?: boolean } | null;
+    if (result?.ok) {
+      after(() => runGiftSends().catch((e) => console.error("gift sends", e)));
+      const again = await supabase.from("cards").select("*").eq("id", id).maybeSingle<Card>();
+      if (again.data) card = again.data;
+    }
+  }
+  const [giftFlagsRes, groupsRes, progressRes, joiningUndo] = await Promise.all([
+    // Separate so an older database (before migration 009) still loads the page.
+    giftV2Enabled()
+      ? supabase.from("invitations").select("id, gift_excluded").eq("card_id", id).returns<{ id: string; gift_excluded: boolean }[]>()
+      : Promise.resolve({ data: [] as { id: string; gift_excluded: boolean }[], error: null }),
+    giftV2
+      ? supabase.from("gift_groups").select("id, name, gift_group_members(invitation_id)").eq("card_id", id).order("created_at")
+      : Promise.resolve({ data: [], error: null }),
+    giftV2 && card.ss_locked_at ? supabase.rpc("gift_progress_for_host", { p_card_id: id }) : Promise.resolve({ data: null, error: null }),
+    loadJoiningUndo(supabase, id),
+  ]);
+  const excludedIds = new Set((giftFlagsRes.data ?? []).filter((r) => r.gift_excluded).map((r) => r.id));
+  const giftGroups: GiftV2Group[] = ((groupsRes.data ?? []) as { id: string; name: string | null; gift_group_members: { invitation_id: string }[] | null }[]).map(
+    (g) => ({ id: g.id, name: g.name, members: (g.gift_group_members ?? []).map((m) => m.invitation_id) }),
+  );
+  const giftProgress = (progressRes.data ?? null) as GiftV2Progress | null;
   const inPerson = card.in_person ?? true;
   const opens = opensMinutes(card.virtual_opens_minutes);
   const videoReady = isLiveConfigured();
@@ -254,6 +293,35 @@ async function CardDetail({ params, searchParams }: PageProps) {
   const typeOf = (g: GuestRow) => typeById.get(g.invite_type_id ?? defaultTypeId ?? "") ?? null;
   const cat = categoryOf(card.category);
   const honoree = honoreeLine(cat.id, card.honoree_name, card.honoree_age);
+  const joining = usesJoiningChoice(inviteTypes) && joinChoicesFor(inPerson, card.live_room_enabled).length > 0;
+  const joiningTypes = joining
+    ? JOIN_KEYS.flatMap((k) => {
+        const t = inviteTypes.find((x) => x.system_key === k);
+        return t ? [{ ...t, name: JOIN_LABEL[k] }] : [];
+      })
+    : inviteTypes;
+  const giftWord = giftName(card.category, true);
+  const unsentWithEmail = guests.filter((g) => !g.last_emailed_at && first(g.contacts)?.email && !optedOut.has(g.id)).length;
+  const step = nextStep({
+    cardId: card.id,
+    today: todayInZone,
+    partyDate: card.party_date,
+    category: card.category,
+    hasRoom: card.live_room_enabled,
+    guests: guests.length,
+    replied,
+    unsentWithEmail,
+    neverInvited: guests.filter((g) => !g.last_emailed_at).length,
+    hostNameMissing: hostInfo.neutral,
+    gift: {
+      on: offers.secret_santa,
+      v2: giftV2,
+      joinBy: card.ss_join_by ?? null,
+      drawn: Boolean(card.ss_drawn_at),
+      locked: Boolean(card.ss_locked_at),
+      note: card.ss_draw_note ?? null,
+    },
+  });
   const virtualOnlyGuests = guests.filter((g) => {
     const t = typeOf(g);
     return t ? !effective(t, offers).sees_address : false;
@@ -292,6 +360,29 @@ async function CardDetail({ params, searchParams }: PageProps) {
     >
       {flash && <FlashToast message={flash.text} tone={flash.tone} />}
 
+      {/* On party day the Today card is the next step, so the bar steps aside. */}
+      {!(todayInZone === card.party_date && partyWin) && <NextStepBar step={step} />}
+
+      {todayInZone === card.party_date && partyWin && (
+        <div className="mb-6">
+          <HostTodayCard
+            cardId={card.id}
+            startsAt={partyWin.startsAt}
+            endsAt={partyWin.endsAt}
+            opensMinutes={opens}
+            timeZone={card.timezone}
+            hasRoom={card.live_room_enabled}
+            inPerson={inPerson}
+            comingInPerson={counts.in_person}
+            joiningOnline={counts.virtual}
+            giftWord={giftWord}
+            giftDrawn={offers.secret_santa ? Boolean(card.ss_locked_at || card.ss_drawn_at) : null}
+            remindersSent={textRows.some((r) => Boolean(r.reminderSentAt))}
+            textableGuests={textRows.filter((r) => r.status === "opted_in").length}
+          />
+        </div>
+      )}
+
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         {/* Card summary */}
         <section className="surface overflow-hidden">
@@ -328,6 +419,11 @@ async function CardDetail({ params, searchParams }: PageProps) {
                 {card.live_room_enabled && (
                   <DetailRow icon="video" label={inPerson ? "Also online" : "Where"}>
                     <span>{inPerson ? "Virtual gathering for family who can't travel" : "Online, virtual gathering"}</span>
+                  </DetailRow>
+                )}
+                {giftV2 && card.ss_join_by && !card.ss_drawn_at && (
+                  <DetailRow icon="gift" label="Gift exchange">
+                    <span>Join by {longDay(card.ss_join_by)}</span>
                   </DetailRow>
                 )}
                 {card.special_instructions && (
@@ -499,6 +595,15 @@ async function CardDetail({ params, searchParams }: PageProps) {
 
       {/* Invite types + day-of plan */}
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        {joining ? (
+          <JoiningPanel
+            cardId={card.id}
+            types={inviteTypes}
+            guests={guests.map((g) => ({ invite_type_id: g.invite_type_id, status: statusOf(g) }))}
+            undoSince={joiningUndo}
+          />
+        ) : (
+        <div className="min-w-0">
         <InviteGroupsPanel
           cardId={card.id}
           types={inviteTypes}
@@ -511,6 +616,12 @@ async function CardDetail({ params, searchParams }: PageProps) {
             return { invite_type_id: g.invite_type_id, status: statusOf(g), mode: r?.attend_mode ?? null, mismatch };
           })}
         />
+        {giftV2Enabled() && inviteTypes.length > 0 && inPerson && card.live_room_enabled && !usesJoiningChoice(inviteTypes) && inviteTypes.some((t) => "system_key" in t) && (
+          <JoiningSwitchOffer cardId={card.id} />
+        )}
+        </div>
+        )}
+        <div id="plan" className="min-w-0 scroll-mt-24">
         <PartyPlan
           inPerson={inPerson}
           virtual={card.live_room_enabled}
@@ -519,16 +630,38 @@ async function CardDetail({ params, searchParams }: PageProps) {
           timeZoneLabel={timeZoneCity(card.timezone)}
           timeZone={card.timezone}
         />
+        </div>
       </div>
 
       {/* Gift exchange */}
       <div className="mt-6">
-        <GiftHostPanel
-          card={card}
-          guests={guests.map((g) => ({ id: g.id, name: g.recipient_name, status: statusOf(g), optedIn: g.gift_opt_in }))}
-          pairings={pairings}
-          sends={sends}
-        />
+        {giftV2 ? (
+          <GiftHostPanelV2
+            card={card}
+            guests={guests.map((g) => ({
+              id: g.id,
+              name: g.recipient_name,
+              status: statusOf(g),
+              optedIn: g.gift_opt_in,
+              excluded: excludedIds.has(g.id),
+              hasEmail: Boolean(first(g.contacts)?.email),
+            }))}
+            groups={giftGroups}
+            progress={giftProgress}
+            pairings={pairings}
+            sends={sends}
+          />
+        ) : (
+          <div id="gift" className="scroll-mt-24">
+            <GiftHostPanel
+              card={card}
+              guests={guests.map((g) => ({ id: g.id, name: g.recipient_name, status: statusOf(g), optedIn: g.gift_opt_in }))}
+              pairings={pairings}
+              sends={sends}
+              offerJoinBy={giftV2Enabled() && card.gift_mode === "secret_santa" && !card.ss_join_by}
+            />
+          </div>
+        )}
       </div>
 
       {/* v6.5: guests always see who's inviting them, so sharing waits for the host's name */}
@@ -565,11 +698,43 @@ async function CardDetail({ params, searchParams }: PageProps) {
               <a href="#texts" className="font-semibold text-berry hover:underline">Texts</a> below instead of emailing. Everyone else gets it by email, with an optional text sign-up on their invitation page. Nothing goes out until you click.
             </p>
           </div>
-          <a href="#add-guests" className="btn btn-sm btn-outline">
-            <Icon name="plus" className="h-3.5 w-3.5" />
-            Add guests
-          </a>
         </div>
+
+        <section id="add-guests" className="surface mt-4 scroll-mt-24 p-6">
+          <h2 className="font-display text-xl font-semibold">Add guests</h2>
+          {contactsRes.contacts.length === 0 ? (
+            <p className="mt-2 text-sm text-muted">
+              You have no contacts yet.{" "}
+              <Link href="/contacts" className="font-semibold text-berry hover:underline">
+                Add contacts
+              </Link>{" "}
+              first.
+            </p>
+          ) : availableContacts.length === 0 ? (
+            <p className="mt-2 text-sm text-muted">
+              Every contact is already on this card.{" "}
+              <Link href="/contacts" className="font-semibold text-berry hover:underline">
+                Add another contact
+              </Link>
+              .
+            </p>
+          ) : (
+            <div className="mt-4">
+              <AddGuestsForm
+                cardId={card.id}
+                contacts={availableContacts}
+                types={
+                  joining
+                    ? joiningTypes.map((t) => ({ id: t.id, name: t.name, is_default: t.is_default, summary: "" }))
+                    : usesJoiningChoice(inviteTypes)
+                      ? []
+                      : inviteTypes.map((t) => ({ id: t.id, name: t.name, is_default: t.is_default, summary: typeBadges(t, offers).join(", ") }))
+                }
+                joining={joining}
+              />
+            </div>
+          )}
+        </section>
 
         {guests.length > 0 && (
           <div className="surface mt-4 flex flex-wrap items-center justify-between gap-4 p-5">
@@ -601,7 +766,7 @@ async function CardDetail({ params, searchParams }: PageProps) {
             </span>
             <h3 className="mt-4 font-display text-xl font-semibold">Who&apos;s on the list?</h3>
             <p className="mt-1 max-w-sm text-sm text-muted">
-              Add guests below. Each one gets a private link you can email, text, or copy.
+              Add guests above. Each one gets a private link you can email, text, or copy.
             </p>
           </div>
         ) : (
@@ -641,7 +806,16 @@ async function CardDetail({ params, searchParams }: PageProps) {
                             "No email or phone saved"}
                         </p>
                         <EmailedStamp at={guest.last_emailed_at} count={guest.email_send_count} />
-                        {inviteTypes.length > 1 ? (
+                        {joining ? (
+                          <GuestTypeSelect
+                            cardId={card.id}
+                            invitationId={guest.id}
+                            name={guest.recipient_name}
+                            value={guest.invite_type_id ?? defaultTypeId}
+                            types={joiningTypes.map((t) => ({ id: t.id, name: t.name }))}
+                            label="Can join:"
+                          />
+                        ) : inviteTypes.length > 1 && !usesJoiningChoice(inviteTypes) ? (
                           <GuestTypeSelect
                             cardId={card.id}
                             invitationId={guest.id}
@@ -650,6 +824,17 @@ async function CardDetail({ params, searchParams }: PageProps) {
                             types={inviteTypes.map((t) => ({ id: t.id, name: t.name }))}
                           />
                         ) : null}
+                        {giftV2 && !card.ss_drawn_at && (
+                          <div>
+                            <GiftExcludeButton
+                              cardId={card.id}
+                              invitationId={guest.id}
+                              name={guest.recipient_name}
+                              excluded={excludedIds.has(guest.id)}
+                              giftWord={giftWord}
+                            />
+                          </div>
+                        )}
                         <p className="mt-1 flex flex-wrap gap-1">
                           {textStatusOf(guest) !== "erased" && (
                             <a href="#texts" className="hover:opacity-80" title={textStatusOf(guest) === "opted_in" ? "Opted in to texts: you can text the invitation instead of emailing it" : "Not texting: email the invitation"}>
@@ -745,42 +930,12 @@ async function CardDetail({ params, searchParams }: PageProps) {
         </section>
       )}
 
-      {/* Add guests */}
       <section id="activity" className="surface mt-8 scroll-mt-24 p-5 sm:p-6">
         <h2 className="font-display text-2xl font-semibold">Activity</h2>
         <p className="mt-1 text-sm text-muted">Emails, texts, RSVPs and invite-link visits, newest first.</p>
         <div className="mt-3">
           <ActivityFeed items={activity.items} />
         </div>
-      </section>
-
-      <section id="add-guests" className="surface mt-8 scroll-mt-24 p-6">
-        <h2 className="font-display text-xl font-semibold">Add guests</h2>
-        {contactsRes.contacts.length === 0 ? (
-          <p className="mt-2 text-sm text-muted">
-            You have no contacts yet.{" "}
-            <Link href="/contacts" className="font-semibold text-berry hover:underline">
-              Add contacts
-            </Link>{" "}
-            first.
-          </p>
-        ) : availableContacts.length === 0 ? (
-          <p className="mt-2 text-sm text-muted">
-            Every contact is already on this card.{" "}
-            <Link href="/contacts" className="font-semibold text-berry hover:underline">
-              Add another contact
-            </Link>
-            .
-          </p>
-        ) : (
-          <div className="mt-4">
-            <AddGuestsForm
-              cardId={card.id}
-              contacts={availableContacts}
-              types={inviteTypes.map((t) => ({ id: t.id, name: t.name, is_default: t.is_default, summary: typeBadges(t, offers).join(", ") }))}
-            />
-          </div>
-        )}
       </section>
 
       {/* Danger zone */}

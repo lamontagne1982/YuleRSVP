@@ -11,18 +11,24 @@ export function GuestTypeSelect({
   name,
   value,
   types,
+  label,
 }: {
   cardId: string;
   invitationId: string;
   name: string;
   value: string | null;
   types: { id: string; name: string }[];
+  /** v6.6: a visible label, e.g. "Can join:" for the joining choice. */
+  label?: string;
 }) {
   const [current, setCurrent] = useState(value ?? types[0]?.id ?? "");
   const [pending, start] = useTransition();
   return (
     <label className="mt-1 inline-flex max-w-full items-center gap-1.5 text-[11px] text-muted">
-      <span className="sr-only">Invitation type for {name}</span>
+      {label ? (
+        <span aria-hidden="true">{label}</span>
+      ) : null}
+      <span className="sr-only">{label ? `How ${name} can join` : `Invitation type for ${name}`}</span>
       <select
         value={current}
         disabled={pending}

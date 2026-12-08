@@ -62,6 +62,22 @@ export type CardFormValues = {
   invite_types: InviteTypeDraft[];
   /** Index into invite_types for guests picked on the create form. */
   new_guest_type: string;
+  /* v6.6 joining choice (In person / Online / Either). */
+  /** "1" when the card uses the joining choice instead of custom invite types. */
+  joining?: string;
+  join_in_person_note?: string;
+  join_online_note?: string;
+  /** Joining choice for guests picked on the create form. */
+  new_guest_join?: string;
+  /* v6.6 gift exchange (GIFT_V2). */
+  /** "1" when the form showed the v2 gift settings. */
+  gift_v2?: string;
+  ss_handoff?: string;
+  ss_join_by?: string;
+  ss_everyone_in?: boolean;
+  ss_auto_draw?: boolean;
+  ss_hold_for_review?: boolean;
+  ss_wishlists?: boolean;
 };
 
 export type CardFormState = {

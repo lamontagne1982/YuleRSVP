@@ -87,3 +87,10 @@ export function hostShortName(name: string | null | undefined): string | null {
 export function viaDisplayName(host: HostName): string {
   return host.neutral ? "YuleRSVP" : `${host.name.slice(0, 40).trim()} via YuleRSVP`;
 }
+
+/** v6.6: the host tapped "Later" on the name prompt within the last 14 days. */
+export function nameLaterActive(laterAt: string | null | undefined, now = Date.now()): boolean {
+  if (!laterAt) return false;
+  const t = new Date(laterAt).getTime();
+  return Number.isFinite(t) && now - t < 14 * 86_400_000;
+}

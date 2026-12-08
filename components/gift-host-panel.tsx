@@ -12,7 +12,7 @@ export type GiftPairing = { giver: string; recipient: string };
 export type GiftSendRow = {
   id: string;
   guest: string;
-  kind: "match" | "reminder";
+  kind: "match" | "reminder" | "join_reminder" | "shop_nudge";
   channel: "email" | "sms";
   status: "pending" | "sent" | "failed";
   error: string | null;
@@ -58,11 +58,14 @@ export function GiftHostPanel({
   guests,
   pairings,
   sends,
+  offerJoinBy = false,
 }: {
   card: Card;
   guests: GiftGuest[];
   pairings: GiftPairing[];
   sends: GiftSendRow[];
+  /** v6.6: GIFT_V2 is on but this card has no join-by date yet. */
+  offerJoinBy?: boolean;
 }) {
   const editHref = `/cards/${card.id}/edit`;
   const header = (
@@ -131,6 +134,15 @@ export function GiftHostPanel({
         {budget ? `Budget up to ${budget}` : "No budget set"}
         {card.gift_note ? ` · ${card.gift_note}` : ""}
       </p>
+      {offerJoinBy && !card.ss_drawn_at && (
+        <p className="mt-3 rounded-2xl bg-gold/15 px-4 py-3 text-sm text-pine">
+          Want names drawn automatically?{" "}
+          <Link href={`${editHref}#gift-settings`} className="font-semibold underline underline-offset-2">
+            Set a join-by date
+          </Link>
+          .
+        </p>
+      )}
 
       <div className="mt-6 grid gap-8 lg:grid-cols-[16rem_minmax(0,1fr)]">
         <ol className="space-y-4 border-line/50 lg:border-r lg:pr-6">

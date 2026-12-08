@@ -1,4 +1,4 @@
-# YuleRSVP: full app files (update 5, through v6.5)
+# YuleRSVP: full app files (update 5, through v6.6)
 
 Drop these files into `~/Documents/yulersvp`, keeping the same folder layout, and
 let them overwrite the files that already exist. They replace `app/layout.tsx` and
@@ -400,3 +400,21 @@ only in server files marked `import "server-only"` or in route handlers.
 ornament icons (192, 512 and maskable 512) and an Apple touch icon. On iPhone, open
 the site in Safari, then Share > Add to Home Screen. In Chrome, use Install app.
 There are no push notifications yet.
+
+
+## Joining choice and gift exchange (v6.6)
+
+Each guest has one plain choice: **In person**, **Online** or **Either** (stored as the
+card's three built-in invite types, so the address rules stay in the database). Cards that
+still use custom guest groups keep them, with an optional "Use the simpler setup" switch
+that can be undone for 30 days.
+
+With `GIFT_V2=true` (after `migrations/009_v6.6.sql`), a Secret Santa gets a join-by date.
+The morning after it, names are drawn automatically (daily cron `/api/cron/gift-reminders`,
+and also when the host or a guest opens their page). Couples and households never draw
+each other; the host can draw again with one tap before names go out. A Santa and their
+giftee can ask each other anonymous questions on the invitation page, with an email
+notice. New gift messages are email only: the four registered texts are unchanged.
+
+YuleRSVP sets only the sign-in cookies it needs. There are no advertising or tracking
+cookies, so no cookie banner is needed. See `UPDATE-6.6.md`.

@@ -6,6 +6,8 @@ import { parseTypeDrafts } from "@/lib/invite-types";
 import { categoryOf, designOf, isCategory, isDesign, isEffect, isIntensity, type CategoryId, type EffectId, type EffectIntensity } from "@/lib/occasions";
 import type { CardDesign, DeliveryStyle, GiftDelivery, GiftMode } from "@/lib/types";
 import { formString, isClockTime, isIsoDate, isUuid } from "@/lib/validation";
+import { defaultHandoff, joinByCheck } from "@/lib/gift-v2";
+import type { GiftHandoff } from "@/lib/types";
 
 const DELIVERY_STYLES: readonly DeliveryStyle[] = ["static_image", "animated_envelope"];
 const GIFT_DELIVERY: readonly GiftDelivery[] = ["manual", "automatic"];
@@ -89,6 +91,17 @@ export function readCardForm(formData: FormData): CardFormValues {
     contact_ids: [...new Set(formData.getAll("contact_ids").filter(isUuid))],
     invite_types: "types" in parsedTypes ? parsedTypes.types : [],
     new_guest_type: formString(formData, "new_guest_type") || "0",
+    joining: formString(formData, "joining") === "1" ? "1" : "",
+    join_in_person_note: formString(formData, "join_in_person_note").trim(),
+    join_online_note: formString(formData, "join_online_note").trim(),
+    new_guest_join: formString(formData, "new_guest_join"),
+    gift_v2: formString(formData, "gift_v2") === "1" ? "1" : "",
+    ss_handoff: formString(formData, "ss_handoff"),
+    ss_join_by: formString(formData, "ss_join_by").trim(),
+    ss_everyone_in: formString(formData, "ss_everyone_in") === "on",
+    ss_auto_draw: formString(formData, "ss_auto_draw") === "on",
+    ss_hold_for_review: formString(formData, "ss_hold_for_review") === "on",
+    ss_wishlists: formString(formData, "ss_wishlists") === "on",
     // A JSON error is reported by validateCard via this marker.
     ...("error" in parsedTypes ? { _typesError: parsedTypes.error } : {}),
   } as CardFormValues;
@@ -174,6 +187,48 @@ export function validateCard(v: CardFormValues): { error: string } | { row: Card
   };
 }
 
+export type GiftV2Write = {
+  ss_handoff: GiftHandoff;
+  ss_join_by: string | null;
+  ss_everyone_in: boolean;
+  ss_auto_draw: boolean;
+  ss_hold_for_review: boolean;
+  ss_wishlists: boolean;
+};
+
+const HANDOFFS: readonly GiftHandoff[] = ["party", "mail", "mixed"];
+
+/**
+ * v6.6 gift settings (only when the form showed them and GIFT_V2 is on).
+ * `drawn` = names are already drawn, so the join-by date is no longer checked.
+ * `allowEmpty` = an older card that never had a join-by date may keep none
+ * (it then works as before: the host draws names by hand).
+ */
+export function validateGiftV2(v: CardFormValues, drawn = false, allowEmpty = false): { error: string } | { cols: GiftV2Write } {
+  const handoff = (HANDOFFS as readonly string[]).includes(v.ss_handoff ?? "")
+    ? (v.ss_handoff as GiftHandoff)
+    : defaultHandoff(v.in_person, v.live_room_enabled);
+  let joinBy: string | null = null;
+  if (v.gift_secret_santa) {
+    joinBy = v.ss_join_by || null;
+    if (!joinBy && !allowEmpty) return { error: "Pick a join-by date for the gift exchange." };
+    if (joinBy && !drawn) {
+      const check = joinByCheck(joinBy, v.party_date, handoff);
+      if (check.error) return { error: check.error };
+    }
+  }
+  return {
+    cols: {
+      ss_handoff: handoff,
+      ss_join_by: joinBy,
+      ss_everyone_in: v.ss_everyone_in === true,
+      ss_auto_draw: v.ss_auto_draw !== false,
+      ss_hold_for_review: v.ss_hold_for_review === true,
+      ss_wishlists: v.ss_wishlists !== false,
+    },
+  };
+}
+
 /** Card row → form values (edit page). */
 export function cardToFormValues(card: {
   title: string;
@@ -203,6 +258,12 @@ export function cardToFormValues(card: {
   gift_note: string | null;
   ss_delivery: GiftDelivery;
   ss_send_days_before: number;
+  ss_handoff?: GiftHandoff | null;
+  ss_join_by?: string | null;
+  ss_everyone_in?: boolean | null;
+  ss_auto_draw?: boolean | null;
+  ss_hold_for_review?: boolean | null;
+  ss_wishlists?: boolean | null;
 }): CardFormValues {
   const category = isCategory(card.category) ? card.category : "christmas";
   return {
@@ -236,5 +297,11 @@ export function cardToFormValues(card: {
     contact_ids: [],
     invite_types: [],
     new_guest_type: "0",
+    ss_handoff: card.ss_handoff ?? "",
+    ss_join_by: card.ss_join_by ?? "",
+    ss_everyone_in: card.ss_everyone_in === true,
+    ss_auto_draw: card.ss_auto_draw !== false,
+    ss_hold_for_review: card.ss_hold_for_review === true,
+    ss_wishlists: card.ss_wishlists !== false,
   };
 }

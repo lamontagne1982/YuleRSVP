@@ -72,6 +72,14 @@ export async function dismissUsernamePromptAction(): Promise<void> {
   revalidatePath("/dashboard");
 }
 
+/** v6.6: "Later" on the name prompt. Stored on the profile (no cookie). */
+export async function nameLaterAction(): Promise<void> {
+  const { supabase, userId } = await requireUser();
+  const { error } = await supabase.from("profiles").update({ name_prompt_later_at: new Date().toISOString() }).eq("id", userId);
+  if (error) console.error("nameLaterAction", error);
+  revalidatePath("/dashboard");
+}
+
 export async function changeEmailAction(email: string): Promise<AccountResult> {
   const { supabase } = await requireUser();
   const value = email.trim().toLowerCase();

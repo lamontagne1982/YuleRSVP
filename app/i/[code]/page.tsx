@@ -9,6 +9,8 @@ import { hostFirst, hostLabel, isPreviewBot, SHARE_CODE_RE, shareWhen } from "@/
 import { shareOrigin, visitorHash, type SharePreview } from "@/lib/share-link-server";
 import { createJobClient } from "@/lib/supabase/job";
 import { ConfirmForm } from "./confirm-form";
+import { giftName } from "@/lib/gift-v2";
+import { loadShareGift, shareGiftSentence } from "@/lib/share-gift";
 
 /**
  * v6.4 shared invite link: https://www.yulersvp.com/i/<code>.
@@ -30,8 +32,7 @@ async function loadPreview(code: string): Promise<SharePreview | null> {
 
 export async function generateMetadata({ params }: { params: Promise<{ code: string }> }): Promise<Metadata> {
   const { code } = await params;
-  const p = await loadPreview(code);
-  const origin = await shareOrigin();
+  const [p, origin, gift] = await Promise.all([loadPreview(code), shareOrigin(), loadShareGift(code)]);
   const base: Metadata = {
     metadataBase: origin ? new URL(origin) : undefined,
     robots: { index: false, follow: false },
@@ -41,7 +42,7 @@ export async function generateMetadata({ params }: { params: Promise<{ code: str
   }
   const host = p.host_short;
   const title = host ? `${host} invited you` : "You're invited";
-  const description = `${p.title} · ${shareWhen(p.party_date, p.party_time)}. Tap to see your invitation and RSVP.`;
+  const description = `${p.title} · ${shareWhen(p.party_date, p.party_time)}. ${gift ? `${shareGiftSentence(gift, giftName(p.category))} ` : ""}Tap to see your invitation and RSVP.`;
   return {
     ...base,
     title: { absolute: `${title} · ${p.title}` },
@@ -74,7 +75,7 @@ export default function SharedLinkPage({ params }: { params: Promise<{ code: str
 
 async function SharedLink({ params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
-  const p = await loadPreview(code);
+  const [p, gift] = await Promise.all([loadPreview(code), loadShareGift(code)]);
 
   if (!p || !p.enabled) {
     return (
@@ -107,6 +108,11 @@ async function SharedLink({ params }: { params: Promise<{ code: string }> }) {
       <p className="mt-2 font-display text-lg text-pine/80">
         {p.title} · {shareWhen(p.party_date, p.party_time)}
       </p>
+      {gift && (
+        <p className="mt-2 inline-flex self-start rounded-full bg-gold/20 px-3 py-1 text-sm font-semibold text-pine">
+          {shareGiftSentence(gift, giftName(p.category))}
+        </p>
+      )}
       <ConfirmForm code={code} host={host} hostFirst={hostFirst(p.host_short)} />
     </Shell>
   );

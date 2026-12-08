@@ -9,6 +9,9 @@ import { ContactPicker } from "@/components/contact-picker";
 import { Icon, type IconName } from "@/components/icons";
 import { TimezoneSelect } from "@/components/timezone-select";
 import { InviteTypesEditor } from "@/components/invite-types-editor";
+import { GiftV2Settings } from "@/components/gift-v2-settings";
+import { giftName } from "@/lib/gift-v2";
+import { JOIN_HINT, JOIN_KEYS, JOIN_LABEL } from "@/lib/joining";
 import { OpeningEffect, playOpeningSound } from "@/components/opening-effect";
 import { WhenText } from "@/components/when-text";
 import { defaultCardForm, type CardFormValues, type InviteTypeDraft } from "@/lib/form-state";
@@ -200,6 +203,9 @@ export function CardForm({
   initialValues,
   giftLocked = false,
   guestCounts,
+  giftV2 = false,
+  giftDrawn = false,
+  joining = false,
 }: {
   contacts?: FormContact[];
   mode?: "create" | "edit";
@@ -209,6 +215,12 @@ export function CardForm({
   giftLocked?: boolean;
   /** Guests per invite type id (edit mode). */
   guestCounts?: Record<string, number>;
+  /** v6.6: GIFT_V2 is on, so show the join-by date and the other gift settings. */
+  giftV2?: boolean;
+  /** v6.6: names are already drawn (the join-by date can't change). */
+  giftDrawn?: boolean;
+  /** v6.6: the card uses In person / Online / Either instead of custom invite types. */
+  joining?: boolean;
 }) {
   const [state, formAction, pending] = useActionState(mode === "edit" ? updateCard : createCard, {
     error: null,
@@ -305,6 +317,7 @@ export function CardForm({
       {cardId && <input type="hidden" name="card_id" value={cardId} />}
       <input type="hidden" name="category" value={category} />
       <input type="hidden" name="invite_types" value={JSON.stringify(types)} />
+      {joining && <input type="hidden" name="joining" value="1" />}
       {giftLocked && <input type="hidden" name="gift_secret_santa" value="on" />}
       <div className="min-w-0 space-y-6">
         <Section step={++step} title="Occasion and design">
@@ -548,12 +561,14 @@ export function CardForm({
               placeholder={inPerson ? "Dress cozy! Bring a dish to share." : "Grab a mug of cocoa and join us."}
             />
             <span className="mt-1 block text-xs font-normal text-muted">
-              Directions or parking for in-person guests? Put them in the in-person invite type&apos;s note instead.
+              {joining
+                ? "Directions or parking for in-person guests? Put them in the note for in-person guests below."
+                : "Directions or parking for in-person guests? Put them in the in-person invite type\u2019s note instead."}
             </span>
           </label>
         </Section>
 
-        <Section step={++step} title="Gift exchange" hint="Optional. Choose which invite types take part in the next step.">
+        <Section step={++step} title="Gift exchange" hint={joining ? "Optional." : "Optional. Choose which invite types take part in the next step."}>
           <div className="grid gap-3 sm:grid-cols-2">
             <FormatToggle
               name="gift_grab_bag"
@@ -570,9 +585,11 @@ export function CardForm({
               icon="shuffle"
               title="Secret Santa"
               hint={
-                category === "christmas"
-                  ? "Guests opt in, you draw names. Far-away guests can share a mailing address."
-                  : "A secret gift swap: guests opt in, you draw names."
+                giftV2
+                  ? "People join by a date you pick, then names are drawn for you. Works in person or by mail."
+                  : category === "christmas"
+                    ? "Guests opt in, you draw names. Far-away guests can share a mailing address."
+                    : "A secret gift swap: guests opt in, you draw names."
               }
             />
           </div>
@@ -586,7 +603,7 @@ export function CardForm({
           {giftOn && (
             <div className="grid gap-4 sm:grid-cols-[12rem_minmax(0,1fr)]">
               <label className="field-label">
-                {secretSanta ? "Budget limit" : "Budget"}
+                {secretSanta ? (giftV2 ? "Spending limit" : "Budget limit") : "Budget"}
                 <span className="mt-1 flex overflow-hidden rounded-xl border border-line/80 bg-white focus-within:border-pine focus-within:ring-4 focus-within:ring-pine/10">
                   <select
                     name="gift_currency"
@@ -621,7 +638,31 @@ export function CardForm({
             </div>
           )}
 
-          {secretSanta && (
+          {secretSanta && giftV2 && (
+            <div id="gift-settings" className="scroll-mt-24">
+              <p className="mb-3 text-xs text-muted">Everyone in the {giftName(category, true)} sees the spending limit.</p>
+              <GiftV2Settings
+                giftWord={giftName(category, true)}
+                partyDate={details.party_date}
+                timeZone={v.timezone}
+                inPerson={inPerson}
+                online={virtual}
+                drawn={giftDrawn}
+                requireJoinBy={mode === "create" || Boolean(v.ss_join_by)}
+                initial={{
+                  handoff: v.ss_handoff ?? "",
+                  joinBy: v.ss_join_by ?? "",
+                  everyoneIn: v.ss_everyone_in === true,
+                  autoDraw: v.ss_auto_draw !== false,
+                  hold: v.ss_hold_for_review === true,
+                  wishlists: v.ss_wishlists !== false,
+                }}
+              />
+              <input type="hidden" name="ss_delivery" value={ssDelivery} />
+              <input type="hidden" name="ss_send_days_before" value={v.ss_send_days_before} />
+            </div>
+          )}
+          {secretSanta && !giftV2 && (
             <div className="space-y-4 rounded-2xl border border-line/60 bg-cream-50/70 p-4">
               <p className="text-sm font-semibold">How should guests get their match?</p>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -672,6 +713,57 @@ export function CardForm({
           )}
         </Section>
 
+        {joining ? (
+          <section id="joining" className="scroll-mt-24">
+            <Section
+              step={++step}
+              title="How guests can join"
+              hint={
+                inPerson && virtual
+                  ? "Each guest gets one simple choice. You pick it when you add them, and can change it any time."
+                  : "Add a note for your guests if you like."
+              }
+            >
+              {inPerson && virtual && (
+                <ul className="grid gap-2 sm:grid-cols-3">
+                  {JOIN_KEYS.map((k) => (
+                    <li key={k} className="rounded-2xl bg-cream-50 px-4 py-3 ring-1 ring-line/60">
+                      <p className="text-sm font-semibold text-pine">{JOIN_LABEL[k]}</p>
+                      <p className="mt-0.5 text-xs leading-relaxed text-muted">{JOIN_HINT[k]}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {inPerson && (
+                <label className="field-label">
+                  Note for guests coming in person <span className="font-normal text-muted">(optional)</span>
+                  <textarea
+                    name="join_in_person_note"
+                    rows={2}
+                    maxLength={500}
+                    defaultValue={v.join_in_person_note ?? ""}
+                    className="input"
+                    placeholder="Park on Maple Street. Ring the side door."
+                  />
+                  {virtual && <span className="mt-1 block text-xs font-normal text-muted">Shown to In person and Either guests.</span>}
+                </label>
+              )}
+              {virtual && (
+                <label className="field-label">
+                  Note for guests joining online <span className="font-normal text-muted">(optional)</span>
+                  <textarea
+                    name="join_online_note"
+                    rows={2}
+                    maxLength={500}
+                    defaultValue={v.join_online_note ?? ""}
+                    className="input"
+                    placeholder="We'll set up a laptop by the tree so you can see everyone."
+                  />
+                </label>
+              )}
+            </Section>
+          </section>
+        ) : (
         <section id="invite-types" className="scroll-mt-24">
           <Section
             step={++step}
@@ -681,6 +773,7 @@ export function CardForm({
             <InviteTypesEditor types={types} onChange={setTypes} offers={offers} guestCounts={guestCounts} />
           </Section>
         </section>
+        )}
 
         {mode === "create" && (
           <Section step={++step} title="Guests">
@@ -689,7 +782,24 @@ export function CardForm({
                 <p className="-mt-2 text-sm text-muted">
                   Pick who to invite now. Each guest gets their own private link, and you can add more later.
                 </p>
-                {types.length > 1 && (
+                {joining && inPerson && virtual && (
+                  <fieldset>
+                    <legend className="text-sm font-semibold">How can they join?</legend>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {JOIN_KEYS.map((k) => (
+                        <label
+                          key={k}
+                          className="flex min-h-11 cursor-pointer items-center rounded-full bg-white px-4 py-2 text-sm ring-1 ring-line/70 has-[:checked]:bg-pine has-[:checked]:text-cream has-[:checked]:ring-pine has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-gold/40"
+                        >
+                          <input type="radio" name="new_guest_join" value={k} defaultChecked={(v.new_guest_join || "either") === k} className="sr-only" />
+                          <span className="font-semibold">{JOIN_LABEL[k]}</span>
+                        </label>
+                      ))}
+                    </div>
+                    <span className="mt-1 block text-xs text-muted">You can change anyone&apos;s choice later on the card page.</span>
+                  </fieldset>
+                )}
+                {!joining && types.length > 1 && (
                   <label className="field-label">
                     Invite them as
                     <select name="new_guest_type" value={newGuestType} onChange={(e) => setNewGuestType(e.target.value)} className="input">

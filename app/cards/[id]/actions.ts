@@ -3,7 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
-import { readCardForm, validateCard } from "@/lib/card-input";
+import { readCardForm, validateCard, validateGiftV2 } from "@/lib/card-input";
+import { giftV2Enabled } from "@/lib/gift-v2";
+import { saveJoiningNotes } from "@/lib/joining-server";
 import { friendlyDbError } from "@/lib/db-error";
 import type { ActionResult, AddGuestsState, CardFormState } from "@/lib/form-state";
 import { inviteContacts } from "@/lib/invitations";
@@ -108,14 +110,30 @@ export async function updateCard(_prev: CardFormState, formData: FormData): Prom
 
   const checked = validateCard(values);
   if ("error" in checked) return { error: checked.error, values };
+  let giftCols = {};
+  if (values.gift_v2 === "1" && giftV2Enabled()) {
+    const current = await supabase.from("cards").select("ss_drawn_at, ss_join_by").eq("id", cardId).maybeSingle<{ ss_drawn_at: string | null; ss_join_by: string | null }>();
+    const drawn = Boolean(current.data?.ss_drawn_at);
+    const before = current.data?.ss_join_by ?? null;
+    const gift = validateGiftV2(values, drawn || before === (values.ss_join_by || null), !before);
+    if ("error" in gift) return { error: gift.error, values };
+    // Once names are drawn the join-by date stays as it was.
+    giftCols = drawn ? { ...gift.cols, ss_join_by: current.data?.ss_join_by ?? gift.cols.ss_join_by } : gift.cols;
+  }
 
   // RLS limits this to the owner's own card; the cards_guard trigger protects the draw state.
-  const { data, error } = await supabase.from("cards").update(checked.row).eq("id", cardId).select("id");
+  const { data, error } = await supabase.from("cards").update({ ...checked.row, ...giftCols }).eq("id", cardId).select("id");
   if (error || !data?.length) {
     console.error("updateCard", error);
     return { error: friendlyDbError(error, "Could not save the card. Please try again."), values };
   }
-  if (values.invite_types.length > 0) {
+  if (values.joining === "1") {
+    const noteError = await saveJoiningNotes(supabase, cardId, values);
+    if (noteError) {
+      console.error("updateCard save_joining_notes", noteError);
+      return { error: friendlyDbError(noteError, "The card was saved, but the notes for guests couldn't be. Please try again."), values };
+    }
+  } else if (values.invite_types.length > 0) {
     const saved = await saveInviteTypes(supabase, cardId, values.invite_types);
     if (saved.error) {
       console.error("updateCard save_invite_types", saved.error);

@@ -85,9 +85,23 @@ export type Card = {
   /** Migration 004: both gift exchanges can be offered (gift_mode mirrors them). */
   gift_grab_bag?: boolean;
   gift_secret_santa?: boolean;
+  /** Migration 009 (gift exchange v2; used when GIFT_V2=true). */
+  ss_join_by?: string | null;
+  ss_handoff?: GiftHandoff | null;
+  ss_auto_draw?: boolean;
+  ss_hold_for_review?: boolean;
+  ss_everyone_in?: boolean;
+  ss_wishlists?: boolean;
+  ss_draw_note?: "short" | "households" | null;
   created_at: string;
   updated_at: string;
 };
+
+/** Where Secret Santa gifts go (migration 009). */
+export type GiftHandoff = "party" | "mail" | "mixed";
+
+/** The three joining choices (migration 009). */
+export type JoinKey = "in_person" | "online" | "either";
 
 /** One "who gets what" group on a card (public.invite_types, migration 004). */
 export type InviteType = {
@@ -102,6 +116,10 @@ export type InviteType = {
   gift_grab_bag: boolean;
   gift_secret_santa: boolean;
   guest_note: string | null;
+  /** Migration 009: one of the three joining choices (null = a custom group). */
+  system_key?: JoinKey | null;
+  /** Migration 009: hidden after "Switch to the simpler setup" (kept 30 days for undo). */
+  retired_at?: string | null;
 };
 
 export type Invitation = {
@@ -128,7 +146,33 @@ export type ResponseRow = {
   updated_at: string;
 };
 
-export type WishlistItem = { label: string; url: string | null };
+export type WishlistItem = {
+  label: string;
+  url: string | null;
+  /** Migration 009: "idea" (a tapped chip) or "custom" (typed). */
+  kind?: "idea" | "custom";
+  idea_id?: string | null;
+  /** A size or color ("size M"). */
+  note?: string | null;
+};
+
+/** Gift exchange v2 extras for one guest (public.get_invite_gift_v2). */
+export type GiftQuestion = { id: string; mine: boolean; body: string; answer: string | null };
+export type InviteGiftV2 = {
+  join_by: string | null;
+  closed: boolean;
+  handoff: GiftHandoff | null;
+  auto_draw: boolean;
+  wishlists: boolean;
+  excluded: boolean;
+  added_by_host: boolean;
+  people: number;
+  i_have_gift: boolean;
+  has_santa: boolean;
+  my_gift_arrived: boolean;
+  with_giftee: GiftQuestion[];
+  with_santa: GiftQuestion[];
+};
 
 export type PublicGift = {
   /** What this guest sees: secret_santa if they may join it, else grab_bag, else none. */
@@ -214,6 +258,8 @@ export type SecretSantaMatch = {
   note: string | null;
   /** The recipient's shipping address, if they're joining from afar and shared one. */
   ship_to?: string | null;
+  /** Migration 009. */
+  handoff?: GiftHandoff | null;
   wishlist: WishlistItem[];
 };
 

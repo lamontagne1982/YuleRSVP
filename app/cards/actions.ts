@@ -3,7 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
-import { readCardForm, validateCard } from "@/lib/card-input";
+import { readCardForm, validateCard, validateGiftV2 } from "@/lib/card-input";
+import { giftV2Enabled } from "@/lib/gift-v2";
+import { joiningTypeId, saveJoiningNotes } from "@/lib/joining-server";
 import { friendlyDbError } from "@/lib/db-error";
 import type { CardFormState } from "@/lib/form-state";
 import { inviteContacts } from "@/lib/invitations";
@@ -15,10 +17,16 @@ export async function createCard(_prev: CardFormState, formData: FormData): Prom
   const values = readCardForm(formData);
   const checked = validateCard(values);
   if ("error" in checked) return { error: checked.error, values };
+  let giftCols = {};
+  if (values.gift_v2 === "1" && giftV2Enabled()) {
+    const gift = validateGiftV2(values);
+    if ("error" in gift) return { error: gift.error, values };
+    giftCols = gift.cols;
+  }
 
   const { data: card, error } = await supabase
     .from("cards")
-    .insert({ owner_id: userId, ...checked.row })
+    .insert({ owner_id: userId, ...checked.row, ...giftCols })
     .select("id")
     .single();
 
@@ -31,7 +39,17 @@ export async function createCard(_prev: CardFormState, formData: FormData): Prom
   // create a duplicate). If inviting fails, land on the card and say so.
   let notice = "?notice=created";
   let guestTypeId: string | null = null;
-  if (values.invite_types.length > 0) {
+  if (values.joining === "1") {
+    // v6.6: the database gives every new card In person / Online / Either.
+    if (values.join_in_person_note || values.join_online_note) {
+      const noteError = await saveJoiningNotes(supabase, card.id, values);
+      if (noteError) {
+        console.error("createCard save_joining_notes", noteError);
+        notice = "?notice=types_failed";
+      }
+    }
+    guestTypeId = await joiningTypeId(supabase, card.id, values.new_guest_join);
+  } else if (values.invite_types.length > 0) {
     const saved = await saveInviteTypes(supabase, card.id, values.invite_types);
     if (saved.error) {
       console.error("createCard save_invite_types", saved.error);

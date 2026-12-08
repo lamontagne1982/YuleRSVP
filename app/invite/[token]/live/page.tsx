@@ -70,7 +70,7 @@ async function GuestLive({ params }: PageProps) {
       <LiveUnavailable
         title={title}
         heading="You said you can't make it"
-        message="Changed your mind? Update your reply to Joining virtually and your seat will be waiting."
+        message="Changed your mind? Update your reply to Joining online and your seat will be waiting."
         backHref={backHref}
         backLabel="Update my reply"
       />
@@ -81,7 +81,7 @@ async function GuestLive({ params }: PageProps) {
       <LiveUnavailable
         title={title}
         heading="Save your seat first"
-        message="Reply Joining virtually on your invitation, then come back here when the room opens."
+        message="Reply Joining online on your invitation, then come back here when the room opens."
         backHref={backHref}
         backLabel="Reply to the invitation"
       />

@@ -6,6 +6,8 @@ import { inviteUrl } from "@/lib/site";
 import { resolveHostName, viaDisplayName, type HostName } from "@/lib/host-name";
 import { effective } from "@/lib/invite-types";
 import type { Card, InviteType } from "@/lib/types";
+import { giftName, isGiftV2, todayIn } from "@/lib/gift-v2";
+import { formatBudget } from "@/lib/gift";
 
 type Host = { supabase: ServerClient; userId: string; email: string | null; signupName?: string | null };
 
@@ -51,10 +53,16 @@ async function loadCard(host: Host, cardId: string) {
   if (optOutError) return { error: "Email invitations need the site's latest database update (see the update notes)." } as const;
   const optedOut = new Set(((optOuts ?? []) as (string | { card_email_opt_outs: string })[]).map((r) => (typeof r === "string" ? r : r.card_email_opt_outs)));
   const host_ = resolveHostName({ firstName: profile?.first_name, lastName: profile?.last_name, displayName: profile?.display_name, username: profile?.username, signupName: host.signupName, email: host.email });
-  return { card, host: host_, types: types ?? [], optedOut };
+  // v6.6: guests left out of the gift exchange don't get the join-by line.
+  let giftExcluded = new Set<string>();
+  if (isGiftV2(card)) {
+    const { data } = await host.supabase.from("invitations").select("id, gift_excluded").eq("card_id", cardId);
+    giftExcluded = new Set(((data ?? []) as { id: string; gift_excluded: boolean }[]).filter((r) => r.gift_excluded).map((r) => r.id));
+  }
+  return { card, host: host_, types: types ?? [], optedOut, giftExcluded };
 }
 
-type Loaded = { card: Card; host: HostName; types: InviteType[]; optedOut: Set<string> };
+type Loaded = { card: Card; host: HostName; types: InviteType[]; optedOut: Set<string>; giftExcluded?: Set<string> };
 
 function buildMessage(host: Host, loaded: Loaded, guest: GuestRow, to: string, siteUrl: string): EmailMessage {
   const { card, host: hostInfo, types } = loaded;
@@ -68,7 +76,17 @@ function buildMessage(host: Host, loaded: Loaded, guest: GuestRow, to: string, s
       })
     : null;
   const unsubscribeUrl = `${siteUrl}/optout/${encodeURIComponent(guest.token)}`;
+  const giftOpen =
+    isGiftV2(card) &&
+    !card.ss_drawn_at &&
+    Boolean(card.ss_join_by) &&
+    todayIn(card.timezone) <= (card.ss_join_by as string) &&
+    (caps ? caps.secret_santa : true) &&
+    !loaded.giftExcluded?.has(guest.id);
   const input = {
+    gift: giftOpen
+      ? { word: giftName(card.category), joinBy: card.ss_join_by as string, budget: formatBudget(card.gift_budget, card.gift_currency) }
+      : null,
     card,
     hostName: hostInfo.neutral ? null : hostInfo.name,
     access: caps ? { in_person: caps.in_person, virtual: caps.virtual, sees_address: caps.sees_address, note: type?.guest_note ?? null } : null,

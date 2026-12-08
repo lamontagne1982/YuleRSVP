@@ -7,6 +7,7 @@ import { inSentence } from "@/lib/grammar";
 
 export { inSentence };
 import type { Card } from "@/lib/types";
+import { longDay, shortDay } from "@/lib/gift-v2";
 
 /**
  * Invitation email (HTML + plain text).
@@ -38,7 +39,14 @@ export type InvitationEmailInput = {
   siteUrl: string;
   /** Whether replies reach the host (reply-to set). */
   repliesGoToHost: boolean;
+  /** v6.6: an open gift exchange this guest can join (never in texts). */
+  gift?: { word: string; joinBy: string; budget: string | null } | null;
 };
+
+/** "Join the Secret Santa by Friday, December 11 (spending limit $30)." */
+export function giftJoinLine(gift: NonNullable<InvitationEmailInput["gift"]>): string {
+  return `Join the ${gift.word === "Secret Santa" ? "Secret Santa" : "gift exchange"} by ${longDay(gift.joinBy)}${gift.budget ? ` (spending limit ${gift.budget})` : ""}.`;
+}
 
 const esc = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
@@ -168,8 +176,9 @@ export function invitationEmailText(input: InvitationEmailInput): string {
     ...(fmt.online ? [`${fmt.where ? "Video:" : "Where:"} ${fmt.virtualOnlyGuest ? "By video. " : ""}${fmt.online}`] : []),
     ...(fmt.note ? [`For you: ${fmt.note}`] : []),
     ...(card.special_instructions?.trim() ? [`Good to know: ${card.special_instructions.trim()}`] : []),
+    ...(input.gift ? ["", `${input.gift.word}: ${giftJoinLine(input.gift)}`] : []),
     "",
-    "Open your invitation and RSVP:",
+    input.gift ? "Open your invitation to RSVP and join:" : "Open your invitation and RSVP:",
     input.inviteUrl,
     "",
     "This link is just for you, so please don't forward it.",
@@ -203,7 +212,9 @@ export function invitationEmailHtml(input: InvitationEmailInput): string {
   const fmt = formatLines(input);
   const greeting = card.greeting.trim();
   const goodToKnow = [fmt.note, card.special_instructions?.trim()].filter((v): v is string => Boolean(v));
-  const preheader = `${sentence}, ${formatPartyWhen(card.party_date, card.party_time)}. Tap to RSVP.`;
+  const preheader = input.gift
+    ? `${sentence}, ${formatPartyWhen(card.party_date, card.party_time)}. Join the ${input.gift.word === "Secret Santa" ? "Secret Santa" : "gift exchange"} by ${shortDay(input.gift.joinBy)}.`
+    : `${sentence}, ${formatPartyWhen(card.party_date, card.party_time)}. Tap to RSVP.`;
   const eyebrow = cat.id === "birthday" ? "You&rsquo;re invited to a birthday" : cat.eyebrow === "You're invited" ? "You&rsquo;re invited" : esc(cat.eyebrow);
 
   const detail = (label: string, body: string) => `
@@ -297,13 +308,14 @@ export function invitationEmailHtml(input: InvitationEmailInput): string {
 ${detail("When", whenBody)}
 ${fmt.where ? detail("Where", whereBody) : ""}
 ${fmt.online ? detail(fmt.where ? "Online" : "Where", onlineBody) : ""}
+${input.gift ? detail(esc(input.gift.word), val(esc(giftJoinLine(input.gift))) + small("Tap below, reply, and tap &ldquo;I&rsquo;m in&rdquo;.")) : ""}
 ${goodToKnow.length ? detail("Good to know", goodToKnow.map((g) => `<div class="t1" style="font:15px/1.5 ${sans};color:#1d2b22;padding-top:2px;">${lines(g)}</div>`).join("")) : ""}
           </table>
         </td></tr>
         <tr><td class="px cta" align="center" style="padding:16px 40px 6px;">
           <!--[if mso]><v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" href="${url}" style="height:56px;v-text-anchor:middle;width:300px;" arcsize="50%" stroke="f" fillcolor="${pal.button}"><w:anchorlock/><center style="color:#ffffff;font-family:Arial,sans-serif;font-size:18px;font-weight:bold;">Open your invitation</center></v:roundrect><![endif]-->
           <!--[if !mso]><!-- --><a href="${url}" target="_blank" style="display:inline-block;min-width:240px;background:${pal.button};color:#ffffff;font:700 18px/1 ${sans};text-decoration:none;text-align:center;padding:19px 34px;border-radius:999px;mso-hide:all;">Open your invitation</a><!--<![endif]-->
-          <div class="t2" style="padding-top:12px;font:14px/1.5 ${sans};color:#55625a;">RSVP in one tap. It only takes a moment.</div>
+          <div class="t2" style="padding-top:12px;font:14px/1.5 ${sans};color:#55625a;">${input.gift ? `RSVP and join the ${input.gift.word === "Secret Santa" ? "Secret Santa" : "gift exchange"} in one place.` : "RSVP in one tap. It only takes a moment."}</div>
         </td></tr>
         <tr><td class="px" align="center" style="padding:14px 40px 28px;">
           <div class="t2" style="font:12px/1.6 ${sans};color:#6f7b72;">Button not working? <a class="lnk" href="${url}" style="color:${pal.accent};text-decoration:underline;">Open it here</a>.</div>

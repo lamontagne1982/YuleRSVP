@@ -6,130 +6,11 @@ import { useState, useTransition } from "react";
 import { Icon } from "@/components/icons";
 import { toast } from "@/components/toaster";
 import { formatBudget, linkHost } from "@/lib/gift";
-import type { PublicGift, RsvpStatus, SecretSantaMatch, WishlistItem } from "@/lib/types";
-import { revealMatch, saveShipping, saveWishlist, setGiftOptIn } from "./actions";
-
-const MAX_ITEMS = 10;
-const PLACEHOLDERS = ["Cozy wool socks", "A good mystery novel", "Fancy hot chocolate", "Anything with cats on it"];
-
-type Row = { key: number; label: string; url: string };
-
-function toRows(items: WishlistItem[]): Row[] {
-  const rows = items.map((item, i) => ({ key: i + 1, label: item.label, url: item.url ?? "" }));
-  return rows.length ? rows : [{ key: 1, label: "", url: "" }];
-}
-function sameList(rows: Row[], items: WishlistItem[]): boolean {
-  const a = rows.filter((r) => r.label.trim()).map((r) => [r.label.trim(), r.url.trim()]);
-  const b = items.map((i) => [i.label, i.url ?? ""]);
-  return JSON.stringify(a) === JSON.stringify(b);
-}
-
-/* -------------------------------------------------------------------------- */
-
-function WishlistEditor({ token, initial }: { token: string; initial: WishlistItem[] }) {
-  const [saved, setSaved] = useState(initial);
-  const [rows, setRows] = useState<Row[]>(() => toRows(initial));
-  const [nextKey, setNextKey] = useState(100);
-  const [pending, startTransition] = useTransition();
-  const dirty = !sameList(rows, saved);
-
-  function update(key: number, patch: Partial<Row>) {
-    setRows((list) => list.map((r) => (r.key === key ? { ...r, ...patch } : r)));
-  }
-  function add() {
-    if (rows.length >= MAX_ITEMS) return;
-    setRows((list) => [...list, { key: nextKey, label: "", url: "" }]);
-    setNextKey((k) => k + 1);
-  }
-  function remove(key: number) {
-    setRows((list) => (list.length === 1 ? [{ key: nextKey, label: "", url: "" }] : list.filter((r) => r.key !== key)));
-    setNextKey((k) => k + 1);
-  }
-  function save(event: React.FormEvent) {
-    event.preventDefault();
-    startTransition(async () => {
-      const result = await saveWishlist(
-        token,
-        rows.map((r) => ({ label: r.label, url: r.url.trim() || null })),
-      );
-      if (result.error || !result.data) {
-        toast(result.error ?? "Could not save your wishlist.", "error");
-        return;
-      }
-      setSaved(result.data);
-      setRows(toRows(result.data));
-      toast("Wishlist saved");
-    });
-  }
-
-  return (
-    <form onSubmit={save} className="mt-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-        <p className="text-sm font-semibold text-pine">Your wishlist</p>
-        <p className="text-xs text-muted">Only your Secret Santa sees this</p>
-      </div>
-      <ol className="mt-3 space-y-2">
-        {rows.map((row, i) => (
-          <li key={row.key} className="group rounded-2xl bg-white p-2 ring-1 ring-line/70 focus-within:ring-2 focus-within:ring-pine/40">
-            <div className="flex items-center gap-2">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-parchment font-display text-sm text-berry">
-                {i + 1}
-              </span>
-              <input
-                value={row.label}
-                onChange={(e) => update(row.key, { label: e.target.value })}
-                maxLength={200}
-                placeholder={PLACEHOLDERS[i % PLACEHOLDERS.length]}
-                aria-label={`Wish ${i + 1}`}
-                className="min-w-0 flex-1 bg-transparent px-1 py-1.5 text-[15px] outline-none placeholder:text-muted/50"
-              />
-              <button
-                type="button"
-                onClick={() => remove(row.key)}
-                className="icon-btn h-8 w-8 text-muted/70 hover:bg-berry/10 hover:text-berry"
-                aria-label={`Remove wish ${i + 1}`}
-              >
-                <Icon name="x" className="h-3.5 w-3.5" />
-              </button>
-            </div>
-            <label className="mt-1 ml-9 flex items-center gap-1.5 rounded-lg bg-cream-50 px-2 text-xs text-muted">
-              <Icon name="link" className="h-3 w-3 shrink-0" />
-              <input
-                value={row.url}
-                onChange={(e) => update(row.key, { url: e.target.value })}
-                inputMode="url"
-                maxLength={500}
-                placeholder="Link (optional)"
-                aria-label={`Link for wish ${i + 1}`}
-                className="min-w-0 flex-1 bg-transparent py-1.5 outline-none placeholder:text-muted/50"
-              />
-            </label>
-          </li>
-        ))}
-      </ol>
-      <div className="mt-3 flex items-center justify-between gap-3">
-        <button
-          type="button"
-          onClick={add}
-          disabled={rows.length >= MAX_ITEMS}
-          className="inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-sm font-semibold text-berry hover:bg-berry/5 disabled:opacity-40"
-        >
-          <Icon name="plus" className="h-3.5 w-3.5" />
-          Add an idea
-        </button>
-        {dirty || pending ? (
-          <button type="submit" disabled={pending} className="btn btn-pine btn-sm">
-            {pending ? "Saving…" : "Save wishlist"}
-          </button>
-        ) : (
-          <span className="inline-flex items-center gap-1.5 px-2 text-xs font-semibold text-pine-600">
-            <Icon name="check" className="h-3.5 w-3.5" /> Saved
-          </span>
-        )}
-      </div>
-    </form>
-  );
-}
+import { addDays, giftName, longDay, monthDay, mailByDate } from "@/lib/gift-v2";
+import type { InviteGiftV2, PublicGift, RsvpStatus, SecretSantaMatch } from "@/lib/types";
+import { revealMatch, saveShipping, setGiftOptIn } from "./actions";
+import { GiftMarks, GiftQuestions } from "./gift-v2-extras";
+import { WishChips } from "./wish-chips";
 
 /* -------------------------------------------------------------------------- */
 
@@ -213,7 +94,7 @@ function Reveal({ token }: { token: string }) {
                   <div className="mb-3 rounded-xl bg-white px-3 py-2.5 text-left text-sm ring-1 ring-line/50">
                     <p className="text-[10px] font-semibold tracking-[0.2em] text-muted uppercase">Mail the gift to</p>
                     <p className="mt-0.5 whitespace-pre-wrap">{match.ship_to}</p>
-                    <p className="mt-1 text-[11px] text-muted">{match.recipient_name} is joining from afar. Only you can see this address.</p>
+                    <p className="mt-1 text-[11px] text-muted">Only you can see this address.</p>
                   </div>
                 )}
                 {match.wishlist.length ? (
@@ -223,6 +104,7 @@ function Reveal({ token }: { token: string }) {
                         <Icon name="star" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gold" />
                         <span className="min-w-0 flex-1">
                           <span className="block leading-snug break-words">{w.label}</span>
+                          {w.note && <span className="block text-xs text-muted">{w.note}</span>}
                           {w.url && (
                             <a
                               href={w.url}
@@ -240,7 +122,7 @@ function Reveal({ token }: { token: string }) {
                   </ul>
                 ) : (
                   <p className="rounded-xl bg-parchment/70 px-4 py-3 text-sm text-muted">
-                    {match.recipient_name} hasn&apos;t added a wishlist yet. Check back closer to the party.
+                    {match.recipient_name} hasn&apos;t added a wish list yet. A good guess is fine, or ask them a question below.
                   </p>
                 )}
                 <button type="button" onClick={() => setFlipped(false)} className="mt-4 text-xs font-semibold text-muted hover:text-berry">
@@ -258,7 +140,7 @@ function Reveal({ token }: { token: string }) {
 
 /* -------------------------------------------------------------------------- */
 
-function ShippingForm({ token, initial }: { token: string; initial: string | null }) {
+function ShippingForm({ token, initial, hint }: { token: string; initial: string | null; hint?: string }) {
   const [value, setValue] = useState(initial ?? "");
   const [saved, setSaved] = useState(initial ?? "");
   const [pending, startTransition] = useTransition();
@@ -293,7 +175,7 @@ function ShippingForm({ token, initial }: { token: string; initial: string | nul
       </label>
       <p className="mt-1.5 flex items-start gap-1.5 text-xs text-muted">
         <Icon name="lock" className="mt-0.5 h-3 w-3 shrink-0" />
-        Since you&apos;re joining from afar, your Secret Santa can mail your gift. Only the person who draws you sees this, after names are locked. Your host doesn&apos;t.
+        {hint ?? "Since you're joining from afar, your Secret Santa can mail your gift. Only the person who draws you sees this, after names are locked. Your host doesn't."}
       </p>
       <button type="submit" disabled={pending || !dirty} className="btn btn-sm btn-outline mt-3">
         {pending ? "Saving…" : saved && !value.trim() ? "Remove address" : "Save address"}
@@ -308,9 +190,16 @@ export function GiftSection({
   rsvpStatus,
   hostName,
   remote = false,
+  v2 = null,
+  category = "christmas",
+  partyDate = null,
 }: {
+  partyDate?: string | null;
   token: string;
   gift: PublicGift;
+  /** v6.6 gift exchange extras (GIFT_V2 on and a join-by date set). */
+  v2?: InviteGiftV2 | null;
+  category?: string;
   /** Guest is joining from afar (virtual): offer a private shipping address. */
   remote?: boolean;
   rsvpStatus: RsvpStatus;
@@ -322,6 +211,16 @@ export function GiftSection({
   const eligible = rsvpStatus === "accepted" || rsvpStatus === "tentative";
   const budget = formatBudget(gift.budget, gift.currency);
   const host = hostFirstName(hostName) ?? "Your host";
+  const word = giftName(category, true);
+  const title = giftName(category);
+  const santa = word === "Secret Santa" ? "Secret Santa" : "gift giver";
+  const mailing = v2?.handoff === "mail";
+  // v6.6: who is asked for a mailing address depends on how gifts are handed over.
+  const askAddress = v2 ? v2.handoff === "mail" || v2.handoff === "mixed" : remote;
+  const addressHint = v2
+    ? `Mailing address${v2.handoff === "mail" ? "" : " (optional)"}. Only your ${santa} will see this, and only after names are drawn. It's deleted 30 days after the party.`
+    : undefined;
+  const drawDay = v2?.join_by ? longDay(addDays(v2.join_by, 1)) : null;
   // Server truth wins after a refresh (e.g. a decline removes the opt-in).
   const joined = eligible && (pending ? optIn : gift.opt_in);
 
@@ -335,23 +234,24 @@ export function GiftSection({
         toast(result.error, "error");
         return;
       }
-      toast(next ? "You're in the Secret Santa" : "You've left the Secret Santa");
+      toast(next ? `You're in the ${word}` : `You've left the ${word}`);
       router.refresh();
     });
   }
 
   return (
-    <section className="relative overflow-hidden rounded-2xl bg-parchment/70 px-5 py-5 ring-1 ring-gold/40" aria-labelledby="ss-title">
+    <section id="gift" className="relative scroll-mt-6 overflow-hidden rounded-2xl bg-parchment/70 px-5 py-5 ring-1 ring-gold/40" aria-labelledby="ss-title">
       <div className="flex items-start gap-3">
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-berry text-cream shadow-sm">
           <Icon name="gift" className="h-5 w-5" />
         </span>
         <div className="min-w-0 flex-1">
           <h2 id="ss-title" className="font-display text-xl font-semibold text-pine">
-            Secret Santa
+            {title}
           </h2>
           <p className="text-sm text-muted">
             {budget ? `Gifts up to ${budget}` : "A gift swap"}
+            {v2?.handoff === "mail" && partyDate ? ` · mail by ${monthDay(mailByDate(partyDate))}` : ""}
             {gift.note ? ` · ${gift.note}` : ""}
           </p>
         </div>
@@ -359,17 +259,47 @@ export function GiftSection({
 
       {gift.locked ? (
         gift.has_match ? (
-          <Reveal token={token} />
+          <>
+            <Reveal token={token} />
+            {v2 && (
+              <>
+                <GiftMarks
+                  token={token}
+                  mailing={mailing}
+                  iHaveGift={v2.i_have_gift}
+                  hasSanta={v2.has_santa}
+                  arrived={v2.my_gift_arrived}
+                  giftWord={santa}
+                />
+                <GiftQuestions
+                  token={token}
+                  askGiftee
+                  withGiftee={v2.with_giftee}
+                  withSanta={v2.with_santa}
+                  hasSanta={v2.has_santa}
+                  giftWord={santa}
+                />
+              </>
+            )}
+          </>
         ) : (
           <p className="mt-4 rounded-xl bg-white/70 px-4 py-3 text-sm text-muted">
-            Names have been drawn. You&apos;re not in this year&apos;s Secret Santa, but there&apos;s plenty of cocoa.
+            Names have been drawn. You&apos;re not in this year&apos;s {word}, but there&apos;s plenty of cocoa.
           </p>
         )
+      ) : v2?.excluded ? (
+        <p className="mt-4 rounded-xl bg-white/70 px-4 py-3 text-sm text-muted">
+          {host === "Your host" ? "Your host is" : `${host} is`} running this {word} without you. If that&apos;s a mistake, just ask.
+        </p>
+      ) : v2 && v2.closed && !joined ? (
+        <p className="mt-4 rounded-xl bg-white/70 px-4 py-3 text-sm text-muted">
+          Joining the {word} closed on {monthDay(v2.join_by)}. Want in? Ask {host === "Your host" ? "your host" : host}.
+        </p>
       ) : !eligible ? (
         <p className="mt-4 rounded-xl bg-white/70 px-4 py-3 text-sm text-muted">
           {rsvpStatus === "declined"
-            ? "Sorry you can't make it. The Secret Santa is for guests who are coming."
-            : "Reply that you’re coming (in person or virtually) to join the Secret Santa."}
+            ? `Sorry you can't make it. The ${word} is for guests who are coming.`
+            : `Reply that you're coming (in person or online) to join the ${word}${v2?.join_by ? ` by ${longDay(v2.join_by)}` : ""}.`}
         </p>
       ) : (
         <>
@@ -378,15 +308,17 @@ export function GiftSection({
             role="switch"
             aria-checked={joined}
             onClick={toggle}
-            disabled={pending}
+            disabled={pending || (v2?.closed ?? false)}
             className="mt-4 flex w-full items-center gap-4 rounded-2xl bg-white px-4 py-3.5 text-left ring-1 ring-line/70 transition hover:ring-gold disabled:opacity-70"
           >
             <span className="min-w-0 flex-1">
-              <span className="block text-[15px] font-semibold text-pine">{joined ? "You're in!" : "Join the Secret Santa"}</span>
+              <span className="block text-[15px] font-semibold text-pine">{joined ? `You're in the ${word}` : `Join the ${word}`}</span>
               <span className="block text-xs text-muted">
-                {gift.participants > 0
-                  ? `${gift.participants} ${gift.participants === 1 ? "person has" : "people have"} joined. ${host} draws names soon.`
-                  : `${host} draws names once everyone's in.`}
+                {v2
+                  ? `${v2.people} ${v2.people === 1 ? "person is" : "people are"} in so far.${v2.join_by ? ` Join by ${monthDay(v2.join_by)}.` : ""}${joined && v2.added_by_host ? ` ${host === "Your host" ? "Your host" : host} added you. Untick if you'd rather not.` : ""}`
+                  : gift.participants > 0
+                    ? `${gift.participants} ${gift.participants === 1 ? "person has" : "people have"} joined. ${host} draws names soon.`
+                    : `${host} draws names once everyone's in.`}
               </span>
             </span>
             <span className={`relative inline-flex h-7 w-12 shrink-0 rounded-full transition ${joined ? "bg-pine" : "bg-line/70"}`}>
@@ -395,16 +327,24 @@ export function GiftSection({
           </button>
           {joined && (
             <p className="mt-3 text-xs text-muted">
-              {gift.delivery === "automatic"
-                ? `You'll get your match by email or text about ${gift.send_days_before} days before the party, and you can always reveal it here.`
-                : "Come back here after names are drawn to see who you're shopping for."}
+              {v2
+                ? v2.closed || gift.drawn
+                  ? "Joining has closed. Names are drawn soon. We'll email you."
+                  : drawDay && v2.auto_draw
+                    ? `Names are drawn on ${drawDay}. We'll email you.`
+                    : `${host} draws names after ${v2.join_by ? monthDay(v2.join_by) : "everyone joins"}. We'll email you.`
+                : gift.delivery === "automatic"
+                  ? `You'll get your match by email or text about ${gift.send_days_before} days before the party, and you can always reveal it here.`
+                  : "Come back here after names are drawn to see who you're shopping for."}
             </p>
           )}
         </>
       )}
 
-      {joined || (gift.locked && gift.has_match) ? <WishlistEditor token={token} initial={gift.wishlist} /> : null}
-      {joined && remote ? <ShippingForm token={token} initial={gift.shipping_address} /> : null}
+      {(joined || (gift.locked && gift.has_match)) && (v2 ? v2.wishlists : true) ? (
+        <WishChips token={token} initial={gift.wishlist} budget={gift.budget} currency={gift.currency} category={category} giftWord={santa} />
+      ) : null}
+      {joined && askAddress ? <ShippingForm token={token} initial={gift.shipping_address} hint={addressHint} /> : null}
     </section>
   );
 }

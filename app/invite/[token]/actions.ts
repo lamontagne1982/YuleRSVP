@@ -9,13 +9,16 @@ import { CONSENT_LABEL, CONSENT_VERSION, optInWelcomeSms, toUsE164 } from "@/lib
 import { createJobClient } from "@/lib/supabase/job";
 import { createClient } from "@/lib/supabase/server";
 import { normalizeWishUrl } from "@/lib/gift";
+import { ideaById, MAX_WISHES } from "@/lib/gift-ideas";
+import { sendQuestionNotice } from "@/lib/messaging/gift-sends";
+import { isUuid } from "@/lib/validation";
 import { isSchemaOutdated } from "@/lib/db-error";
 import type { PublicRsvpResult, RsvpPick, SecretSantaMatch, WishlistItem } from "@/lib/types";
 
 const PICKS: readonly RsvpPick[] = ["in_person", "virtual", "declined"];
 
 /**
- * Guest RSVP: Coming in person / Joining virtually / Can't make it.
+ * Guest RSVP: Coming in person / Joining online / Can't make it.
  * Uses respond_to_invite (migration 003). On an older database it falls back to
  * the original submit_public_rsvp for in person / can't make it.
  */
@@ -99,7 +102,7 @@ export async function setGiftOptIn(token: string, optIn: boolean): Promise<Guest
 
 export async function saveWishlist(token: string, items: WishlistItem[]): Promise<GuestResult<WishlistItem[]>> {
   if (badToken(token)) return { data: null, error: "Invite not found." };
-  if (!Array.isArray(items) || items.length > 10) return { data: null, error: "Keep your wishlist to 10 items." };
+  if (!Array.isArray(items) || items.length > MAX_WISHES) return { data: null, error: `Keep your wish list to ${MAX_WISHES} items.` };
 
   const cleaned: WishlistItem[] = [];
   for (const item of items) {
@@ -109,7 +112,10 @@ export async function saveWishlist(token: string, items: WishlistItem[]): Promis
     if (label.length > 200) return { data: null, error: "Each wish can be up to 200 characters." };
     const url = rawUrl.trim() ? normalizeWishUrl(rawUrl) : null;
     if (rawUrl.trim() && !url) return { data: null, error: `That link for "${label}" doesn't look right.` };
-    cleaned.push({ label, url });
+    // v6.6: idea chips carry their catalog id; a short size/color note is optional.
+    const idea = typeof item?.idea_id === "string" && ideaById(item.idea_id) ? item.idea_id : null;
+    const note = typeof item?.note === "string" ? item.note.trim().slice(0, 120) : "";
+    cleaned.push({ label, url, ...(idea ? { kind: "idea" as const, idea_id: idea } : { kind: "custom" as const }), ...(note ? { note } : {}) });
   }
 
   const supabase = await createClient();
@@ -117,6 +123,45 @@ export async function saveWishlist(token: string, items: WishlistItem[]): Promis
   if (error) return { data: null, error: guestError(error) };
   revalidatePath(`/invite/${token}`);
   return { data: (data ?? []) as WishlistItem[], error: null };
+}
+
+/* v6.6 gift exchange: "I've got my gift" / "It arrived", and anonymous questions. */
+
+export async function markGift(token: string, what: "sent" | "received", on: boolean): Promise<GuestResult<boolean>> {
+  if (badToken(token) || (what !== "sent" && what !== "received")) return { data: null, error: "Invite not found." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("gift_mark", { p_token: token, p_what: what, p_on: on === true });
+  if (error) return { data: null, error: guestError(error) };
+  revalidatePath(`/invite/${token}`);
+  return { data: on === true, error: null };
+}
+
+/** Ask the person you're shopping for ("giftee"), or your own Secret Santa ("santa"). Emailed, never texted. */
+export async function askGiftQuestion(token: string, to: "giftee" | "santa", body: string): Promise<GuestResult<boolean>> {
+  if (badToken(token) || (to !== "giftee" && to !== "santa")) return { data: null, error: "Invite not found." };
+  const text = typeof body === "string" ? body.trim() : "";
+  if (!text) return { data: null, error: "Write a question first." };
+  if (text.length > 300) return { data: null, error: "Keep it under 300 characters." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("gift_question_ask", { p_token: token, p_to: to, p_body: text });
+  if (error) return { data: null, error: guestError(error) };
+  const id = data as string | null;
+  if (id) after(() => sendQuestionNotice(id, "asked").catch((e) => console.error("question email", e)));
+  revalidatePath(`/invite/${token}`);
+  return { data: true, error: null };
+}
+
+export async function answerGiftQuestion(token: string, questionId: string, answer: string): Promise<GuestResult<boolean>> {
+  if (badToken(token) || !isUuid(questionId)) return { data: null, error: "Question not found." };
+  const text = typeof answer === "string" ? answer.trim() : "";
+  if (!text) return { data: null, error: "Write an answer first." };
+  if (text.length > 300) return { data: null, error: "Keep it under 300 characters." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("gift_question_answer", { p_token: token, p_question_id: questionId, p_answer: text });
+  if (error) return { data: null, error: guestError(error) };
+  after(() => sendQuestionNotice(questionId, "answered").catch((e) => console.error("answer email", e)));
+  revalidatePath(`/invite/${token}`);
+  return { data: true, error: null };
 }
 
 /** The guest's own match, only after the host locks the draw. */
