@@ -1,0 +1,184 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { ImageResponse } from "next/og";
+import { categoryOf } from "@/lib/occasions";
+import { shareWhen, SHARE_CODE_RE } from "@/lib/share-link";
+import type { SharePreview } from "@/lib/share-link-server";
+import { createJobClient } from "@/lib/supabase/job";
+
+/**
+ * Rich link preview for the shared invite link (iMessage, WhatsApp, Android
+ * Messages). Public, no sign-in, no guest data: host short name, event, date
+ * and time, a festive motif in the card's occasion colors, and the domain.
+ */
+export const alt = "Party invitation on YuleRSVP";
+export const size = { width: 1200, height: 630 };
+export const contentType = "image/png";
+
+const CREAM = "#f7f1e3";
+const PINE = "#1a3a2a";
+const GOLD = "#c9a227";
+
+async function preview(code: string): Promise<SharePreview | null> {
+  if (!SHARE_CODE_RE.test(code)) return null;
+  try {
+    const { data } = await createJobClient().rpc("get_share_preview", { p_code: code });
+    return (data as SharePreview | null) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function Motif({ category, accent }: { category: string; accent: string }) {
+  const s = { width: 360, height: 360 };
+  if (category === "birthday") {
+    return (
+      <svg {...s} viewBox="0 0 300 300">
+        <path d="M95 165 Q110 220 150 280 M150 150 Q150 220 150 280 M210 160 Q190 220 150 280" stroke={CREAM} strokeOpacity="0.6" strokeWidth="2" fill="none" />
+        <ellipse cx="95" cy="110" rx="48" ry="58" fill={accent} />
+        <ellipse cx="210" cy="105" rx="48" ry="58" fill={GOLD} />
+        <ellipse cx="152" cy="85" rx="52" ry="62" fill={CREAM} />
+        <circle cx="80" cy="90" r="9" fill={CREAM} fillOpacity="0.5" />
+      </svg>
+    );
+  }
+  if (category === "new_year") {
+    const burst = (cx: number, cy: number, r: number, c: string) =>
+      Array.from({ length: 12 }, (_, k) => {
+        const a = (k * Math.PI) / 6;
+        return <line key={`${cx}-${k}`} x1={cx + Math.cos(a) * r * 0.3} y1={cy + Math.sin(a) * r * 0.3} x2={cx + Math.cos(a) * r} y2={cy + Math.sin(a) * r} stroke={c} strokeWidth="5" strokeLinecap="round" />;
+      });
+    return (
+      <svg {...s} viewBox="0 0 300 300">
+        {burst(110, 110, 80, GOLD)}
+        {burst(210, 190, 60, CREAM)}
+        {burst(90, 225, 40, accent)}
+      </svg>
+    );
+  }
+  if (category === "hanukkah") {
+    return (
+      <svg {...s} viewBox="0 0 300 300">
+        <rect x="40" y="230" width="220" height="14" rx="7" fill={GOLD} />
+        <rect x="143" y="245" width="14" height="40" fill={GOLD} />
+        {Array.from({ length: 9 }, (_, k) => {
+          const x = 48 + k * 25.5;
+          const tall = k === 4;
+          return (
+            <g key={k}>
+              <rect x={x - 5} y={tall ? 120 : 145} width="10" height={tall ? 110 : 85} rx="3" fill={CREAM} />
+              <ellipse cx={x} cy={tall ? 108 : 133} rx="7" ry="11" fill={GOLD} />
+            </g>
+          );
+        })}
+      </svg>
+    );
+  }
+  if (category === "thanksgiving") {
+    return (
+      <svg {...s} viewBox="0 0 300 300">
+        <ellipse cx="150" cy="190" rx="95" ry="70" fill={accent} />
+        <ellipse cx="150" cy="190" rx="40" ry="70" fill="#b8642c" />
+        <rect x="143" y="105" width="14" height="30" rx="4" fill={GOLD} />
+        <ellipse cx="190" cy="105" rx="34" ry="14" fill={GOLD} transform="rotate(-25 190 105)" />
+      </svg>
+    );
+  }
+  if (category === "general") {
+    const bulbs = [40, 85, 130, 175, 220, 265];
+    return (
+      <svg {...s} viewBox="0 0 300 300">
+        <path d="M10 110 Q150 200 290 110" stroke={CREAM} strokeOpacity="0.7" strokeWidth="3" fill="none" />
+        {bulbs.map((x, k) => {
+          const y = 110 + Math.sin((x / 300) * Math.PI) * 45;
+          return <ellipse key={x} cx={x} cy={y + 22} rx="12" ry="17" fill={[GOLD, accent, CREAM][k % 3]} />;
+        })}
+      </svg>
+    );
+  }
+  // Christmas: tree, star, ornaments, snow.
+  return (
+    <svg {...s} viewBox="0 0 300 300">
+      {[[40, 60], [250, 40], [270, 200], [30, 230], [210, 270], [80, 140]].map(([x, y]) => (
+        <circle key={`${x}-${y}`} cx={x} cy={y} r="5" fill={CREAM} fillOpacity="0.7" />
+      ))}
+      <polygon points="150,55 215,165 85,165" fill="#2f6b4b" />
+      <polygon points="150,100 235,230 65,230" fill="#3c7d59" />
+      <rect x="137" y="230" width="26" height="34" fill="#6b4423" />
+      <polygon points="150,28 158,48 180,48 162,60 169,81 150,68 131,81 138,60 120,48 142,48" fill={GOLD} />
+      <circle cx="125" cy="150" r="9" fill={accent} />
+      <circle cx="172" cy="135" r="8" fill={GOLD} />
+      <circle cx="110" cy="205" r="9" fill={GOLD} />
+      <circle cx="160" cy="190" r="10" fill={accent} />
+      <circle cx="200" cy="212" r="8" fill={CREAM} />
+    </svg>
+  );
+}
+
+type OgFont = { name: string; data: Buffer; weight: 500 | 600 | 700; style: "normal" };
+
+/**
+ * The preview fonts ship in assets/og. `new URL(..., import.meta.url)` makes the
+ * bundler copy them next to the route (so they're deployed); the process.cwd()
+ * path is a fallback for local runs. If neither works, the image still renders
+ * with the built-in font rather than failing.
+ */
+async function loadFonts(): Promise<OgFont[]> {
+  const files = [
+    { name: "Fraunces", file: "fraunces-600.ttf", weight: 600 as const, url: new URL("../../../assets/og/fraunces-600.ttf", import.meta.url) },
+    { name: "Inter", file: "inter-500.ttf", weight: 500 as const, url: new URL("../../../assets/og/inter-500.ttf", import.meta.url) },
+    { name: "Inter", file: "inter-700.ttf", weight: 700 as const, url: new URL("../../../assets/og/inter-700.ttf", import.meta.url) },
+  ];
+  const out: OgFont[] = [];
+  for (const f of files) {
+    const data = await readFile(f.url).catch(() => readFile(join(process.cwd(), "assets/og", f.file))).catch(() => null);
+    if (data) out.push({ name: f.name, data, weight: f.weight, style: "normal" });
+  }
+  return out;
+}
+
+export default async function Image({ params }: { params: Promise<{ code: string }> }) {
+  const { code } = await params;
+  const p = await preview(code);
+  const fonts = await loadFonts();
+
+  const on = p?.enabled === true ? p : null;
+  const cat = categoryOf(on?.category);
+  const headline = on ? (on.host_short ? `${on.host_short} invited you` : "You're invited") : "You're invited";
+  const event = on ? on.title : "A party on YuleRSVP";
+  const when = on ? shareWhen(on.party_date, on.party_time) : null;
+
+  return new ImageResponse(
+    (
+      <div style={{ width: "100%", height: "100%", display: "flex", background: CREAM, fontFamily: "Inter" }}>
+        <div style={{ width: 430, height: "100%", display: "flex", alignItems: "center", justifyContent: "center", background: PINE, position: "relative" }}>
+          <div style={{ position: "absolute", top: 24, left: 24, right: 24, bottom: 24, border: `2px solid ${GOLD}`, borderRadius: 28, opacity: 0.55, display: "flex" }} />
+          <Motif category={cat.id} accent={cat.theme.accent} />
+        </div>
+        <div style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "center", padding: "56px 64px", color: PINE }}>
+          <div style={{ display: "flex", fontSize: 24, fontWeight: 700, letterSpacing: 4, color: cat.theme.accent, textTransform: "uppercase" }}>
+            {cat.eyebrow}
+          </div>
+          <div style={{ display: "flex", marginTop: 18, fontFamily: "Fraunces", fontSize: headline.length > 22 ? 62 : 74, lineHeight: 1.05 }}>{headline}</div>
+          <div style={{ display: "flex", marginTop: 22, fontSize: 36, fontWeight: 500, color: "#2d5c45" }}>
+            {event.length > 48 ? `${event.slice(0, 46)}…` : event}
+          </div>
+          {when && (
+            <div style={{ display: "flex", alignItems: "center", marginTop: 26 }}>
+              <div style={{ display: "flex", background: PINE, color: CREAM, borderRadius: 999, padding: "12px 26px", fontSize: 28, fontWeight: 700 }}>{when}</div>
+            </div>
+          )}
+          <div style={{ display: "flex", marginTop: "auto", paddingTop: 30, alignItems: "center", fontSize: 24, color: "#4a5748" }}>
+            <div style={{ display: "flex", width: 14, height: 14, borderRadius: 7, background: GOLD, marginRight: 12 }} />
+            yulersvp.com
+          </div>
+        </div>
+      </div>
+    ),
+    {
+      ...size,
+      fonts,
+      headers: { "Cache-Control": "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400" },
+    },
+  );
+}

@@ -47,14 +47,17 @@ let them overwrite the files that already exist. They replace `app/layout.tsx` a
    changing it.
 
 5. SQL. On an existing database, run these once each in the Supabase SQL Editor,
-   in order. Each is safe to re-run:
-   1. `migrations/002_v4.sql` (skip if you already ran it)
+   in order (skip any you already ran). Each is safe to re-run:
+   1. `migrations/002_v4.sql`
    2. `migrations/003_v5.sql` (usernames, in-person/virtual RSVPs, virtual room time)
+   3. `migrations/004_v6.sql` (invite types, occasions, email/text preferences)
+   4. `migrations/006_v6.3.sql` (site-wide text opt-in; `005_v6.2.sql` is now an empty placeholder)
+   5. `migrations/007_v6.4.sql` (shared invite link, add-me requests, link activity)
 
-   `003` stops with "run migrations/002_v4.sql first" if 002 is missing, and changes
-   nothing. A brand-new database can run `schema.sql` instead. It's the same end state.
+   Each file stops with "run migrations/… first" if the one before it is missing, and
+   changes nothing. A brand-new database can run `schema.sql` instead. It's the same end state.
    Until you run them, the app shows a "One more step: update the database" panel
-   instead of crashing.
+   (or, for 007, an "Invite link" note on the card page) instead of crashing.
 
 6. Supabase > Authentication > URL Configuration:
 
@@ -104,6 +107,7 @@ unknown rules. Everything else builds unchanged on 15.5 (checked with 15.5.29).
 | `/cards/[id]/edit` | Edit everything on a card, including time zone, end time, gift exchange, and how people gather: **In person** (address) and/or **Add a virtual gathering** (with when the room opens) |
 | `/cards/[id]/live` | Host live room: join as yourself or as the **Party cam** (rear camera, shown big to everyone); mute one or everyone, spotlight, lower hands, remove, lock |
 | `/invite/[token]` | Public guest page: wax-sealed envelope that opens to the real card (or the card directly), live countdown, **Coming in person / Joining virtually / Can't make it** with a note (choices match the host's format), grab bag or Secret Santa (opt in, wishlist, reveal), a "Your seat" block with **Join the gathering** for virtual guests (active when the room opens) and Test camera & mic, an optional **Get texts about parties** checkbox (unchecked) with a mobile number, right below the RSVP buttons, Track Santa |
+| `/i/[code]` | **v6.4 shared invite link** (one per card, from **Copy invite link** on the card page). Rich link preview (`opengraph-image` / `twitter-image`, "Daniel L. invited you"), then one field: phone or email. A match on the card's guest list opens that guest's own `/invite/[token]`; no match offers **Try a different number or email** or **Ask Daniel to add me** (a request the host approves or dismisses on the card page or dashboard). Rate-limited; shows no guest data |
 | `/invite/[token]/live` | Guest live room: lobby with camera/mic preview and an optional name tag ("Grandma · Boston"), then the room: gallery (paged: 6/9/16 per page) or speaker view, raise hand, reactions, chat, people list |
 | `/optout/[token]` | Guest preferences: unsubscribe from emails, turn off texts, erase my details |
 | `/privacy`, `/terms`, `/sms-terms` | Legal pages (placeholder text marked for legal review) |
@@ -111,6 +115,23 @@ unknown rules. Everything else builds unchanged on 15.5 (checked with 15.5.29).
 | `/api/live/token` | Issues LiveKit tokens (guest by invite token, host by session) |
 | `/api/cron/gift-reminders` | Daily Vercel Cron: Secret Santa match and reminder emails (never texts) |
 | `/santa` | Christmas Eve Santa tracker: 3D globe, live position, nine reindeer. `?from=/invite/<token>` adds a "Back to your invitation" link |
+
+## Shared invite link (v6.4)
+
+Each card gets one short link, `https://www.yulersvp.com/i/<code>` (10 random
+characters). The host copies it from **Invite link** on the card page, can make a
+**New link** (the old one stops working) or **Turn off link**. Guests confirm a
+phone or email; the server (`share_confirm`, a security-definer function that
+needs `CRON_SECRET`) matches it against that card's guests only: email
+case-insensitively (Gmail dots and +tags ignored), phone as E.164 against the
+contact's phone and the guest's texting number. One match goes straight to that
+guest's invitation; a shared household phone shows a short "Which invitation is
+yours?" list (first name + initial). Tries are limited to 10 per visitor and 60
+per link per 15 minutes; add-me requests to 5 per visitor and 30 per link per hour,
+deduplicated. **Approve** adds the person to Contacts and the card as a normal
+guest (never opted in to texts). Opens, matches, RSVPs and requests show in
+**Activity** on the card page and dashboard, next to emails and texts. Needs
+`migrations/007_v6.4.sql`.
 
 ## Invite types ("Who gets what")
 

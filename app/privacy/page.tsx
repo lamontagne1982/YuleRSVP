@@ -17,6 +17,7 @@ export default function PrivacyPage() {
         <ul className="list-disc space-y-1 pl-5">
           <li><strong>Hosts:</strong> your email, optional username and display name, and the cards, guest lists and contacts you create.</li>
           <li><strong>Guests:</strong> the name, email or phone your host entered; your RSVP and note; a mobile number you give if you choose to join {LEGAL.brand} texts on an invitation page, with the date, time, wording and page of your opt-in; and, only if you add them, a Secret Santa wishlist and a mailing address for gifts.</li>
+          <li><strong>Shared invite links:</strong> if a host shares one link for a party, the phone number or email you type to open it is used only to find your invitation on that host&apos;s guest list. If you ask to be added, your name and that phone or email go to the host as a request. To stop guessing, we keep a keyed one-way hash of your IP address with each try, deleted within a day, and count visits and replies that came through the link (without your IP).</li>
           <li><strong>Video rooms:</strong> audio and video are relayed live to other guests and are not recorded by {LEGAL.brand}.</li>
           <li><strong>Technical:</strong> sign-in cookies and basic server logs needed to run the service.</li>
         </ul>

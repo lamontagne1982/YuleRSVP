@@ -1,7 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { after } from "next/server";
+import { VIA_COOKIE } from "@/lib/share-link";
 import { canText, sendSms, smsConfigured } from "@/lib/messaging/providers";
 import { CONSENT_LABEL, CONSENT_VERSION, optInWelcomeSms, toUsE164 } from "@/lib/messaging/sms-copy";
 import { createJobClient } from "@/lib/supabase/job";
@@ -57,7 +59,19 @@ export async function submitRsvp(
   }
 
   revalidatePath(`/invite/${token}`);
+  await logLinkRsvp(token);
   return { data: data as PublicRsvpResult, error: null };
+}
+
+/** v6.4: an RSVP from someone who arrived through the card's shared link shows in the host's activity. */
+async function logLinkRsvp(token: string) {
+  const secret = process.env.CRON_SECRET;
+  if (!secret) return;
+  if ((await cookies()).get(VIA_COOKIE)?.value !== token) return;
+  after(async () => {
+    const { error } = await createJobClient().rpc("share_log", { p_secret: secret, p_kind: "rsvp", p_code: null, p_token: token, p_ip_hash: null });
+    if (error && !isSchemaOutdated(error)) console.error("share_log rsvp", error);
+  });
 }
 
 /* ----------------------------------------------------------------------------

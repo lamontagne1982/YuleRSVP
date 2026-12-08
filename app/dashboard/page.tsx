@@ -13,6 +13,9 @@ import { suggestUsername } from "@/lib/username";
 import { FlashToast } from "@/components/flash-toast";
 import { HostTour } from "@/components/host-tour";
 import { UsernamePrompt } from "./username-prompt";
+import { ActivityFeed } from "@/components/activity-feed";
+import { ShareRequests } from "@/components/share-requests";
+import { loadActivity } from "@/lib/activity";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -28,10 +31,11 @@ async function Dashboard({ searchParams }: { searchParams: Promise<{ notice?: st
   const { notice, tour } = await searchParams;
   const { supabase, email } = await requireUser();
 
-  const [{ data: profile }, { cards, error }, contactsRes] = await Promise.all([
+  const [{ data: profile }, { cards, error }, contactsRes, activity] = await Promise.all([
     supabase.from("profiles").select("*").maybeSingle<Profile>(),
     listCardsWithTallies(supabase),
     supabase.from("contacts").select("id", { count: "exact", head: true }),
+    loadActivity(supabase, { limit: 12 }),
   ]);
 
   const name = profile?.display_name || email?.split("@")[0] || "there";
@@ -115,6 +119,12 @@ async function Dashboard({ searchParams }: { searchParams: Promise<{ notice?: st
         ))}
       </dl>
 
+      {activity.requests.length > 0 && (
+        <section className="mt-8" id="requests">
+          <ShareRequests requests={activity.requests} showCard />
+        </section>
+      )}
+
       {!allDone && (
         <section className="surface mt-8 overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line/50 bg-cream-50 px-6 py-4">
@@ -180,6 +190,16 @@ async function Dashboard({ searchParams }: { searchParams: Promise<{ notice?: st
           <CardList cards={cards} />
         )}
       </section>
+
+      {activity.items.length > 0 && (
+        <section className="surface mt-10 p-5 sm:p-6" id="activity">
+          <h2 className="font-display text-2xl font-semibold">Recent activity</h2>
+          <p className="mt-1 text-sm text-muted">Emails, texts, RSVPs and invite-link visits across your cards.</p>
+          <div className="mt-3">
+            <ActivityFeed items={activity.items} showCard />
+          </div>
+        </section>
+      )}
     </HostShell>
   );
 }

@@ -1,0 +1,61 @@
+/**
+ * v6.4 shared invite link helpers (safe for client and server).
+ * One link per card: /i/<code>. Guests confirm a phone or email; the server
+ * matches it against that card's existing guest list (share_confirm).
+ */
+
+export type ContactInput =
+  | { kind: "email"; value: string }
+  | { kind: "phone"; value: string; display: string }
+  | { kind: "invalid" };
+
+const EMAIL = /^[^@\s<>"(),;:\\]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;
+
+/** Auto-detect phone vs email. Phones: parens, spaces, dots, hyphens, leading +1/1 are fine. */
+export function detectContact(raw: string): ContactInput {
+  const v = (raw ?? "").trim();
+  if (!v) return { kind: "invalid" };
+  if (v.includes("@")) return EMAIL.test(v) && v.length <= 320 ? { kind: "email", value: v.toLowerCase() } : { kind: "invalid" };
+  if (/[^\d\s().+\-]/.test(v)) return { kind: "invalid" };
+  const digits = v.replace(/\D/g, "");
+  let us: string | null = null;
+  if (digits.length === 10 && /^[2-9]/.test(digits)) us = digits;
+  else if (digits.length === 11 && digits.startsWith("1") && /^[2-9]/.test(digits.slice(1))) us = digits.slice(1);
+  if (us) return { kind: "phone", value: `+1${us}`, display: `(${us.slice(0, 3)}) ${us.slice(3, 6)}-${us.slice(6)}` };
+  if (v.startsWith("+") && digits.length >= 8 && digits.length <= 15) return { kind: "phone", value: `+${digits}`, display: v };
+  return { kind: "invalid" };
+}
+
+/** "Daniel L." -> "Daniel" (for "Ask Daniel to add me"). */
+export function hostFirst(short: string | null | undefined): string {
+  return (short ?? "").trim().split(/\s+/)[0] || "the host";
+}
+
+/** Who to name when the host has no usable name. */
+export function hostLabel(short: string | null | undefined): string {
+  return short?.trim() || "your host";
+}
+
+export const SHARE_CODE_RE = /^[A-Za-z0-9]{8,16}$/;
+
+/** Link preview bots: don't count them as opens. */
+export function isPreviewBot(ua: string | null | undefined): boolean {
+  return /bot|crawl|spider|facebookexternalhit|facebot|whatsapp|telegram|slack|discord|skype|linkedin|embedly|preview|google-?inspection|bingpreview|vkshare|pinterest|redditbot|applebot|twitterbot/i.test(ua ?? "");
+}
+
+/** "Sun, Dec 20 · 7:30 PM" from a Postgres date and optional time (no time-zone shift). */
+export function shareWhen(isoDate: string, time: string | null | undefined): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(isoDate ?? "");
+  if (!m) return isoDate ?? "";
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12));
+  const date = d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+  const t = /^(\d{1,2}):(\d{2})/.exec(time ?? "");
+  if (!t) return date;
+  const h = Number(t[1]);
+  const min = Number(t[2]);
+  const clock = `${h % 12 === 0 ? 12 : h % 12}${min ? `:${String(min).padStart(2, "0")}` : ""} ${h < 12 ? "AM" : "PM"}`;
+  return `${date} · ${clock}`;
+}
+
+/** Cookie set when a guest arrives through the shared link (value: their invite token), so their RSVP shows as "via invite link". */
+export const VIA_COOKIE = "yr_via_link";

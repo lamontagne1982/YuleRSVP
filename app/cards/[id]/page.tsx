@@ -18,6 +18,11 @@ import { HostShell } from "@/components/host-shell";
 import { BulkInviteEmailButton, EmailedStamp, InviteEmailButton } from "@/components/invite-email";
 import { Icon } from "@/components/icons";
 import { LocalTime } from "@/components/local-time";
+import { ActivityFeed } from "@/components/activity-feed";
+import { ShareLinkPanel } from "@/components/share-link-panel";
+import { ShareRequests } from "@/components/share-requests";
+import { loadActivity } from "@/lib/activity";
+import { shareOrigin } from "@/lib/share-link-server";
 import { PageFallback } from "@/components/page-fallback";
 import { PartyCountdown } from "@/components/party-countdown";
 import { RsvpBar, RsvpLegend } from "@/components/rsvp-bar";
@@ -146,7 +151,7 @@ async function CardDetail({ params, searchParams }: PageProps) {
 
   const { supabase, userId, email: hostEmail, signupName } = await requireUser();
 
-  const [cardRes, guestsRes, contactsRes, origin, pairingsRes, sendsRes, inviteTypes, optOutsRes, profileRes, smsRes] = await Promise.all([
+  const [cardRes, guestsRes, contactsRes, origin, pairingsRes, sendsRes, inviteTypes, optOutsRes, profileRes, smsRes, activity] = await Promise.all([
     supabase.from("cards").select("*").eq("id", id).maybeSingle<Card>(),
     supabase
       .from("invitations")
@@ -175,6 +180,7 @@ async function CardDetail({ params, searchParams }: PageProps) {
     supabase.rpc("card_email_opt_outs", { p_card_id: id }),
     supabase.from("profiles").select("display_name, username").eq("id", userId).maybeSingle<{ display_name: string | null; username: string | null }>(),
     supabase.rpc("card_sms_overview", { p_card_id: id }),
+    loadActivity(supabase, { cardId: id, limit: 30 }),
   ]);
 
   if (isSchemaOutdated(cardRes.error) || isSchemaOutdated(guestsRes.error)) {
@@ -192,6 +198,8 @@ async function CardDetail({ params, searchParams }: PageProps) {
   const mailReady = emailConfigured();
   const hostInfo = resolveHostName({ displayName: profileRes.data?.display_name, username: profileRes.data?.username, signupName, email: hostEmail });
 
+  // Short links use the public site URL (NEXT_PUBLIC_SITE_URL) so copied links never point at a preview host.
+  const shareBase = (await shareOrigin()).replace(/\/$/, "");
   const guests = guestsRes.data ?? [];
   const invitedContactIds = new Set(guests.map((g) => g.contact_id));
   const availableContacts = contactsRes.contacts.filter(
@@ -527,6 +535,19 @@ async function CardDetail({ params, searchParams }: PageProps) {
         />
       </div>
 
+      {/* v6.4: one shareable invite link + "add me" requests */}
+      <ShareLinkPanel
+        cardId={card.id}
+        url={card.share_code ? `${shareBase}/i/${card.share_code}` : null}
+        enabled={card.share_enabled !== false}
+        ready={activity.linkReady && Boolean(card.share_code)}
+      />
+      {activity.requests.length > 0 && (
+        <div className="mt-4">
+          <ShareRequests requests={activity.requests} />
+        </div>
+      )}
+
       {/* Guests */}
       <section className="mt-10" id="guests">
         <div className="flex flex-wrap items-end justify-between gap-3">
@@ -721,6 +742,14 @@ async function CardDetail({ params, searchParams }: PageProps) {
       )}
 
       {/* Add guests */}
+      <section id="activity" className="surface mt-8 scroll-mt-24 p-5 sm:p-6">
+        <h2 className="font-display text-2xl font-semibold">Activity</h2>
+        <p className="mt-1 text-sm text-muted">Emails, texts, RSVPs and invite-link visits, newest first.</p>
+        <div className="mt-3">
+          <ActivityFeed items={activity.items} />
+        </div>
+      </section>
+
       <section id="add-guests" className="surface mt-8 scroll-mt-24 p-6">
         <h2 className="font-display text-xl font-semibold">Add guests</h2>
         {contactsRes.contacts.length === 0 ? (

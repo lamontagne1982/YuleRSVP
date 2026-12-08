@@ -37,6 +37,9 @@ export type Contact = {
 
 export type Card = {
   id: string;
+  /** v6.4 shared invite link (/i/<share_code>); missing before migrations/007_v6.4.sql. */
+  share_code?: string | null;
+  share_enabled?: boolean | null;
   owner_id: string;
   title: string;
   design: CardDesign;
