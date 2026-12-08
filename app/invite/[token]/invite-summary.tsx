@@ -25,7 +25,7 @@ export function InviteSummary({ invite }: { invite: PublicInvite }) {
   return (
     <section aria-labelledby="invite-summary" className="rounded-2xl border border-gold/40 bg-white/70 px-5 py-4">
       <p id="invite-summary" className="text-[11px] font-semibold tracking-[0.24em] text-muted uppercase">
-        Your invitation{t.name ? ` · ${t.name}` : ""}
+        Your invitation
       </p>
       <p className="mt-1 font-display text-lg leading-snug text-pine">{headline}</p>
       {!t.in_person && partyHybrid && (

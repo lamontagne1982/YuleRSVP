@@ -11,6 +11,8 @@ import { categoryOf, designLabel, honoreeLine } from "@/lib/occasions";
 import { partyWindow, timeZoneCity } from "@/lib/party-time";
 import type { PublicInvite } from "@/lib/types";
 import { GiftSection } from "./gift-section";
+import { SharedList } from "@/components/shared-items/shared-list";
+import type { SharedItem } from "@/lib/shared-items";
 import { GuestTips, InviteSummary } from "./invite-summary";
 import { RsvpForm } from "./rsvp-form";
 import { SmsOptIn } from "./sms-opt-in";
@@ -20,7 +22,7 @@ import { SmsOptIn } from "./sms-opt-in";
  * already filtered by the guest's invite type on the server: a virtual-only
  * guest's payload has no address at all.
  */
-export function InviteCard({ invite, token }: { invite: PublicInvite; token: string }) {
+export function InviteCard({ invite, token, shared = [] }: { invite: PublicInvite; token: string; shared?: SharedItem[] }) {
   const cat = categoryOf(invite.category);
   const theme = cat.theme;
   const partyWin = partyWindow(invite);
@@ -210,6 +212,16 @@ export function InviteCard({ invite, token }: { invite: PublicInvite; token: str
                 remote={invite.rsvp_status !== "declined" && (!invite.in_person || invite.rsvp_mode === "virtual")}
               />
             </div>
+          )}
+
+          {shared.length > 0 && (
+            <section className="mt-8 border-t border-line/60 pt-6" aria-labelledby="shared-heading" data-testid="shared-section">
+              <h2 id="shared-heading" className="font-display text-xl font-semibold text-pine">
+                Shared during the party
+              </h2>
+              <p className="mt-1 mb-4 text-sm text-muted">Recipes, links and photos from the video room.</p>
+              <SharedList items={shared} token={token} />
+            </section>
           )}
 
           <div className="mt-6 grid gap-3">

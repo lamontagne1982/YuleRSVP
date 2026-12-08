@@ -28,6 +28,9 @@ import { HOST_IDENTITY_PREFIX } from "@/lib/live-config";
 import { PAGE_SIZE, STRIP_SIZE, gridColumns, orderTiles, resolveView, stageIdentity, type Screen, type ViewMode } from "./layout";
 import { ATTR, DockButton, LiveTopBar, REACTIONS, type Reaction } from "./shared";
 import { SidePanel, type ChatLine, type PersonRow } from "./side-panel";
+import { SharedPanel } from "./shared-panel";
+import type { ShareActor } from "@/components/shared-items/share-composer";
+import { SHARED_TOPIC, type SharedItem } from "@/lib/shared-items";
 import { RoomStage, TileView, type ModerateAction } from "./tile";
 
 type Floating = { id: number; emoji: Reaction; x: number; drift: number };
@@ -109,6 +112,7 @@ export function PartyRoom({
   title,
   isHost,
   cardId,
+  inviteToken,
   locked: initialLocked,
   partyCam = false,
   onLeave,
@@ -116,6 +120,8 @@ export function PartyRoom({
   title: string;
   isHost: boolean;
   cardId?: string;
+  /** Guest's invitation token, for shared items. */
+  inviteToken?: string;
   locked: boolean;
   /** This device is the host's party cam (wide shot of the room, rear camera). */
   partyCam?: boolean;
@@ -134,7 +140,13 @@ export function PartyRoom({
   const [locked, setLocked] = useState(initialLocked);
   const [view, setView] = useState<ViewMode>("auto");
   const [page, setPage] = useState(0);
-  const [panel, setPanel] = useState<null | "chat" | "people">(null);
+  const [panel, setPanel] = useState<null | "chat" | "people" | "shared">(null);
+  const [composing, setComposing] = useState(false);
+  const [sharedItems, setSharedItems] = useState<SharedItem[]>([]);
+  const [sharedError, setSharedError] = useState<string | null>(null);
+  const [sharedUnseen, setSharedUnseen] = useState(0);
+  const [focusId, setFocusId] = useState<string | null>(null);
+  const [pages, setPages] = useState<Record<string, number>>({});
   const [seenChat, setSeenChat] = useState(0);
   const [hands, setHands] = useState<Record<string, number>>({});
   const [myHand, setMyHand] = useState(false);
@@ -220,14 +232,132 @@ export function PartyRoom({
     at: m.timestamp,
   }));
   const unread = panel === "chat" ? 0 : Math.max(0, lines.filter((l) => !l.mine).length - seenChat);
-  function openPanel(tab: "chat" | "people") {
+  function openPanel(tab: "chat" | "people" | "shared") {
     if (panel === tab) {
       setPanel(null);
       return;
     }
     setPanel(tab);
+    if (tab === "shared") setSharedUnseen(0);
     if (tab === "chat") setSeenChat(lines.filter((l) => !l.mine).length);
   }
+
+  /* ---- shared during the party (v6.5) ---- */
+  const shareActor = useMemo<ShareActor | null>(
+    () => (isHost && cardId ? { cardId } : inviteToken ? { token: inviteToken } : null),
+    [isHost, cardId, inviteToken],
+  );
+  const shareQuery = shareActor ? ("token" in shareActor ? `token=${encodeURIComponent(shareActor.token)}` : `cardId=${shareActor.cardId}`) : "";
+  const refreshShared = useCallback(async (): Promise<SharedItem[] | null> => {
+    if (!shareQuery) return null;
+    try {
+      const res = await fetch(`/api/shared?${shareQuery}`, { cache: "no-store" });
+      const body = (await res.json().catch(() => ({}))) as { items?: SharedItem[]; error?: string };
+      if (!res.ok) {
+        setSharedError(body.error ?? "Couldn't load shared items.");
+        return null;
+      }
+      setSharedError(null);
+      setSharedItems(body.items ?? []);
+      return body.items ?? [];
+    } catch {
+      return null;
+    }
+  }, [shareQuery]);
+  useEffect(() => {
+    // First load once in the room; later updates arrive on the "shared" data topic.
+    const t = window.setTimeout(() => void refreshShared(), 0);
+    return () => window.clearTimeout(t);
+  }, [refreshShared]);
+  const sharedItemsRef = useRef(sharedItems);
+  useEffect(() => {
+    sharedItemsRef.current = sharedItems;
+  }, [sharedItems]);
+  const panelRef = useRef(panel);
+  useEffect(() => {
+    panelRef.current = panel;
+  }, [panel]);
+  const { send: sendShared } = useDataChannel(SHARED_TOPIC, (msg) => {
+    let op = "";
+    let data: { op?: string; id?: string; page?: number } = {};
+    try {
+      data = JSON.parse(new TextDecoder().decode(msg.payload)) as typeof data;
+      op = data.op ?? "";
+    } catch {
+      return;
+    }
+    if (op === "page") {
+      // The presenter turned a page: follow along, and bring the slides up if nothing else is open.
+      const id = typeof data.id === "string" ? data.id : null;
+      const n = Number(data.page);
+      if (!id || !Number.isInteger(n) || n < 1 || n > 5000) return;
+      setPages((p) => ({ ...p, [id]: n }));
+      if (panelRef.current === null || panelRef.current === "shared") {
+        if (panelRef.current === null) setPanel("shared");
+        setFocusId((f) => f ?? id);
+      }
+      if (!sharedItemsRef.current.some((i) => i.id === id)) void refreshShared();
+      return;
+    }
+    if (op === "remove" && typeof data.id === "string") setFocusId((f) => (f === data.id ? null : f));
+    void refreshShared().then(() => {
+      if (op !== "add") return;
+      const who = msg.from?.name || "Someone";
+      if (panelRef.current === null) {
+        setPanel("shared"); // nothing else open: show it right away
+        setSharedUnseen(0);
+      } else if (panelRef.current !== "shared") {
+        setSharedUnseen((n) => n + 1);
+        toast(`${who} shared something`, "info");
+      }
+    });
+  });
+  const announceShared = useCallback(
+    (op: "add" | "remove" | "page", id: string, page?: number) => {
+      void sendShared(new TextEncoder().encode(JSON.stringify({ op, id, page })), { reliable: true }).catch(() => undefined);
+    },
+    [sendShared],
+  );
+  const turnPage = useCallback(
+    (id: string, page: number) => {
+      setPages((p) => ({ ...p, [id]: page }));
+      announceShared("page", id, page);
+    },
+    [announceShared],
+  );
+  // Someone joins mid-presentation: the presenter re-sends the page they're on.
+  const pagesRef = useRef(pages);
+  useEffect(() => {
+    pagesRef.current = pages;
+  }, [pages]);
+  useEffect(() => {
+    const onJoin = () => {
+      for (const item of sharedItemsRef.current) {
+        const page = pagesRef.current[item.id];
+        if (item.kind === "pdf" && page && (isHost || item.mine)) announceShared("page", item.id, page);
+      }
+    };
+    room.on(RoomEvent.ParticipantConnected, onJoin);
+    return () => {
+      room.off(RoomEvent.ParticipantConnected, onJoin);
+    };
+  }, [room, isHost, announceShared]);
+  const removeShared = useCallback(
+    async (id: string) => {
+      const q = shareActor && "token" in shareActor ? `?token=${encodeURIComponent(shareActor.token)}` : "";
+      const res = await fetch(`/api/shared/${id}${q}`, { method: "DELETE" });
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        toast(body.error ?? "Couldn't remove that", "error");
+        return;
+      }
+      setSharedItems((items) => items.filter((i) => i.id !== id));
+      setFocusId((f) => (f === id ? null : f));
+      announceShared("remove", id);
+      toast("Removed");
+    },
+    [shareActor, announceShared],
+  );
 
   /* ---- tiles ---- */
   const tracks = useTracks([{ source: Track.Source.Camera, withPlaceholder: true }], { onlySubscribed: false });
@@ -443,7 +573,35 @@ export function PartyRoom({
         ))}
       </div>
 
-      {panel && (
+      {panel === "shared" && shareActor && (
+        <SharedPanel
+          actor={shareActor}
+          isHost={isHost}
+          items={sharedItems}
+          loadError={sharedError}
+          composing={composing}
+          onCompose={setComposing}
+          onShared={(id) => {
+            setComposing(false);
+            announceShared("add", id);
+            void refreshShared().then((list) => {
+              // New slides: open them for the presenter and put everyone on page 1.
+              if (list?.some((i) => i.id === id && i.kind === "pdf")) {
+                setFocusId(id);
+                turnPage(id, 1);
+              }
+            });
+            toast("Shared with everyone", "success");
+          }}
+          onRemove={removeShared}
+          onClose={closePanel}
+          focusId={focusId}
+          onFocus={setFocusId}
+          pages={pages}
+          onPage={turnPage}
+        />
+      )}
+      {panel && panel !== "shared" && (
         <SidePanel
           tab={panel}
           onTab={(t) => openPanel(t)}
@@ -497,6 +655,19 @@ export function PartyRoom({
           )}
           <DockButton icon="smile" label="Reactions" onClick={() => setReactionsOpen((o) => !o)} active={!reactionsOpen} pressed={reactionsOpen} />
           <DockButton icon="chat" label="Chat" onClick={() => openPanel("chat")} active={panel !== "chat"} pressed={panel === "chat"} badge={unread} />
+          {shareActor && (
+            <DockButton
+              icon="book"
+              label="Share"
+              onClick={() => {
+                if (panel !== "shared" && sharedItems.length === 0) setComposing(true);
+                openPanel("shared");
+              }}
+              active={panel !== "shared"}
+              pressed={panel === "shared"}
+              badge={sharedUnseen}
+            />
+          )}
           <DockButton icon="users" label="People" onClick={() => openPanel("people")} active={panel !== "people"} pressed={panel === "people"} />
           {isHost && <DockButton icon="micOff" label="Mute everyone" onClick={() => void muteAll()} />}
           {isHost && (

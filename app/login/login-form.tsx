@@ -103,7 +103,8 @@ export function LoginForm() {
   const urlNotice = searchParams.get("notice");
 
   const [mode, setMode] = useState<Mode>(initialMode);
-  const [name, setName] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
   const [username, setUsername] = useState("");
   const [usernameState, setUsernameState] = useState<UsernameState>("idle");
   const [identifier, setIdentifier] = useState("");
@@ -146,7 +147,7 @@ export function LoginForm() {
           setError("Please pick a different username.");
           return;
         }
-        const r = await signUpAction({ name, username, email, password });
+        const r = await signUpAction({ firstName, lastName, username, email, password });
         if (!r.ok) return show(r);
         if (r.kind === "check_email") {
           setCheckEmail(email.trim());
@@ -215,24 +216,42 @@ export function LoginForm() {
       <form onSubmit={onSubmit} className="mt-6 space-y-4" noValidate={mode === "signin"}>
         {mode === "signup" ? (
           <>
-            <label className="field-label">
-              Your name <span className="font-normal text-muted">(shown on invitations)</span>
-              <input
-                type="text"
-                autoComplete="name"
-                value={name}
-                maxLength={80}
-                onChange={(event) => setName(event.target.value)}
-                onBlur={() => {
-                  if (!username && name.trim()) {
-                    const s = suggestUsername(name);
-                    if (s) setUsername(s);
-                  }
-                }}
-                placeholder="Daniel Lamontagne"
-                className="input"
-              />
-            </label>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="field-label">
+                First name
+                <input
+                  type="text"
+                  autoComplete="given-name"
+                  value={firstName}
+                  maxLength={40}
+                  required
+                  onChange={(event) => setFirstName(event.target.value)}
+                  placeholder="Daniel"
+                  className="input"
+                />
+              </label>
+              <label className="field-label">
+                Last name
+                <input
+                  type="text"
+                  autoComplete="family-name"
+                  value={lastName}
+                  maxLength={40}
+                  required
+                  onChange={(event) => setLastName(event.target.value)}
+                  onBlur={() => {
+                    const full = `${firstName} ${lastName}`.trim();
+                    if (!username && full) {
+                      const s = suggestUsername(full);
+                      if (s) setUsername(s);
+                    }
+                  }}
+                  placeholder="Lamontagne"
+                  className="input"
+                />
+              </label>
+            </div>
+            <p className="-mt-2 text-xs text-muted">Shown on your invitations, like &ldquo;Daniel L. invited you&rdquo;.</p>
             <UsernameField value={username} onChange={setUsername} onStateChange={setUsernameState} />
             <label className="field-label">
               Email

@@ -40,6 +40,15 @@ export default function PrivacyPage() {
           help. See the <a href="/sms-terms" className="font-semibold text-berry">SMS Terms</a>.
         </p>
       </LegalSection>
+      <LegalSection title="Things shared during a party">
+        <p>
+          In a virtual gathering, the host and guests can share recipes, notes, links, photos and PDFs (such as slides).
+          They are saved with that party so its host and invited guests can see them later on the invitation; nobody else
+          can. Photos and PDFs are stored privately and are only shown after we check the invitation. The host can remove
+          anything, and you can remove what you shared. Erasing your details from an invitation also removes what you
+          shared there. Please share only what you&apos;re happy for the whole party to see.
+        </p>
+      </LegalSection>
       <LegalSection title="Who we share it with">
         <p>
           Your host sees your reply and note. Secret Santa matches are seen only by the giver; a mailing address you add

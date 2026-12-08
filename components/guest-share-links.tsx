@@ -17,7 +17,9 @@ export function GuestShareLinks({
   cardTitle,
   when,
   phone,
+  locked = false,
 }: {
+  locked?: boolean;
   url: string;
   recipientName: string;
   cardTitle: string;
@@ -32,12 +34,19 @@ export function GuestShareLinks({
       aria-label={`Share ${recipientName}'s invite`}
       className="flex min-w-0 flex-1 divide-x lg:inline-flex lg:flex-none divide-line/60 overflow-hidden rounded-full border border-line/80 bg-white shadow-sm"
     >
-      <CopyButton text={url} label="Copy" className={segment} iconClassName="h-3.5 w-3.5 max-[400px]:hidden" />
+      {locked ? (
+        <span className={`${segment} cursor-not-allowed opacity-50`} title="Add your name above first, so guests know who's inviting them." aria-disabled="true">
+          <Icon name="copy" className="h-3.5 w-3.5 max-[400px]:hidden" />
+          Copy
+        </span>
+      ) : (
+        <CopyButton text={url} label="Copy" className={segment} iconClassName="h-3.5 w-3.5 max-[400px]:hidden" />
+      )}
       <a href={url} target="_blank" rel="noopener noreferrer" className={segment} title="Open the guest's invite">
         <Icon name="external" className="h-3.5 w-3.5 max-[400px]:hidden" />
         Open
       </a>
-      {phone && (
+      {phone && !locked && (
         <a href={smsHref(phone, body)} className={segment} title={`Text ${phone} from your own phone (opens Messages)`}>
           <Icon name="message" className="h-3.5 w-3.5 max-[400px]:hidden" />
           Text

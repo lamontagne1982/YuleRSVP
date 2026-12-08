@@ -139,6 +139,9 @@ export function EmailedStamp({ at, count }: { at: string | null; count: number }
 }
 
 /** Per-guest "Send invite" / "Resend" button. */
+const NEEDS_NAME = "Add your name above first, so guests know who's inviting them.";
+const EMAIL_OFF = "Email sending isn't turned on for this site yet.";
+
 export function InviteEmailButton({
   cardId,
   invitationId,
@@ -147,6 +150,7 @@ export function InviteEmailButton({
   emailed,
   configured,
   optedOut = false,
+  needsName = false,
 }: {
   cardId: string;
   invitationId: string;
@@ -156,13 +160,17 @@ export function InviteEmailButton({
   configured: boolean;
   /** The guest unsubscribed from email: never send (also enforced server-side). */
   optedOut?: boolean;
+  /** v6.5: the host hasn't added their name yet (also enforced server-side). */
+  needsName?: boolean;
 }) {
   const { pending, send } = useSend((key) => sendInvitationEmail(cardId, invitationId, key));
   const [confirming, setConfirming] = useState(false);
-  const tip = optedOut
+  const tip = needsName
+    ? NEEDS_NAME
+    : optedOut
     ? `${name} unsubscribed from YuleRSVP emails. Share their link another way.`
     : !configured
-    ? "Email sending isn't set up yet. Add RESEND_API_KEY to your environment."
+    ? EMAIL_OFF
     : !email
       ? `Add an email address for ${name} on the Contacts page to send this invite.`
       : null;
@@ -211,14 +219,16 @@ export function BulkInviteEmailButton({
   configured: boolean;
   from: string;
   replyTo: string | null;
-  /** The host has no display name: the dialog says so. */
+  /** v6.5: the host has no name yet, so sending waits (also enforced server-side). */
   hostNameMissing?: boolean;
 }) {
   const { pending, send } = useSend((key) => sendInvitationEmailsToUnsent(cardId, key));
   const [confirming, setConfirming] = useState(false);
   const count = recipients.length;
-  const tip = !configured
-    ? "Email sending isn't set up yet. Add RESEND_API_KEY to your environment."
+  const tip = hostNameMissing
+    ? NEEDS_NAME
+    : !configured
+    ? EMAIL_OFF
     : count === 0
       ? "Everyone with an email address already has their invitation."
       : null;
@@ -253,11 +263,6 @@ export function BulkInviteEmailButton({
             </li>
           ))}
         </ul>
-        {hostNameMissing && (
-          <p className="mt-3 rounded-xl bg-parchment px-3 py-2 text-xs text-pine">
-            Your profile has no display name, so guests will see &ldquo;Someone who loves you&rdquo;. You can set it in Account first.
-          </p>
-        )}
         <p className="mt-3 text-xs">
           From <span className="font-medium text-pine">{from}</span>
           {replyTo && (

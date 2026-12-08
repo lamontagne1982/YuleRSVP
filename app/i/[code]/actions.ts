@@ -3,6 +3,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { detectContact, SHARE_CODE_RE, VIA_COOKIE } from "@/lib/share-link";
+import { firstName } from "@/lib/share";
 import { visitorHash } from "@/lib/share-link-server";
 import { createJobClient } from "@/lib/supabase/job";
 
@@ -16,10 +17,12 @@ async function markVia(token: string) {
   (await cookies()).set(VIA_COOKIE, token, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 60 * 24 * 14 });
 }
 
-/** First name + last initial only, for "Which one are you?" when a phone is shared. */
+/** First name + last initial only, for "Which one are you?" when a phone is shared ("Aunt Mabel H.", "Sam W."). */
 function shortName(name: string): string {
+  const first = firstName(name);
   const w = name.trim().split(/\s+/);
-  return w.length > 1 ? `${w[0]} ${w[w.length - 1][0]}.` : w[0];
+  const restCount = w.length - first.split(" ").length;
+  return restCount > 0 ? `${first} ${w[w.length - 1][0].toUpperCase()}.` : first;
 }
 
 export async function confirmSharedLink(code: string, value: string): Promise<ConfirmResult> {
@@ -60,7 +63,7 @@ export async function openChosen(token: string): Promise<void> {
 export async function askToBeAdded(code: string, name: string, value: string): Promise<RequestResult> {
   if (!SHARE_CODE_RE.test(code ?? "")) return { status: "off" };
   const clean = typeof name === "string" ? name.replace(/\s+/g, " ").trim() : "";
-  if (!clean || clean.length > 80) return { status: "invalid_name" };
+  if (!clean || clean.length > 80 || clean.includes("@")) return { status: "invalid_name" };
   if (typeof value !== "string" || detectContact(value).kind === "invalid") return { status: "invalid" };
   const secret = process.env.CRON_SECRET;
   if (!secret || secret.length < 24) return { status: "error" };

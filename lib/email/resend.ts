@@ -79,7 +79,7 @@ function describe(error: { message?: string; name?: string; statusCode?: number 
  * Resend returns the original result instead of sending twice (keys last 24h).
  */
 export async function sendEmail(msg: EmailMessage, idempotencyKey: string): Promise<SendResult> {
-  if (!emailConfigured()) return { ok: false, error: "RESEND_API_KEY is not set" };
+  if (!emailConfigured()) return { ok: false, error: "Email sending isn't turned on" };
   try {
     const { data, error } = await resend().emails.send(toPayload(msg), { idempotencyKey });
     if (error) return { ok: false, error: describe(error) };
@@ -98,7 +98,7 @@ const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  * `messages`. Permissive validation means one bad address doesn't sink the rest.
  */
 export async function sendEmailBatch(messages: EmailMessage[], idempotencyKey: string): Promise<SendResult[]> {
-  if (!emailConfigured()) return messages.map(() => ({ ok: false, error: "RESEND_API_KEY is not set" }));
+  if (!emailConfigured()) return messages.map(() => ({ ok: false, error: "Email sending isn't turned on" }));
   const results: SendResult[] = [];
   for (let start = 0; start < messages.length; start += BATCH_LIMIT) {
     if (start > 0) await pause(600);

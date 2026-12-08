@@ -1,16 +1,18 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
+import { resolveHostName } from "@/lib/host-name";
 import type { Profile } from "@/lib/types";
 
-/** Header link to Account settings: "@username" (or the display name). */
+/** Header link to Account settings: the host's first name (v6.5: never a @handle or email). */
 export async function AccountChip() {
   const supabase = await createClient();
   const { data: claims } = await supabase.auth.getClaims();
   if (!claims?.claims?.sub) return null;
   const { data } = await supabase.from("profiles").select("*").maybeSingle<Profile>();
   const email = typeof claims.claims.email === "string" ? claims.claims.email : "";
-  const label = data?.username ? `@${data.username}` : data?.display_name || email.split("@")[0] || "Account";
-  const initial = (data?.display_name || data?.username || email || "?").trim().charAt(0).toUpperCase();
+  const host = resolveHostName({ firstName: data?.first_name, lastName: data?.last_name, displayName: data?.display_name, username: data?.username, email });
+  const label = host.neutral ? "Account" : host.first;
+  const initial = host.neutral ? "" : host.first.charAt(0).toUpperCase();
   return (
     <Link
       href="/account"
@@ -18,7 +20,7 @@ export async function AccountChip() {
       title="Account settings"
     >
       <span className="flex h-7 w-7 items-center justify-center rounded-full bg-gold/20 text-xs font-semibold text-gold-300">
-        {initial}
+        {initial || <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg>}
       </span>
       <span className="max-w-[9rem] truncate">{label}</span>
     </Link>

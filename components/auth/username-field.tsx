@@ -17,7 +17,7 @@ export function UsernameField({
   onStateChange,
   current,
   label = "Username",
-  hint = "3-20 letters, numbers or underscores. You can sign in with it.",
+  hint = "3-20 letters, numbers or underscores. Only for signing in; guests never see it.",
 }: {
   value: string;
   onChange: (value: string) => void;

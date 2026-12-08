@@ -59,7 +59,7 @@ export function ConfirmForm({ code, host, hostFirst }: { code: string; host: str
     start(async () => {
       const r = await askToBeAdded(code, name, value);
       if (r.status === "sent") setStep("sent");
-      else setError(r.status === "invalid_name" ? "Please add your name (80 characters max)." : r.status === "invalid" ? INVALID : r.status === "limited" ? LIMITED : r.status === "off" ? OFF : ERROR);
+      else setError(r.status === "invalid_name" ? "Please add your name (not an email address)." : r.status === "invalid" ? INVALID : r.status === "limited" ? LIMITED : r.status === "off" ? OFF : ERROR);
     });
   }
 

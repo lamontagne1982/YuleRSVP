@@ -1,7 +1,7 @@
 import { formatBudget } from "@/lib/gift";
 import { formatPartyWhen } from "@/lib/format";
 import { firstName } from "@/lib/share";
-import { publicHostName } from "@/lib/host-name";
+import { hostFirstName, publicHostName } from "@/lib/host-name";
 import { inSentence } from "@/lib/email/invitation-email";
 import type { WishlistItem } from "@/lib/types";
 
@@ -49,7 +49,7 @@ function safeHref(url: string | null): string | null {
 
 /** "the Christmas party", "Maya's 7th birthday", or "Daniel's party" when the card has no title. */
 function partyName(s: DueSend): string {
-  const host = publicHostName(s.host_name);
+  const host = hostFirstName(s.host_name);
   const title = s.title?.trim();
   return title ? inSentence(title) : host ? `${host}'s party` : "the party";
 }

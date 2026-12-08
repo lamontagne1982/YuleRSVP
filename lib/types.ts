@@ -16,6 +16,9 @@ export type Attendance = AttendMode | "tentative" | "declined" | "pending";
 export type Profile = {
   id: string;
   display_name: string | null;
+  /** v6.5 (migration 008): the name guests see. display_name is kept in step by the database. */
+  first_name?: string | null;
+  last_name?: string | null;
   /** Lowercase, unique. Null until chosen (added in migration 003). */
   username?: string | null;
   username_prompt_dismissed_at?: string | null;

@@ -10,6 +10,8 @@ import { inviteContacts } from "@/lib/invitations";
 import { saveInviteTypes } from "@/lib/invite-types-server";
 import { sendAllUnsent, sendOneInvitation } from "@/lib/email/send-invitations";
 import { HOST_SMS_KINDS, hostSendSms, type HostSmsKind } from "@/lib/messaging/host-sms";
+import { loadHostName } from "@/lib/host-profile";
+import { NAME_FIRST } from "@/lib/email/send-invitations";
 import { formString, isUuid } from "@/lib/validation";
 
 export async function addInvitations(
@@ -270,7 +272,8 @@ export async function setGuestInviteType(cardId: string, invitationId: string, t
 export async function sendGuestText(cardId: string, invitationId: string, kind: HostSmsKind): Promise<ActionResult> {
   if (!isUuid(cardId) || !isUuid(invitationId)) return fail("That guest could not be found.");
   if (!HOST_SMS_KINDS.includes(kind)) return fail("Unknown text.");
-  const { supabase } = await requireUser();
+  const { supabase, userId, email, signupName } = await requireUser();
+  if ((await loadHostName(supabase, { userId, email, signupName })).neutral) return fail(NAME_FIRST);
   const outcome = await hostSendSms({ supabase }, invitationId, kind);
   revalidatePath(`/cards/${cardId}`);
   return outcome.ok ? ok(outcome.message) : fail(outcome.error);

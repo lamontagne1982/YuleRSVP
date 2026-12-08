@@ -1,6 +1,6 @@
 "use client";
 
-import { publicHostName } from "@/lib/host-name";
+import { hostFirstName } from "@/lib/host-name";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { Icon } from "@/components/icons";
@@ -25,7 +25,7 @@ export function PreferencesForm({ token, prefs }: { token: string; prefs: GuestP
   const [erased, setErased] = useState(prefs.erased);
   const [confirming, setConfirming] = useState(false);
   const [pending, start] = useTransition();
-  const from = publicHostName(prefs.host_name) ? `${publicHostName(prefs.host_name)}'s` : "this";
+  const from = hostFirstName(prefs.host_name) ? `${hostFirstName(prefs.host_name)}'s` : "this";
 
   function toggleEmail() {
     start(async () => {

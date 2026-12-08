@@ -15,22 +15,32 @@ function Note({ ok, text }: { ok: boolean; text: string }) {
   );
 }
 
+function previewName(first: string, last: string): string {
+  const f = first.trim();
+  if (!f) return "your name";
+  const l = last.trim();
+  return `“${l ? `${f} ${l.charAt(0).toUpperCase()}.` : f}”`;
+}
+
 export function ProfileForm({
-  displayName,
+  firstName,
+  lastName,
   username,
   usernamesReady,
 }: {
-  displayName: string;
+  firstName: string;
+  lastName: string;
   username: string;
   usernamesReady: boolean;
 }) {
   const router = useRouter();
-  const [name, setName] = useState(displayName);
+  const [first, setFirst] = useState(firstName);
+  const [last, setLast] = useState(lastName);
   const [handle, setHandle] = useState(username);
   const [state, setState] = useState<UsernameState>(username ? "available" : "idle");
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
   const [pending, start] = useTransition();
-  const dirty = name !== displayName || handle !== username;
+  const dirty = first !== firstName || last !== lastName || handle !== username;
 
   return (
     <form
@@ -39,7 +49,7 @@ export function ProfileForm({
         event.preventDefault();
         if (state === "taken" || state === "invalid") return;
         start(async () => {
-          const r = await updateProfileAction({ displayName: name, username: usernamesReady ? handle : username });
+          const r = await updateProfileAction({ firstName: first, lastName: last, username: usernamesReady ? handle : username });
           setResult(r);
           if (r.ok) {
             toast("Profile saved");
@@ -48,15 +58,24 @@ export function ProfileForm({
         });
       }}
     >
-      <label className="field-label">
-        Display name
-        <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} autoComplete="name" className="input" />
-      </label>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <label className="field-label">
+          First name
+          <input value={first} onChange={(e) => setFirst(e.target.value)} maxLength={40} autoComplete="given-name" required className="input" />
+        </label>
+        <label className="field-label">
+          Last name
+          <input value={last} onChange={(e) => setLast(e.target.value)} maxLength={40} autoComplete="family-name" className="input" />
+        </label>
+      </div>
+      <p className="-mt-1 text-xs text-muted">
+        Guests see {previewName(first, last)} on link previews and your full name on their own invitation.
+      </p>
       {usernamesReady ? (
         <UsernameField value={handle} onChange={setHandle} onStateChange={setState} current={username || null} />
       ) : (
         <p className="rounded-xl bg-gold/15 px-3.5 py-2.5 text-sm text-gold-900">
-          Usernames turn on after you run <code>migrations/003_v5.sql</code> in Supabase.
+          Usernames aren&apos;t available yet. You can still sign in with your email.
         </p>
       )}
       {result && <Note ok={result.ok} text={result.message} />}

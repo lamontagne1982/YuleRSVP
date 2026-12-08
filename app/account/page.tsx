@@ -35,10 +35,11 @@ async function Account({ searchParams }: PageProps) {
         <div className="space-y-6">
           <section className="surface p-6">
             <h2 className="font-display text-xl font-semibold">Profile</h2>
-            <p className="mt-1 text-sm text-muted">Your name appears on every invitation as the host.</p>
+            <p className="mt-1 text-sm text-muted">Your name appears on every invitation as the host. Your username is only for signing in; guests never see it.</p>
             <div className="mt-5">
               <ProfileForm
-                displayName={data?.display_name ?? ""}
+                firstName={data?.first_name ?? (data && !("first_name" in data) ? (data.display_name ?? "").split(" ")[0] : "")}
+                lastName={data?.last_name ?? (data && !("first_name" in data) ? (data.display_name ?? "").split(" ").slice(1).join(" ") : "")}
                 username={data?.username ?? ""}
                 usernamesReady={usernamesReady}
               />

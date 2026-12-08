@@ -41,7 +41,7 @@ export function RsvpBar({
 /** Legend with counts. "Maybe" only appears when an older reply used it; Virtual only when the card has a gathering. */
 export function RsvpLegend({ counts, showVirtual = true }: { counts: Tally; showVirtual?: boolean }) {
   const rows = SEGMENTS.filter(
-    (s) => (s.key !== "tentative" || counts.tentative > 0) && (s.key !== "virtual" || showVirtual || counts.virtual > 0),
+    (s) => s.key !== "virtual" || showVirtual || counts.virtual > 0,
   );
   return (
     <dl className="grid grid-cols-2 gap-x-6 gap-y-2.5">

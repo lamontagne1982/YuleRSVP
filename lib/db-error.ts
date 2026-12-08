@@ -5,7 +5,7 @@ export function friendlyDbError(
 ): string {
   if (error?.code === "P0001" && error.message) return error.message;
   if (isSchemaOutdated(error)) {
-    return "Your database needs the latest update. In Supabase SQL Editor, run migrations/002_v4.sql and migrations/003_v5.sql (if you haven't), then migrations/004_v6.sql.";
+    return "This needs the site's latest database update. The steps are in the update notes (UPDATE-6.md and later).";
   }
   return fallback;
 }

@@ -1,4 +1,4 @@
-# YuleRSVP: full app files (update 5)
+# YuleRSVP: full app files (update 5, through v6.5)
 
 Drop these files into `~/Documents/yulersvp`, keeping the same folder layout, and
 let them overwrite the files that already exist. They replace `app/layout.tsx` and
@@ -15,6 +15,12 @@ let them overwrite the files that already exist. They replace `app/layout.tsx` a
    ```bash
    npm install @supabase/supabase-js @supabase/ssr livekit-client @livekit/components-react livekit-server-sdk server-only resend three @react-three/fiber d3-geo topojson-client world-atlas
    npm install -D @types/three @types/d3-geo @types/topojson-client
+   ```
+
+   v6.5 adds `pdfjs-dist` (slides and PDFs shared in the video room):
+
+   ```bash
+   npm install pdfjs-dist@6.5.438
    ```
 
    `@react-three/fiber` 9.8.x supports React up to 19.3. If `npm ls react` shows
@@ -115,6 +121,22 @@ unknown rules. Everything else builds unchanged on 15.5 (checked with 15.5.29).
 | `/api/live/token` | Issues LiveKit tokens (guest by invite token, host by session) |
 | `/api/cron/gift-reminders` | Daily Vercel Cron: Secret Santa match and reminder emails (never texts) |
 | `/santa` | Christmas Eve Santa tracker: 3D globe, live position, nine reindeer. `?from=/invite/<token>` adds a "Back to your invitation" link |
+
+## Names guests see (v6.5)
+
+Guests never see a username or an email address as a person's name. Hosts add a first and
+last name at sign-up (or once, from the dashboard or card page, if their account predates
+v6.5). Formats:
+
+- **Daniel Lamontagne** on things addressed to one guest: their invitation, the envelope,
+  the email ("Daniel Lamontagne via YuleRSVP").
+- **Daniel L.** on anything shared or public: link previews ("Daniel L. invited you"), the
+  invite-link page, the video room, shared items.
+- **Daniel** in friendly copy: "Ask Daniel to add me", "Daniel draws names soon",
+  the header chip.
+- No name yet: "Your host" / "You're invited", and email comes from "YuleRSVP". Sending
+  invitations, texting invitations and copying links wait until a name is added, with a short
+  form right there on the card page.
 
 ## Shared invite link (v6.4)
 
@@ -239,6 +261,37 @@ The UI is fully custom: no LiveKit stylesheet, logos or prefabs. Rooms are named
 `yule-<card id>`. Guest tokens can only publish camera and mic, and they expire when
 the party ends.
 
+## Sharing in the video room (v6.5)
+
+The **Share** button in the room's dock opens a sheet with four choices:
+
+- **Recipe**: name, ingredients and steps (one per line). Paste a whole recipe into
+  Ingredients and it's split into name, ingredients and steps for you.
+- **Photo**: a JPEG, PNG or WebP, for example a photo of a recipe card. Shrunk in the
+  browser to about 1600 px, at most 4 MB.
+- **Slides or PDF**: a PDF up to 25 MB, shown page by page right in the room. The person
+  who shared it (or the host) turns the pages and everyone follows; someone who joins late
+  opens on the current page. PowerPoint, Keynote and Google Slides: export as PDF to show it
+  in the room, or share its link.
+- **Link**: opens in a new tab, with an optional note.
+
+Everything is saved to the card: guests find it on their invitation under
+**Shared during the party**, and the host sees it on the card page with **Remove**.
+The host can remove anything; a guest can remove what they shared. Text is stored and
+shown as plain text (no HTML), links must be http(s).
+
+Needs `npm install pdfjs-dist@6.5.438` (renders PDFs in the browser) and
+`migrations/008_v6.5.sql`, which also creates the private `shared-items` Storage bucket
+and its policies. If your project has no Storage, the SQL skips the bucket with a notice:
+recipes, notes and links still work; photos and PDFs don't.
+
+How files are protected: uploads go only to a one-time path the database issues for that
+card (10 minutes); photos are streamed through the app after it checks the invitation, and
+PDFs open through a 10-minute signed link handed out after the same check. Storage paths are
+random and never shown on a page. Removed items stop being readable. Files of removed items
+stay in the bucket (the app has no admin key to delete them); clear them from the Supabase
+Storage page if you like.
+
 ## Setting up email (Resend)
 
 1. Create an account at resend.com and add a **domain** you own (for example
@@ -263,11 +316,11 @@ the official `resend` SDK. Invitations and Secret Santa mail share it.
   line that matches the guest's invite type, Good to know, and a big **Open your
   invitation** button; no raw URL is printed in the body) with a plain-text version.
   It is the only way email leaves the app (there is no "open my mail app" button).
-- **Who it's from.** The From name is the host's name: `"Daniel via YuleRSVP"
-  <invites@yulersvp.com>`. The name comes from the profile display name, then the
-  username, then the sign-up name, and never from an email address; with none, the
-  email says "Someone who loves you" and the card page asks the host to set a name
-  in Account. Replies go to the host's sign-in email (reply-to).
+- **Who it's from.** The From name is the host's full name: `"Daniel Lamontagne via
+  YuleRSVP" <invites@yulersvp.com>`, and the email says "Daniel invited you…". The name
+  comes from the profile's first and last name (v6.5), never from a username or email
+  address. With no name yet, sending waits and the card page asks for it right there.
+  Replies go to the host's sign-in email (reply-to).
 - The button is disabled, with a tooltip, when the contact has no email or Resend
   isn't configured. After a send the row shows **Emailed Dec 5, 1:10 AM** (in your
   own time zone) and the button becomes **Resend**, which asks first.

@@ -28,26 +28,29 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** Checks everything that has nothing to do with a particular guest. */
 function preflight(sendKey: string): { ok: true; siteUrl: string } | { ok: false; error: string } {
   if (!SEND_KEY.test(sendKey)) return { ok: false, error: "Please try again." };
-  if (!emailConfigured()) return { ok: false, error: "Email isn't set up yet: add RESEND_API_KEY to your environment." };
+  if (!emailConfigured()) return { ok: false, error: "Email sending isn't turned on for this site yet." };
   const site = emailSiteUrl();
   return site.ok ? { ok: true, siteUrl: site.url } : site;
 }
+
+/** v6.5: guests should always see who's inviting them, so sending waits for the host's name. */
+export const NAME_FIRST = "Add your first and last name first, so guests know who's inviting them.";
 
 async function loadCard(host: Host, cardId: string) {
   // RLS already limits cards to the signed-in host; the owner check makes it explicit.
   const [{ data: card }, { data: profile }, { data: types, error: typesError }, { data: optOuts, error: optOutError }] = await Promise.all([
     host.supabase.from("cards").select("*").eq("id", cardId).maybeSingle<Card>(),
-    host.supabase.from("profiles").select("display_name, username").eq("id", host.userId).maybeSingle<{ display_name: string | null; username: string | null }>(),
+    host.supabase.from("profiles").select("*").eq("id", host.userId).maybeSingle<{ display_name: string | null; username: string | null; first_name?: string | null; last_name?: string | null }>(),
     host.supabase.from("invite_types").select("*").eq("card_id", cardId).returns<InviteType[]>(),
     host.supabase.rpc("card_email_opt_outs", { p_card_id: cardId }),
   ]);
   if (!card || card.owner_id !== host.userId) return null;
   // Never email without knowing each guest's invite type (it decides who gets the address).
-  if (typesError || !types?.length) return { error: "Couldn't load invite types. Run migrations/004_v6.sql, then try again." } as const;
+  if (typesError || !types?.length) return { error: "Email invitations need the site's latest database update (see the update notes)." } as const;
   // Never email without knowing who unsubscribed.
-  if (optOutError) return { error: "Couldn't check email preferences. Run migrations/004_v6.sql, then try again." } as const;
+  if (optOutError) return { error: "Email invitations need the site's latest database update (see the update notes)." } as const;
   const optedOut = new Set(((optOuts ?? []) as (string | { card_email_opt_outs: string })[]).map((r) => (typeof r === "string" ? r : r.card_email_opt_outs)));
-  const host_ = resolveHostName({ displayName: profile?.display_name, username: profile?.username, signupName: host.signupName, email: host.email });
+  const host_ = resolveHostName({ firstName: profile?.first_name, lastName: profile?.last_name, displayName: profile?.display_name, username: profile?.username, signupName: host.signupName, email: host.email });
   return { card, host: host_, types: types ?? [], optedOut };
 }
 
@@ -112,6 +115,7 @@ export async function sendOneInvitation(host: Host, cardId: string, invitationId
   const loaded = await loadCard(host, cardId);
   if (!loaded) return { ok: false, error: "That card could not be found." };
   if ("error" in loaded && loaded.error) return { ok: false, error: loaded.error };
+  if (loaded.host.neutral) return { ok: false, error: NAME_FIRST };
 
   const { data: guest } = await host.supabase
     .from("invitations")
@@ -145,6 +149,7 @@ export async function sendAllUnsent(host: Host, cardId: string, sendKey: string)
   const loaded = await loadCard(host, cardId);
   if (!loaded) return { ok: false, error: "That card could not be found." };
   if ("error" in loaded && loaded.error) return { ok: false, error: loaded.error };
+  if (loaded.host.neutral) return { ok: false, error: NAME_FIRST };
 
   const { data } = await host.supabase
     .from("invitations")

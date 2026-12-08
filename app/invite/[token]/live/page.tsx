@@ -1,4 +1,4 @@
-import { publicHostName } from "@/lib/host-name";
+import { hostShortName } from "@/lib/host-name";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { LiveParty, LiveUnavailable } from "@/components/live/live-party";
@@ -41,7 +41,7 @@ async function GuestLive({ params }: PageProps) {
     );
   }
 
-  const title = access.title?.trim() || (publicHostName(access.host_name) ? `${publicHostName(access.host_name)}'s party` : "The party");
+  const title = access.title?.trim() || (hostShortName(access.host_name) ? `${hostShortName(access.host_name)}'s party` : "The party");
 
   if (!access.live_room_enabled && access.party_has_room) {
     return (

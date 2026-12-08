@@ -6,10 +6,11 @@ import { isSchemaOutdated } from "@/lib/db-error";
 import { getSiteOrigin } from "@/lib/site";
 import { createClient } from "@/lib/supabase/server";
 import { normalizeUsername, usernameProblem } from "@/lib/username";
+import { cleanNamePart, hostNameProblem } from "@/lib/name-input";
 
 export type AuthResult =
   | { ok: true; kind?: "signed_in" | "check_email" | "sent" }
-  | { ok: false; error: string; code?: "unconfirmed" | "exists" | "username" };
+  | { ok: false; error: string; code?: "unconfirmed" | "exists" | "username" | "name" };
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MIN_PASSWORD = 8;
@@ -80,12 +81,16 @@ export async function checkUsernameAction(username: string): Promise<{ available
 }
 
 export async function signUpAction(input: {
-  name: string;
+  firstName: string;
+  lastName: string;
   username: string;
   email: string;
   password: string;
 }): Promise<AuthResult> {
-  const name = input.name.trim().slice(0, 80);
+  const first = cleanNamePart(input.firstName);
+  const last = cleanNamePart(input.lastName);
+  const nameProblem = hostNameProblem(first, last, { requireLast: true });
+  if (nameProblem) return { ok: false, error: nameProblem, code: "name" };
   const email = input.email.trim().toLowerCase();
   const username = normalizeUsername(input.username);
   if (!EMAIL_PATTERN.test(email)) return { ok: false, error: "Please enter a valid email address." };
@@ -105,7 +110,7 @@ export async function signUpAction(input: {
     options: {
       emailRedirectTo: await confirmUrl("/dashboard"),
       // Read by the profiles trigger (handle_new_user).
-      data: { display_name: name || undefined, username },
+      data: { first_name: first, last_name: last, display_name: `${first} ${last}`, username },
     },
   });
   if (error) {

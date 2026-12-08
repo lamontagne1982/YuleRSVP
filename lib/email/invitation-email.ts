@@ -1,5 +1,5 @@
 import { formatPartyDate, formatPartyTime, formatPartyWhen } from "@/lib/format";
-import { NEUTRAL_HOST } from "@/lib/host-name";
+import { hostFirstName, NEUTRAL_HOST } from "@/lib/host-name";
 import { formatZonedTime, partyWindow, timeZoneAbbreviation, timeZoneCity } from "@/lib/party-time";
 import { categoryOf, designOf, occasionHeadline, type CategoryId } from "@/lib/occasions";
 import { firstName } from "@/lib/share";
@@ -63,8 +63,8 @@ export function greetingName(recipientName: string): string {
 }
 
 function hostLabel(hostName: string | null): { who: string; known: boolean } {
-  const n = hostName?.trim();
-  return n && !n.includes("@") ? { who: firstName(n), known: true } : { who: NEUTRAL_HOST, known: false };
+  const first = hostFirstName(hostName);
+  return first ? { who: first, known: true } : { who: NEUTRAL_HOST, known: false };
 }
 
 /** "Daniel invited you to the Christmas party" (never an email address; neutral phrase when unnamed). */

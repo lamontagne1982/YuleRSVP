@@ -13,6 +13,8 @@ import { suggestUsername } from "@/lib/username";
 import { FlashToast } from "@/components/flash-toast";
 import { HostTour } from "@/components/host-tour";
 import { UsernamePrompt } from "./username-prompt";
+import { HostNameForm } from "@/components/host-name-form";
+import { resolveHostName } from "@/lib/host-name";
 import { ActivityFeed } from "@/components/activity-feed";
 import { ShareRequests } from "@/components/share-requests";
 import { loadActivity } from "@/lib/activity";
@@ -38,7 +40,7 @@ async function Dashboard({ searchParams }: { searchParams: Promise<{ notice?: st
     loadActivity(supabase, { limit: 12 }),
   ]);
 
-  const name = profile?.display_name || email?.split("@")[0] || "there";
+  const host = resolveHostName({ firstName: profile?.first_name, lastName: profile?.last_name, displayName: profile?.display_name, username: profile?.username, email });
   const contactCount = contactsRes.count ?? 0;
   // Only once migration 003 has added usernames, and only until they choose one or say "Not now".
   // First-run tour once migration 004 adds tutorial_done_at (or when replayed from Account).
@@ -93,7 +95,7 @@ async function Dashboard({ searchParams }: { searchParams: Promise<{ notice?: st
   return (
     <HostShell
       eyebrow="Dashboard"
-      title={`Welcome back, ${name}`}
+      title={host.neutral ? "Welcome back" : `Welcome back, ${host.first}`}
       subtitle="Here's how your invitations are doing."
       actions={
         <Link href="/cards/new" className="btn btn-primary">
@@ -104,7 +106,12 @@ async function Dashboard({ searchParams }: { searchParams: Promise<{ notice?: st
     >
       {notice === "welcome" && <FlashToast message="You're all set. Welcome to YuleRSVP!" tone="success" />}
       {showTour && <HostTour initiallyOpen />}
-      {askForUsername && !showTour && <UsernamePrompt suggestion={suggestUsername(profile?.display_name || email || "")} />}
+      {host.neutral && !showTour && (
+        <div className="mb-6">
+          <HostNameForm />
+        </div>
+      )}
+      {askForUsername && !showTour && !host.neutral && <UsernamePrompt suggestion={suggestUsername(profile?.display_name || email || "")} />}
       <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         {stats.map((stat) => (
           <div key={stat.label} className="surface flex items-center gap-4 p-5">

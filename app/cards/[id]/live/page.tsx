@@ -50,12 +50,7 @@ async function HostLive({ params }: PageProps) {
         title={card.title}
         heading="Connect video to go live"
         message={
-          <>
-            Add <code className="rounded bg-white/10 px-1">NEXT_PUBLIC_LIVEKIT_URL</code>,{" "}
-            <code className="rounded bg-white/10 px-1">LIVEKIT_API_KEY</code> and{" "}
-            <code className="rounded bg-white/10 px-1">LIVEKIT_API_SECRET</code> to your environment, then redeploy. The README
-            walks through it.
-          </>
+          <>Video calls aren&apos;t turned on for this site yet. They need the LiveKit settings; the README&apos;s “Video” section has the steps.</>
         }
         backHref={backHref}
         backLabel="Back to card"

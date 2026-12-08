@@ -170,12 +170,12 @@ export function GuestTextsPanel({
 
       {!schemaReady && (
         <div role="note" className="mt-4 rounded-2xl border border-gold/60 bg-parchment px-4 py-3 text-sm text-pine">
-          <strong className="font-semibold">One more step:</strong> run <code>migrations/006_v6.3.sql</code> in the Supabase SQL editor to turn on texting.
+          <strong className="font-semibold">Almost ready:</strong> texting needs the site&apos;s latest database update (see UPDATE-6.3.md).
         </div>
       )}
       {schemaReady && !configured && (
         <div role="note" className="mt-4 rounded-2xl border border-gold/60 bg-parchment px-4 py-3 text-sm text-pine">
-          Texting isn&apos;t set up yet. Add the Twilio settings in Vercel (see README), then redeploy. Email invitations work as usual.
+          Texting isn&apos;t turned on for this site yet (it needs the Twilio settings; the README&apos;s “Texts” section has the steps). Email invitations work as usual.
         </div>
       )}
       {partyOver && (

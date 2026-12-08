@@ -1,5 +1,6 @@
 "use client";
 
+import { hostFirstName } from "@/lib/host-name";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Icon } from "@/components/icons";
@@ -320,7 +321,7 @@ export function GiftSection({
   const [pending, startTransition] = useTransition();
   const eligible = rsvpStatus === "accepted" || rsvpStatus === "tentative";
   const budget = formatBudget(gift.budget, gift.currency);
-  const host = hostName ?? "Your host";
+  const host = hostFirstName(hostName) ?? "Your host";
   // Server truth wins after a refresh (e.g. a decline removes the opt-in).
   const joined = eligible && (pending ? optIn : gift.opt_in);
 

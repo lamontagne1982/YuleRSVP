@@ -5,30 +5,52 @@ import { requireUser } from "@/lib/auth";
 import { authErrorMessage } from "@/lib/auth-messages";
 import { friendlyDbError, isSchemaOutdated } from "@/lib/db-error";
 import { getSiteOrigin } from "@/lib/site";
+import { cleanNamePart, hostNameProblem } from "@/lib/name-input";
 import { normalizeUsername, usernameProblem } from "@/lib/username";
 
 export type AccountResult = { ok: boolean; message: string };
 
-export async function updateProfileAction(input: { displayName: string; username: string }): Promise<AccountResult> {
+/** Save first + last name. Falls back to display_name before migrations/008_v6.5.sql. */
+async function writeName(supabase: Awaited<ReturnType<typeof requireUser>>["supabase"], userId: string, first: string, last: string, extra: Record<string, unknown> = {}) {
+  const res = await supabase.from("profiles").update({ first_name: first, last_name: last || null, ...extra }).eq("id", userId);
+  if (res.error && isSchemaOutdated(res.error)) {
+    return supabase.from("profiles").update({ display_name: [first, last].filter(Boolean).join(" "), ...extra }).eq("id", userId);
+  }
+  return res;
+}
+
+export async function updateProfileAction(input: { firstName: string; lastName: string; username: string }): Promise<AccountResult> {
   const { supabase, userId } = await requireUser();
-  const displayName = input.displayName.trim();
-  if (displayName.length > 80) return { ok: false, message: "Your name is too long (80 characters max)." };
+  const first = cleanNamePart(input.firstName);
+  const last = cleanNamePart(input.lastName);
+  const nameProblem = hostNameProblem(first, last);
+  if (nameProblem) return { ok: false, message: nameProblem };
   const username = normalizeUsername(input.username);
   if (username) {
     const problem = usernameProblem(username);
     if (problem) return { ok: false, message: problem };
   }
-  const { error } = await supabase
-    .from("profiles")
-    .update({ display_name: displayName || null, username: username || null })
-    .eq("id", userId);
+  const { error } = await writeName(supabase, userId, first, last, { username: username || null });
   if (error) {
-    if (isSchemaOutdated(error)) return { ok: false, message: "Run migrations/003_v5.sql in Supabase to turn on usernames." };
+    if (isSchemaOutdated(error)) return { ok: false, message: "We couldn't save your profile yet. Please try again later." };
     if (error.code === "23505") return { ok: false, message: "That username is taken. Please pick another." };
     return { ok: false, message: friendlyDbError(error, "We couldn't save your profile. Please try again.") };
   }
   revalidatePath("/", "layout");
   return { ok: true, message: "Saved" };
+}
+
+/** The inline "What should guests call you?" prompt (dashboard, card page). */
+export async function saveHostNameAction(input: { firstName: string; lastName: string }): Promise<AccountResult> {
+  const { supabase, userId } = await requireUser();
+  const first = cleanNamePart(input.firstName);
+  const last = cleanNamePart(input.lastName);
+  const problem = hostNameProblem(first, last);
+  if (problem) return { ok: false, message: problem };
+  const { error } = await writeName(supabase, userId, first, last);
+  if (error) return { ok: false, message: friendlyDbError(error, "We couldn't save your name. Please try again.") };
+  revalidatePath("/", "layout");
+  return { ok: true, message: `Thanks, ${first}. Guests will see your name on invitations.` };
 }
 
 export async function chooseUsernameAction(username: string): Promise<AccountResult> {
@@ -89,7 +111,7 @@ export async function deleteAccountAction(confirmText: string): Promise<AccountR
   const { supabase } = await requireUser();
   const { data, error } = await supabase.rpc("delete_my_account");
   if (error) {
-    if (isSchemaOutdated(error)) return { ok: false, message: "Run migrations/004_v6.sql in Supabase to turn on account deletion." };
+    if (isSchemaOutdated(error)) return { ok: false, message: "Account deletion needs the site's latest database update (see the update notes)." };
     return { ok: false, message: friendlyDbError(error, "We couldn't delete your account. Please try again.") };
   }
   await supabase.auth.signOut();

@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { isSchemaOutdated } from "@/lib/db-error";
 import { opensMinutes, partyWindow } from "@/lib/party-time";
 import { createClient } from "@/lib/supabase/server";
+import { loadHostName } from "@/lib/host-profile";
 import type { LiveAccess } from "@/lib/types";
 import { isUuid } from "@/lib/validation";
 import { cleanFrom, createLiveToken, isLiveConfigured, liveRoomName, liveServerUrl, HOST_IDENTITY_PREFIX } from "@/lib/live";
@@ -45,7 +46,7 @@ export async function POST(request: NextRequest) {
       .eq("id", body.cardId)
       .maybeSingle();
     if (cardError && isSchemaOutdated(cardError)) {
-      return json({ error: "Your database needs the latest update (migrations 002 and 003).", code: "schema" }, 409);
+      return json({ error: "Video needs the site's latest database update (see the update notes).", code: "schema" }, 409);
     }
     if (!card) return json({ error: "Card not found" }, 404);
     if (!card.live_room_enabled) return json({ error: "Add a virtual gathering to this card first.", code: "disabled" }, 403);
@@ -53,8 +54,9 @@ export async function POST(request: NextRequest) {
     const win = partyWindow(card);
     const ttl = win && win.endsAt > now ? (win.endsAt - now) / 1000 + 3600 : 4 * 3600;
     const partyCam = body.partyCam === true;
-    const { data: profile } = await supabase.from("profiles").select("display_name").eq("id", userId).maybeSingle();
-    const hostName = (profile?.display_name as string | null)?.trim() || "Host";
+    // v6.5: the room shows "Daniel L." (never a username); "Host" if there's no name yet.
+    const host = await loadHostName(supabase, { userId, email: typeof claimsData?.claims?.email === "string" ? claimsData.claims.email : null });
+    const hostName = host.neutral ? "Host" : host.short;
     const token = await createLiveToken({
       room: liveRoomName(card.id),
       // Two host devices (party cam + phone) need different identities.

@@ -109,6 +109,7 @@ export function LiveParty(props: LivePartyProps) {
             title={props.title}
             isHost={isHost}
             cardId={props.cardId}
+            inviteToken={props.inviteToken}
             locked={props.locked}
             partyCam={phase.conn.choices.partyCam}
             onLeave={() => setPhase({ kind: "left", reason: "left" })}

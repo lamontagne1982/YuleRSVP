@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { friendlyDbError, isSchemaOutdated } from "@/lib/db-error";
 import type { ActionResult } from "@/lib/form-state";
 
-const NEEDS_007 = "Run migrations/007_v6.4.sql in Supabase to turn on invite links.";
+const NEEDS_007 = "Invite links are almost ready: the site's database needs its latest update (see UPDATE-6.4.md).";
 
 export function shareDbFail(error: { message?: string; code?: string } | null, fallback: string): ActionResult {
   if (isSchemaOutdated(error)) return { ok: false, message: null, error: NEEDS_007 };

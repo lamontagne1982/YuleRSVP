@@ -33,12 +33,12 @@ const last4 = (phone: string) => `•••${phone.slice(-4)}`;
 export async function hostSendSms(host: Host, invitationId: string, kind: HostSmsKind): Promise<HostSmsOutcome> {
   if (!HOST_SMS_KINDS.includes(kind)) return { ok: false, error: "Unknown text." };
   if (!smsConfigured()) {
-    return { ok: false, error: "Texting isn't set up yet. Add the Twilio settings in Vercel, then redeploy." };
+    return { ok: false, error: "Texting isn't turned on for this site yet." };
   }
 
   const { data, error } = await host.supabase.rpc("sms_host_claim", { p_invitation_id: invitationId, p_kind: kind });
   if (error) {
-    if (isSchemaOutdated(error)) return { ok: false, error: "Run migrations/006_v6.3.sql in Supabase first." };
+    if (isSchemaOutdated(error)) return { ok: false, error: "Texting needs the site's latest database update (see UPDATE-6.3.md)." };
     return { ok: false, error: error.code === "P0001" && error.message ? error.message : "Couldn't send that text. Please try again." };
   }
   const claim = data as Claim;

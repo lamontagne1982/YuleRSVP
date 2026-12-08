@@ -20,8 +20,11 @@ import { Icon } from "@/components/icons";
 import { LocalTime } from "@/components/local-time";
 import { ActivityFeed } from "@/components/activity-feed";
 import { ShareLinkPanel } from "@/components/share-link-panel";
+import { HostNameForm } from "@/components/host-name-form";
 import { ShareRequests } from "@/components/share-requests";
 import { loadActivity } from "@/lib/activity";
+import { listSharedItems } from "@/lib/shared-items-server";
+import { SharedList } from "@/components/shared-items/shared-list";
 import { shareOrigin } from "@/lib/share-link-server";
 import { PageFallback } from "@/components/page-fallback";
 import { PartyCountdown } from "@/components/party-countdown";
@@ -44,8 +47,6 @@ import { effective, typeBadges, type CardOffers } from "@/lib/invite-types";
 import { loadInviteTypes } from "@/lib/invite-types-server";
 import { categoryOf, honoreeLine } from "@/lib/occasions";
 import {
-  DELIVERY_LABELS,
-  DESIGN_LABELS,
   first,
   statusOf,
   tallies,
@@ -151,7 +152,7 @@ async function CardDetail({ params, searchParams }: PageProps) {
 
   const { supabase, userId, email: hostEmail, signupName } = await requireUser();
 
-  const [cardRes, guestsRes, contactsRes, origin, pairingsRes, sendsRes, inviteTypes, optOutsRes, profileRes, smsRes, activity] = await Promise.all([
+  const [cardRes, guestsRes, contactsRes, origin, pairingsRes, sendsRes, inviteTypes, optOutsRes, profileRes, smsRes, activity, sharedRes] = await Promise.all([
     supabase.from("cards").select("*").eq("id", id).maybeSingle<Card>(),
     supabase
       .from("invitations")
@@ -178,9 +179,10 @@ async function CardDetail({ params, searchParams }: PageProps) {
       .returns<(Omit<GiftSendRow, "guest"> & { invitation_id: string })[]>(),
     loadInviteTypes(supabase, id),
     supabase.rpc("card_email_opt_outs", { p_card_id: id }),
-    supabase.from("profiles").select("display_name, username").eq("id", userId).maybeSingle<{ display_name: string | null; username: string | null }>(),
+    supabase.from("profiles").select("*").eq("id", userId).maybeSingle<{ display_name: string | null; username: string | null; first_name?: string | null; last_name?: string | null }>(),
     supabase.rpc("card_sms_overview", { p_card_id: id }),
     loadActivity(supabase, { cardId: id, limit: 30 }),
+    listSharedItems(supabase, { token: null, cardId: id }),
   ]);
 
   if (isSchemaOutdated(cardRes.error) || isSchemaOutdated(guestsRes.error)) {
@@ -196,7 +198,7 @@ async function CardDetail({ params, searchParams }: PageProps) {
   const opens = opensMinutes(card.virtual_opens_minutes);
   const videoReady = isLiveConfigured();
   const mailReady = emailConfigured();
-  const hostInfo = resolveHostName({ displayName: profileRes.data?.display_name, username: profileRes.data?.username, signupName, email: hostEmail });
+  const hostInfo = resolveHostName({ firstName: profileRes.data?.first_name, lastName: profileRes.data?.last_name, displayName: profileRes.data?.display_name, username: profileRes.data?.username, signupName, email: hostEmail });
 
   // Short links use the public site URL (NEXT_PUBLIC_SITE_URL) so copied links never point at a preview host.
   const shareBase = (await shareOrigin()).replace(/\/$/, "");
@@ -334,18 +336,12 @@ async function CardDetail({ params, searchParams }: PageProps) {
                   </DetailRow>
                 )}
               </dl>
-              <div className="mt-6 flex flex-wrap gap-2">
-                <span className="chip">{cat.label}</span>
-                <span className="chip">{DESIGN_LABELS[card.design] ?? "Card"}</span>
-                {honoree && <span className="chip border-berry/20 bg-berry/5 text-berry">{honoree}</span>}
-                <span className="chip">
-                  <Icon
-                    name={card.delivery_style === "animated_envelope" ? "envelope" : "eye"}
-                    className="h-3.5 w-3.5"
-                  />
-                  {DELIVERY_LABELS[card.delivery_style]}
-                </span>
-              </div>
+              {/* v6.5: the occasion / design / delivery chips were internal labels; only the honoree stays. */}
+              {honoree && (
+                <div className="mt-6 flex flex-wrap gap-2">
+                  <span className="chip border-berry/20 bg-berry/5 text-berry">{honoree}</span>
+                </div>
+              )}
             </div>
           </div>
         </section>
@@ -465,7 +461,7 @@ async function CardDetail({ params, searchParams }: PageProps) {
                   }`}
                 >
                   <span className={`h-2 w-2 rounded-full ${videoReady ? "bg-pine" : "bg-gold"}`} aria-hidden="true" />
-                  {videoReady ? "Video is set up" : "Video isn't set up yet (see README, “Video”)"}
+                  {videoReady ? "Video is set up" : "Video calls aren't turned on for this site yet"}
                 </p>
                 <Link href={liveHref} className="btn btn-pine mt-4 w-full">
                   Open the room
@@ -535,8 +531,16 @@ async function CardDetail({ params, searchParams }: PageProps) {
         />
       </div>
 
+      {/* v6.5: guests always see who's inviting them, so sharing waits for the host's name */}
+      {hostInfo.neutral && (
+        <div id="your-name" className="mt-8 scroll-mt-24">
+          <HostNameForm body="Add it once and it goes on every invitation, email and link preview, like “Daniel L. invited you”. Sending and copying links turn on right after." />
+        </div>
+      )}
+
       {/* v6.4: one shareable invite link + "add me" requests */}
       <ShareLinkPanel
+        needsName={hostInfo.neutral}
         cardId={card.id}
         url={card.share_code ? `${shareBase}/i/${card.share_code}` : null}
         enabled={card.share_enabled !== false}
@@ -566,16 +570,6 @@ async function CardDetail({ params, searchParams }: PageProps) {
             Add guests
           </a>
         </div>
-
-        {hostInfo.neutral && (
-          <div role="note" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-gold/60 bg-parchment px-4 py-3 text-sm text-pine">
-            <p>
-              <strong className="font-semibold">Add your name before you send.</strong> Guests will see &ldquo;Someone who loves
-              you&rdquo; because your profile has no display name.
-            </p>
-            <Link href="/account" className="btn btn-sm btn-outline">Set my name</Link>
-          </div>
-        )}
 
         {guests.length > 0 && (
           <div className="surface mt-4 flex flex-wrap items-center justify-between gap-4 p-5">
@@ -696,6 +690,7 @@ async function CardDetail({ params, searchParams }: PageProps) {
                         emailed={Boolean(guest.last_emailed_at)}
                         configured={mailReady}
                         optedOut={optedOut.has(guest.id)}
+                        needsName={hostInfo.neutral}
                       />
                       <div className="flex min-w-0 flex-1 lg:w-[19.25rem] lg:flex-none lg:justify-end">
                         <GuestShareLinks
@@ -704,6 +699,7 @@ async function CardDetail({ params, searchParams }: PageProps) {
                           cardTitle={card.title}
                           when={whenLabel}
                           phone={contact?.phone ?? null}
+                          locked={hostInfo.neutral}
                         />
                       </div>
                       <form action={removeInvitation}>
@@ -739,6 +735,14 @@ async function CardDetail({ params, searchParams }: PageProps) {
           secretSanta={offers.secret_santa}
           now={nowMs}
         />
+      )}
+
+      {sharedRes.ok && sharedRes.items.length > 0 && (
+        <section id="shared" className="surface mt-8 scroll-mt-24 p-5 sm:p-6" data-testid="host-shared">
+          <h2 className="font-display text-2xl font-semibold">Shared during the party</h2>
+          <p className="mt-1 mb-4 text-sm text-muted">Guests see these on their invitation. Remove anything that shouldn&apos;t stay.</p>
+          <SharedList items={sharedRes.items} isHost />
+        </section>
       )}
 
       {/* Add guests */}

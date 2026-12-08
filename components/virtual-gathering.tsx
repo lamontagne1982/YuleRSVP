@@ -1,5 +1,6 @@
 "use client";
 
+import { hostFirstName } from "@/lib/host-name";
 import Link from "next/link";
 import { Icon } from "@/components/icons";
 import { useNow } from "@/components/use-now";
@@ -60,7 +61,7 @@ export function VirtualGathering({
             {ended
               ? "The gathering has ended. Thank you for being there."
               : open
-                ? `The room is open. ${hostName ? `${hostName} and the family` : "Everyone"} will see you there.`
+                ? `The room is open. ${hostFirstName(hostName) ? `${hostFirstName(hostName)} and the family` : "Everyone"} will see you there.`
                 : `Opens at ${opensLabel}${now !== null ? ` (${relative(opensAt - now)})` : ""}. Come back to this page then.`}
           </p>
         </div>

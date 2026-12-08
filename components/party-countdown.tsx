@@ -1,5 +1,6 @@
 "use client";
 
+import { hostFirstName } from "@/lib/host-name";
 import Link from "next/link";
 import { Icon } from "@/components/icons";
 import { useNow } from "@/components/use-now";
@@ -89,7 +90,7 @@ export function PartyCountdown({
         <Icon name="star" className={`mx-auto h-6 w-6 ${dark ? "text-gold-300" : "text-gold"}`} />
         <p className="mt-2 font-display text-2xl font-semibold">Thanks for coming</p>
         <p className={`mt-1 text-sm ${dark ? "text-cream/70" : "text-muted"}`}>
-          {hostName ? `${hostName} hopes you had a merry time.` : "We hope you had a merry time."}
+          {hostFirstName(hostName) ? `${hostFirstName(hostName)} hopes you had a merry time.` : "We hope you had a merry time."}
         </p>
       </section>
     );

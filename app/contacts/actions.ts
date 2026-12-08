@@ -25,6 +25,9 @@ export async function addContact(
   if (!values.name) {
     return { error: "Please enter a name.", ok: false, values };
   }
+  if (values.name.includes("@")) {
+    return { error: "Use the person's name here, like \u201cAunt Mabel\u201d. Their email goes in the Email field.", ok: false, values };
+  }
   if (values.name.length > 120) {
     return { error: "That name is too long.", ok: false, values };
   }

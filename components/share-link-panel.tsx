@@ -12,7 +12,9 @@ export function ShareLinkPanel({
   url,
   enabled,
   ready,
+  needsName = false,
 }: {
+  needsName?: boolean;
   cardId: string;
   url: string | null;
   enabled: boolean;
@@ -36,7 +38,7 @@ export function ShareLinkPanel({
 
       {!ready || !url ? (
         <p role="note" className="mt-4 rounded-2xl border border-gold/60 bg-parchment px-4 py-3 text-sm">
-          Run <code className="font-mono text-xs">migrations/007_v6.4.sql</code> in the Supabase SQL Editor to turn on invite links.
+          Invite links are almost ready: the site&apos;s database needs its latest update (see UPDATE-6.4.md).
         </p>
       ) : (
         <>
@@ -48,7 +50,10 @@ export function ShareLinkPanel({
               className="input h-12 min-w-0 flex-1 text-[0.95rem] tracking-tight"
               data-testid="share-url"
             />
-            {enabled && (
+            {enabled && needsName && (
+              <a href="#your-name" className="btn btn-outline h-12 shrink-0 px-5">Add your name to copy</a>
+            )}
+            {enabled && !needsName && (
               <CopyButton
                 text={url}
                 label="Copy invite link"

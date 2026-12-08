@@ -1,69 +1,89 @@
 /**
- * How a host is named to guests (email From name, subjects, bodies, texts).
- * Never the raw email address. Order:
- *   1. profile display name
- *   2. username
- *   3. the first part of the name in the sign-up data
- *   4. a display name that is only the email's local part ("daniel.l"), tidied
- *   5. a neutral phrase
+ * How a host is named to guests (email From name, subjects, bodies, previews).
+ * v6.5: only a real name the host typed (first + last name on their profile).
+ * Never a username, an email address or the first part of one. With no name,
+ * callers use neutral wording ("You're invited", "Your host").
+ *
+ * Formats:
+ *   full  "Daniel Lamontagne"  private, addressed to one guest (invite page, email)
+ *   short "Daniel L."          public or shared surfaces (link previews, live room)
+ *   first "Daniel"             friendly copy ("Ask Daniel to add me")
  */
 
-export const NEUTRAL_HOST = "Someone who loves you";
+export const NEUTRAL_HOST = "Your host";
 
-const looksLikeEmail = (s: string) => /@/.test(s);
-const clean = (s: string | null | undefined): string => (s ?? "").replace(/[\u0000-\u001f<>"\\]/g, "").replace(/\s+/g, " ").trim();
-const usable = (s: string) => s.length > 0 && !looksLikeEmail(s) && !/^https?:/i.test(s);
+const clean = (s: string | null | undefined): string =>
+  (s ?? "").replace(/[\u0000-\u001f<>"\\]/g, "").replace(/\s+/g, " ").trim();
 
-function tidyHandle(s: string): string {
-  return s
-    .split(/[._-]+/)
-    .filter(Boolean)
-    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-    .join(" ");
+/** True when a "name" is really a handle: an email, URL, or has digits/underscores/dots between letters. */
+export function looksLikeHandle(s: string | null | undefined): boolean {
+  const n = clean(s);
+  return !n || /@/.test(n) || /^(https?:|www\.)/i.test(n) || /[0-9_]/.test(n) || /[A-Za-z]\.[A-Za-z]/.test(n) || !/\p{L}/u.test(n);
+}
+
+export type HostNames = { full: string; short: string; first: string };
+
+/** Split a clean full name into the three formats, or null if it isn't a usable name. */
+export function hostNames(full: string | null | undefined): HostNames | null {
+  const n = clean(full).slice(0, 80);
+  if (looksLikeHandle(n)) return null;
+  const parts = n.split(" ");
+  const first = parts[0];
+  const short = parts.length > 1 ? `${first} ${parts[parts.length - 1].charAt(0).toUpperCase()}.` : first;
+  return { full: n, short, first };
 }
 
 export type HostNameInput = {
+  firstName?: string | null;
+  lastName?: string | null;
+  /** profiles.display_name: kept in step with first/last by the database (v6.5). */
   displayName?: string | null;
+  /** Ignored for naming (kept so older callers compile). */
   username?: string | null;
-  /** Name from the sign-up form (auth metadata), if any. */
   signupName?: string | null;
-  /** Used only to spot a display name that is just the email's local part; never returned. */
   email?: string | null;
 };
 
 export type HostName = {
-  /** What to show guests: always safe to print. */
+  /** Full name, or the neutral phrase. Always safe to print. */
   name: string;
-  /** True when there was no real name and the neutral phrase is used. */
+  short: string;
+  first: string;
+  /** True when there is no real name and neutral wording is used. */
   neutral: boolean;
 };
 
 export function resolveHostName(input: HostNameInput): HostName {
-  const display = clean(input.displayName);
-  const local = clean(input.email).split("@")[0]?.toLowerCase() ?? "";
-  const displayIsHandle = Boolean(local) && display.toLowerCase() === local;
-
-  if (usable(display) && !displayIsHandle) return { name: display.slice(0, 60), neutral: false };
-
-  const username = clean(input.username);
-  if (usable(username)) return { name: tidyHandle(username).slice(0, 60) || username, neutral: false };
-
-  const signup = clean(input.signupName);
-  if (usable(signup)) return { name: signup.split(" ")[0].slice(0, 60), neutral: false };
-
-  if (usable(display) && /^[a-z][a-z._-]{1,30}$/i.test(display)) return { name: tidyHandle(display), neutral: false };
-
-  return { name: NEUTRAL_HOST, neutral: true };
+  const typed = [clean(input.firstName), clean(input.lastName)].filter(Boolean).join(" ");
+  // Exact copies of the email's first part or the username are what the old v4 default
+  // wrote; a capitalized "Daniel" with daniel@… was typed by a person and is kept.
+  const local = clean(input.email).split("@")[0] ?? "";
+  const candidates = [typed, clean(input.displayName), clean(input.signupName)];
+  for (const c of candidates) {
+    if (!c) continue;
+    if (c !== typed && (c === local || c.replace(/\s/g, "") === local || c === clean(input.username))) continue;
+    const n = hostNames(c);
+    if (n) return { name: n.full, short: n.short, first: n.first, neutral: false };
+  }
+  return { name: NEUTRAL_HOST, short: NEUTRAL_HOST, first: NEUTRAL_HOST, neutral: true };
 }
 
-/** Guest-facing host name from the invite RPC: drops anything that looks like an email address. */
+/** Guest-facing host name from an RPC (already clean in the database): drops anything handle-like. */
 export function publicHostName(name: string | null | undefined): string | null {
-  const n = clean(name);
-  return usable(n) ? n : null;
+  return hostNames(name)?.full ?? null;
 }
 
-/** RFC 5322 display-name: "Daniel via YuleRSVP". Quotes, brackets and control characters removed. */
+/** Friendly first name from an RPC host_name, or null. */
+export function hostFirstName(name: string | null | undefined): string | null {
+  return hostNames(name)?.first ?? null;
+}
+
+/** "Daniel L." from an RPC host_name, or null. */
+export function hostShortName(name: string | null | undefined): string | null {
+  return hostNames(name)?.short ?? null;
+}
+
+/** RFC 5322 display-name: "Daniel Lamontagne via YuleRSVP", or "YuleRSVP" with no name. */
 export function viaDisplayName(host: HostName): string {
-  const base = host.neutral ? "YuleRSVP" : `${host.name.slice(0, 40).trim()} via YuleRSVP`;
-  return base;
+  return host.neutral ? "YuleRSVP" : `${host.name.slice(0, 40).trim()} via YuleRSVP`;
 }

@@ -1,3 +1,4 @@
+import { listSharedItems } from "@/lib/shared-items-server";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -81,7 +82,9 @@ async function PublicInviteView({ params }: { params: Promise<{ token: string }>
     );
   }
 
-  const card = <InviteCard invite={invite} token={token} />;
+  // Shared during the party (v6.5). Quietly empty before migration 008.
+  const shared = invite.live_room_enabled ? await listSharedItems(supabase, { token, cardId: null }) : null;
+  const card = <InviteCard invite={invite} token={token} shared={shared?.ok ? shared.items : []} />;
   const effect = isEffect(invite.effect) ? invite.effect : "none";
   const intensity = isIntensity(invite.effect_intensity) ? invite.effect_intensity : "medium";
 
