@@ -5,7 +5,8 @@ import { useActionState, useState } from "react";
 import { updateCard } from "@/app/cards/[id]/actions";
 import { createCard } from "@/app/cards/actions";
 import { CardArt } from "@/components/card-art";
-import { ContactPicker } from "@/components/contact-picker";
+import { ContactPicker, type QuickGroup } from "@/components/contact-picker";
+import { QuickStartRow } from "@/components/quick-starts";
 import { Icon, type IconName } from "@/components/icons";
 import { TimezoneSelect } from "@/components/timezone-select";
 import { InviteTypesEditor } from "@/components/invite-types-editor";
@@ -206,6 +207,9 @@ export function CardForm({
   giftV2 = false,
   giftDrawn = false,
   joining = false,
+  morningReady = false,
+  quickStart = null,
+  groups = [],
 }: {
   contacts?: FormContact[];
   mode?: "create" | "edit";
@@ -221,6 +225,12 @@ export function CardForm({
   giftDrawn?: boolean;
   /** v6.6: the card uses In person / Online / Either instead of custom invite types. */
   joining?: boolean;
+  /** v6.7: migration 010 ran, so the party-morning email switch can be saved. */
+  morningReady?: boolean;
+  /** v6.7: the quick start this New card form was filled from (null = none picked). */
+  quickStart?: string | null;
+  /** v6.7: quick-add chips on the Guests step. */
+  groups?: QuickGroup[];
 }) {
   const [state, formAction, pending] = useActionState(mode === "edit" ? updateCard : createCard, {
     error: null,
@@ -319,7 +329,9 @@ export function CardForm({
       <input type="hidden" name="invite_types" value={JSON.stringify(types)} />
       {joining && <input type="hidden" name="joining" value="1" />}
       {giftLocked && <input type="hidden" name="gift_secret_santa" value="on" />}
+      {v.quick_start && <input type="hidden" name="quick_start" value={v.quick_start} />}
       <div className="min-w-0 space-y-6">
+        {mode === "create" && <QuickStartRow active={quickStart} />}
         <Section step={++step} title="Occasion and design">
           <fieldset>
             <legend className="field-label">Occasion</legend>
@@ -473,6 +485,7 @@ export function CardForm({
           </p>
         </Section>
 
+        <span id="when" className="block scroll-mt-24" aria-hidden="true" />
         <Section step={++step} title="When and where" hint="Invite the people you love, near and far.">
           <div className="grid gap-4 sm:grid-cols-3">
             <label className="field-label">
@@ -541,6 +554,20 @@ export function CardForm({
                   </select>
                   <span className="mt-1 block text-xs font-normal text-muted">You can open it as the host any time.</span>
                 </label>
+                {morningReady && (
+                  <>
+                    <input type="hidden" name="morning_v67" value="1" />
+                    <label className="mt-3 flex cursor-pointer items-start gap-3">
+                      <input type="checkbox" name="party_morning_email" defaultChecked={v.party_morning_email !== false} className="mt-1 h-5 w-5 shrink-0 accent-pine" />
+                      <span>
+                        <span className="block text-sm font-semibold">Email online guests the morning of the party</span>
+                        <span className="block text-xs text-muted">
+                          One short email with the room time and a Join the room button, to guests joining online and anyone who hasn&rsquo;t replied. Never by text.
+                        </span>
+                      </span>
+                    </label>
+                  </>
+                )}
               </FormatToggle>
             </div>
             {!inPerson && !virtual && (
@@ -812,7 +839,7 @@ export function CardForm({
                     <span className="mt-1 block text-xs font-normal text-muted">You can change anyone&apos;s type later on the card page.</span>
                   </label>
                 )}
-                <ContactPicker contacts={contacts} defaultSelected={v.contact_ids} />
+                <ContactPicker contacts={contacts} defaultSelected={v.contact_ids} groups={groups} joiningDefaults={joining && inPerson && virtual} />
               </>
             ) : (
               <p className="-mt-2 rounded-xl bg-cream-50 px-4 py-3 text-sm text-muted">

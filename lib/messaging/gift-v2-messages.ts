@@ -4,6 +4,7 @@ import { hostFirstName, publicHostName } from "@/lib/host-name";
 import { inSentence } from "@/lib/email/invitation-email";
 import { firstName } from "@/lib/share";
 import type { DueSend } from "@/lib/messaging/gift-messages";
+import { formatZonedTime, opensMinutes, partyWindow, timeZoneAbbreviation } from "@/lib/party-time";
 
 /**
  * v6.6 gift exchange emails (email only; nothing here is ever sent by text):
@@ -203,6 +204,52 @@ export function hostNoticeEmail(n: HostNotice): SimpleEmail {
     eyebrow: cap(word),
     heading: "Names are drawn",
     paragraphs: [`${hi} ${n.people} guests have their matches and a private email saying who they're shopping for.`, "You can't see who drew whom unless you turn that on."],
+    button: "Open the card",
+    footer: "Sent by YuleRSVP.",
+  };
+}
+
+/**
+ * v6.7: the party-morning note (email only) to guests joining online and guests
+ * who haven't replied. "Today: {Party}. Join online at {time}".
+ */
+export function partyMorningEmail(s: DueSend): SimpleEmail {
+  const party = partyOf(s.title, s.host_name);
+  const win = partyWindow({ party_date: s.party_date, party_time: s.party_time, party_end_time: s.party_end_time ?? null, timezone: s.timezone });
+  const opensAt = win ? win.startsAt - opensMinutes(s.virtual_opens_minutes) * 60_000 : null;
+  const time = opensAt ? formatZonedTime(opensAt, s.timezone) : "party time";
+  const zone = opensAt ? timeZoneAbbreviation(s.timezone, opensAt) : "";
+  const host = publicHostName(s.host_name);
+  return {
+    subject: `Today: ${cap(party)}. Join online at ${time}`,
+    preheader: `The room opens at ${time}${zone ? ` ${zone}` : ""}.`,
+    eyebrow: "Today",
+    heading: `${cap(party)} is today`,
+    paragraphs: [
+      `Hi ${firstName(s.guest_name)}, ${party} is today. The room opens at ${time}${zone ? ` ${zone}` : ""}.`,
+      "Open your invitation and tap Join the room. If you can't make it after all, you can change your reply there.",
+    ],
+    button: "Join the room",
+    footer: `Sent by ${host ?? "your host"} via YuleRSVP because you're invited to ${party}.`,
+  };
+}
+
+/** v6.7: tell the host someone asked to join the gift exchange after the join-by date. */
+export type JoinRequestNotice = { to_email: string; host_first: string; card_id: string; title: string | null; category: string | null; guest_name: string };
+
+export function joinRequestEmail(n: JoinRequestNotice): SimpleEmail {
+  const word = giftName(n.category ?? "christmas", true);
+  const party = n.title?.trim() || "your party";
+  const who = firstName(n.guest_name) || "A guest";
+  return {
+    subject: `${who} asked to join the ${word}`,
+    preheader: "Approve or say no from the card page.",
+    eyebrow: cap(word),
+    heading: `${who} would like to join`,
+    paragraphs: [
+      `${n.host_first ? `Hi ${n.host_first},` : "Hi,"} ${n.guest_name} missed the join-by date for the ${word} at ${party} and asked if they can still join.`,
+      "Open the card to approve or say no. If names are already out, approving gives them a match and changes just one other person's match (they're told by email).",
+    ],
     button: "Open the card",
     footer: "Sent by YuleRSVP.",
   };

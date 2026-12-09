@@ -138,3 +138,17 @@ export async function setTutorialDoneAction(done: boolean): Promise<void> {
   await supabase.from("profiles").update({ tutorial_done_at: done ? new Date().toISOString() : null }).eq("id", userId);
   revalidatePath("/dashboard");
 }
+
+/** v6.7: "Got it" on a tip card. Stored on the profile (no cookie); never shown again. */
+export async function dismissTipAction(id: string): Promise<void> {
+  const allowed = ["gift", "virtual", "guests", "contacts"];
+  if (!allowed.includes(id)) return;
+  const { supabase, userId } = await requireUser();
+  const { data, error } = await supabase.from("profiles").select("tips_seen").eq("id", userId).maybeSingle();
+  if (error || !data) return;
+  const seen = new Set(((data as { tips_seen?: string[] | null }).tips_seen ?? []).filter((t) => allowed.includes(t)));
+  if (seen.has(id)) return;
+  seen.add(id);
+  const { error: saveError } = await supabase.from("profiles").update({ tips_seen: [...seen] }).eq("id", userId);
+  if (saveError) console.error("dismissTipAction", saveError);
+}

@@ -107,6 +107,11 @@ async function PublicInviteView({ params }: { params: Promise<{ token: string }>
       }
     }
   }
+  // v6.7 (migration 010): "Ask to join" status, ignored on an older database.
+  if (giftV2 && giftV2.closed && !invite.gift.opt_in) {
+    const asked = await supabase.rpc("gift_my_join_request", { p_token: token });
+    giftV2 = { ...giftV2, join_request: asked.error ? undefined : ((asked.data as string | null) ?? null) };
+  }
   const card = <InviteCard invite={invite} token={token} shared={shared?.ok ? shared.items : []} giftV2={giftV2} />;
   const effect = isEffect(invite.effect) ? invite.effect : "none";
   const intensity = isIntensity(invite.effect_intensity) ? invite.effect_intensity : "medium";

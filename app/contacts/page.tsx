@@ -1,27 +1,31 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { Avatar } from "@/components/avatar";
 import { ContactForm } from "@/components/contact-form";
-import { DeleteContactButton } from "@/components/delete-contact-button";
+import { ContactList, EditGroupForm, GroupChips } from "@/components/contact-groups";
 import { HostShell } from "@/components/host-shell";
 import { Icon } from "@/components/icons";
 import { PageFallback } from "@/components/page-fallback";
 import { requireUser } from "@/lib/auth";
 import { listContacts } from "@/lib/queries";
+import { loadContactGroups } from "@/lib/v67-server";
 
 export const metadata: Metadata = { title: "Contacts" };
 
-export default function ContactsPage() {
+type Props = { searchParams: Promise<{ group?: string | string[] }> };
+
+export default function ContactsPage({ searchParams }: Props) {
   return (
     <Suspense fallback={<PageFallback label="Loading your contacts…" />}>
-      <Contacts />
+      <Contacts searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function Contacts() {
+async function Contacts({ searchParams }: Props) {
   const { supabase } = await requireUser();
-  const { contacts, error } = await listContacts(supabase);
+  const [{ contacts, error }, { groups, ready: groupsReady }, sp] = await Promise.all([listContacts(supabase), loadContactGroups(supabase), searchParams]);
+  const activeGroup = typeof sp.group === "string" ? (groups.find((g) => g.id === sp.group) ?? null) : null;
+  const shown = activeGroup ? contacts.filter((c) => activeGroup.memberIds.includes(c.id)) : contacts;
 
   return (
     <HostShell
@@ -53,41 +57,26 @@ async function Contacts() {
             </div>
           )}
 
-          {contacts.length > 0 && (
-            <div className="surface overflow-hidden">
-              <div className="flex items-center justify-between border-b border-line/50 bg-cream-50 px-5 py-3">
-                <p className="text-sm font-semibold">
-                  {contacts.length} {contacts.length === 1 ? "contact" : "contacts"}
-                </p>
-              </div>
-              <ul className="divide-y divide-line/40">
-                {contacts.map((contact) => (
-                  <li key={contact.id} className="flex items-center gap-4 px-5 py-3.5 hover:bg-cream-50/70">
-                    <Avatar name={contact.name} />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-semibold">{contact.name}</p>
-                      <p className="flex flex-wrap gap-x-4 text-sm text-muted">
-                        {contact.email && (
-                          <span className="inline-flex min-w-0 items-center gap-1.5">
-                            <Icon name="mail" className="h-3.5 w-3.5 shrink-0" />
-                            <span className="truncate">{contact.email}</span>
-                          </span>
-                        )}
-                        {contact.phone && (
-                          <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                            <Icon name="message" className="h-3.5 w-3.5 shrink-0" />
-                            {contact.phone}
-                          </span>
-                        )}
-                        {!contact.email && !contact.phone && <span>No email or phone</span>}
-                      </p>
-                    </div>
-                    <DeleteContactButton contactId={contact.id} name={contact.name} />
-                  </li>
-                ))}
-              </ul>
+          {groupsReady && contacts.length > 0 && (
+            <div className="mb-4">
+              <GroupChips groups={groups} total={contacts.length} active={activeGroup?.id ?? null} />
             </div>
           )}
+          {activeGroup && (
+            <details className="surface mb-4 group">
+              <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-5 py-3">
+                <span className="text-sm font-semibold">Edit the {activeGroup.name} group</span>
+                <Icon name="chevronRight" className="h-4 w-4 text-muted transition group-open:rotate-90" />
+              </summary>
+              <div className="border-t border-line/50 px-5 py-4">
+                <EditGroupForm group={activeGroup} />
+              </div>
+            </details>
+          )}
+          {activeGroup && shown.length === 0 && (
+            <p className="surface mb-4 px-5 py-4 text-sm text-muted">Nobody in {activeGroup.name} yet. Go to All, tick people, and choose Add to group.</p>
+          )}
+          {shown.length > 0 && <ContactList contacts={shown} groups={groups} activeGroup={activeGroup} groupsReady={groupsReady} />}
         </section>
       </div>
     </HostShell>

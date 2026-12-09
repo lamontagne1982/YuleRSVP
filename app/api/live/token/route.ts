@@ -6,12 +6,15 @@ import { loadHostName } from "@/lib/host-profile";
 import type { LiveAccess } from "@/lib/types";
 import { isUuid } from "@/lib/validation";
 import { cleanFrom, createLiveToken, isLiveConfigured, liveRoomName, liveServerUrl, HOST_IDENTITY_PREFIX } from "@/lib/live";
+import { breakoutRoomName, type BreakoutPublic } from "@/lib/breakouts";
 
 /**
  * POST { inviteToken } → a guest token (identity = invitation id, name = guest name)
  * POST { cardId, partyCam? } → the signed-in host's token (room admin). Party cam
  *   is a second device showing the room; otherwise the host joins under their name.
  * Optional { from } on either: "Grandma · Boston", shown under the name.
+ * v6.7: optional { breakoutId } on either → a token for that breakout room instead
+ *   (same checks as the main room, plus the room must be open and allow this guest).
  * No admin database key: guests are checked by the get_live_access RPC, hosts by RLS.
  */
 export async function POST(request: NextRequest) {
@@ -22,12 +25,15 @@ export async function POST(request: NextRequest) {
     return json({ error: "Video isn't set up yet.", code: "not_configured" }, 503);
   }
 
-  let body: { inviteToken?: unknown; cardId?: unknown; from?: unknown; partyCam?: unknown };
+  let body: { inviteToken?: unknown; cardId?: unknown; from?: unknown; partyCam?: unknown; breakoutId?: unknown };
   try {
     body = await request.json();
   } catch {
     return json({ error: "Bad request" }, 400);
   }
+
+  const breakoutId = typeof body.breakoutId === "string" && body.breakoutId ? body.breakoutId : null;
+  if (breakoutId && !isUuid(breakoutId)) return json({ error: "That room could not be found.", code: "no_breakout" }, 404);
 
   const supabase = await createClient();
   const now = Date.now();
@@ -53,12 +59,19 @@ export async function POST(request: NextRequest) {
 
     const win = partyWindow(card);
     const ttl = win && win.endsAt > now ? (win.endsAt - now) / 1000 + 3600 : 4 * 3600;
-    const partyCam = body.partyCam === true;
+    // The party cam stays in the main room.
+    const partyCam = body.partyCam === true && !breakoutId;
+    let breakout: BreakoutPublic | null = null;
+    if (breakoutId) {
+      const { data: b } = await supabase.from("live_breakouts").select("id, name, emoji, grown_up_recommended").eq("id", breakoutId).eq("card_id", card.id).maybeSingle();
+      if (!b) return json({ error: "That room could not be found.", code: "no_breakout" }, 404);
+      breakout = { id: b.id, name: b.name, emoji: b.emoji, grownUp: b.grown_up_recommended };
+    }
     // v6.5: the room shows "Daniel L." (never a username); "Host" if there's no name yet.
     const host = await loadHostName(supabase, { userId, email: typeof claimsData?.claims?.email === "string" ? claimsData.claims.email : null });
     const hostName = host.neutral ? "Host" : host.short;
     const token = await createLiveToken({
-      room: liveRoomName(card.id),
+      room: breakout ? breakoutRoomName(card.id, breakout.id) : liveRoomName(card.id),
       // Two host devices (party cam + phone) need different identities.
       identity: `${HOST_IDENTITY_PREFIX}${userId}${partyCam ? ":cam" : ""}`,
       name: partyCam ? "Party cam" : hostName,
@@ -67,7 +80,7 @@ export async function POST(request: NextRequest) {
       from: partyCam ? hostName : cleanFrom(body.from) ?? "Host",
       partyCam,
     });
-    return json({ token, serverUrl, role: "host" });
+    return json({ token, serverUrl, role: "host", breakout });
   }
 
   // Guest
@@ -96,15 +109,24 @@ export async function POST(request: NextRequest) {
     }
     if (now >= endsAt) return json({ error: "The party has ended. Thanks for coming!", code: "ended" }, 403);
 
+    let breakout: BreakoutPublic | null = null;
+    if (breakoutId) {
+      const { data: list, error: listError } = await supabase.rpc("live_breakouts_for_token", { p_token: body.inviteToken });
+      const rows = (listError || !Array.isArray(list) ? [] : list) as { id: string; name: string; emoji: string | null; grown_up: boolean }[];
+      const b = rows.find((r) => r.id === breakoutId);
+      if (!b) return json({ error: "That room is closed or not open to you.", code: "no_breakout" }, 403);
+      breakout = { id: b.id, name: b.name, emoji: b.emoji, grownUp: b.grown_up };
+    }
+
     const token = await createLiveToken({
-      room: liveRoomName(access.card_id),
+      room: breakout ? breakoutRoomName(access.card_id, breakout.id) : liveRoomName(access.card_id),
       identity: access.invitation_id,
       name: access.recipient_name,
       role: "guest",
       from: cleanFrom(body.from),
       ttlSeconds: (endsAt - now) / 1000 + 600,
     });
-    return json({ token, serverUrl, role: "guest" });
+    return json({ token, serverUrl, role: "guest", breakout });
   }
 
   return json({ error: "Bad request" }, 400);

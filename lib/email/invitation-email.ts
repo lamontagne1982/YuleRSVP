@@ -151,6 +151,7 @@ const PALETTES: Record<CategoryId, Palette> = {
   new_year: { outer: "#151834", band: "#232650", eyebrow: "#e3c976", button: "#1f2350", accent: "#8a6a1c", tile: "#f1ecdc" },
   hanukkah: { outer: "#17325c", band: "#1f4a86", eyebrow: "#dbe8fb", button: "#1f4e96", accent: "#1f4e96", tile: "#e8eff9" },
   thanksgiving: { outer: "#e6b98b", band: "#c9875a", eyebrow: "#4a2410", button: "#9a4a1a", accent: "#9a4a1a", tile: "#f8ead9" },
+  reunion: { outer: "#16251b", band: "#2d4a35", eyebrow: "#e3c976", button: "#9a4a22", accent: "#9a4a22", tile: "#f6ecd6" },
   general: { outer: "#ece2c9", band: "#d9ccaa", eyebrow: "#2f5a49", button: "#2f5a49", accent: "#2f5a49", tile: "#f3ecd8" },
 };
 

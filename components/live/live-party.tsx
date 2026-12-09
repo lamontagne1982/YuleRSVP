@@ -3,13 +3,16 @@
 import { LiveKitRoom } from "@livekit/components-react";
 import { DisconnectReason } from "livekit-client";
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Icon } from "@/components/icons";
+import { toast } from "@/components/toaster";
+import type { BreakoutPublic } from "@/lib/breakouts";
+import { categoryOf } from "@/lib/occasions";
 import { Lobby, type LobbyChoices } from "./lobby";
 import { PartyRoom } from "./room";
 import { LiveTopBar } from "./shared";
 
-type Connection = { token: string; serverUrl: string; choices: LobbyChoices };
+type Connection = { token: string; serverUrl: string; choices: LobbyChoices; breakout: BreakoutPublic | null };
 type Phase = { kind: "lobby" } | { kind: "room"; conn: Connection } | { kind: "left"; reason: "left" | "removed" | "ended" | "error" };
 
 export type LivePartyProps = {
@@ -34,33 +37,69 @@ const WELCOME: Record<string, { hello: string; bye: string }> = {
   new_year: { hello: "Happy New Year", bye: "Happy New Year!" },
   hanukkah: { hello: "Happy Hanukkah", bye: "Chag sameach!" },
   thanksgiving: { hello: "Welcome", bye: "Happy Thanksgiving!" },
+  reunion: { hello: "Welcome to the reunion", bye: "So good to see everyone!" },
 };
 
 export function LiveParty(props: LivePartyProps) {
   const [phase, setPhase] = useState<Phase>({ kind: "lobby" });
   const [joining, setJoining] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [moving, setMoving] = useState<string | null>(null);
+  // The connection that's current; a room we just left (moving rooms) doesn't end the party.
+  const currentToken = useRef<string | null>(null);
   const isHost = props.mode === "host";
+
+  async function requestToken(choices: LobbyChoices, breakoutId: string | null) {
+    const res = await fetch("/api/live/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(
+        isHost
+          ? { cardId: props.cardId, partyCam: choices.partyCam, from: choices.from, breakoutId }
+          : { inviteToken: props.inviteToken, from: choices.from, breakoutId },
+      ),
+    });
+    const body = (await res.json().catch(() => ({}))) as { token?: string; serverUrl?: string; error?: string; breakout?: BreakoutPublic | null };
+    return { ok: res.ok && Boolean(body.token && body.serverUrl), body };
+  }
+
+  /** v6.7: move to a breakout room (or back to the main room) with a fresh token. */
+  async function hop(target: BreakoutPublic | null, media: { camOn: boolean; micOn: boolean }) {
+    if (phase.kind !== "room" || moving) return;
+    const choices = { ...phase.conn.choices, camOn: media.camOn, micOn: media.micOn };
+    setMoving(target ? `Moving to ${target.name}…` : "Going back to the main room…");
+    try {
+      let r = await requestToken(choices, target?.id ?? null);
+      if (!r.ok && target) {
+        toast(r.body.error ? `${r.body.error} You're still in the same room.` : "Couldn't open that room. You're still in the same room.", "error");
+        return;
+      }
+      if (!r.ok) r = await requestToken(choices, null);
+      if (!r.ok || !r.body.token || !r.body.serverUrl) {
+        currentToken.current = null;
+        setPhase({ kind: "left", reason: "error" });
+        return;
+      }
+      currentToken.current = r.body.token;
+      setPhase({ kind: "room", conn: { token: r.body.token, serverUrl: r.body.serverUrl, choices, breakout: r.body.breakout ?? null } });
+    } catch {
+      toast("You seem to be offline. Check your connection and try again.", "error");
+    } finally {
+      setMoving(null);
+    }
+  }
 
   async function join(choices: LobbyChoices) {
     setJoining(true);
     setError(null);
     try {
-      const res = await fetch("/api/live/token", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(
-          isHost
-            ? { cardId: props.cardId, partyCam: choices.partyCam, from: choices.from }
-            : { inviteToken: props.inviteToken, from: choices.from },
-        ),
-      });
-      const body = (await res.json().catch(() => ({}))) as { token?: string; serverUrl?: string; error?: string };
-      if (!res.ok || !body.token || !body.serverUrl) {
+      const { ok, body } = await requestToken(choices, null);
+      if (!ok || !body.token || !body.serverUrl) {
         setError(body.error ?? "Couldn't open the room. Please try again.");
         return;
       }
-      setPhase({ kind: "room", conn: { token: body.token, serverUrl: body.serverUrl, choices } });
+      currentToken.current = body.token;
+      setPhase({ kind: "room", conn: { token: body.token, serverUrl: body.serverUrl, choices, breakout: null } });
     } catch {
       setError("You seem to be offline. Check your connection and try again.");
     } finally {
@@ -74,6 +113,7 @@ export function LiveParty(props: LivePartyProps) {
 
       {phase.kind === "room" ? (
         <LiveKitRoom
+          key={phase.conn.token}
           serverUrl={phase.conn.serverUrl}
           token={phase.conn.token}
           connect
@@ -90,6 +130,7 @@ export function LiveParty(props: LivePartyProps) {
           // adaptiveStream: off-page and small tiles get low (or no) video; dynacast: senders stop unused layers.
           options={{ adaptiveStream: true, dynacast: true, publishDefaults: { simulcast: true } }}
           onDisconnected={(reason) =>
+            currentToken.current === phase.conn.token &&
             setPhase({
               kind: "left",
               reason:
@@ -113,7 +154,15 @@ export function LiveParty(props: LivePartyProps) {
             locked={props.locked}
             partyCam={phase.conn.choices.partyCam}
             onLeave={() => setPhase({ kind: "left", reason: "left" })}
+            breakout={phase.conn.breakout}
+            onHop={(target, media) => void hop(target, media)}
+            santa={categoryOf(props.category ?? "").santaTracker}
           />
+          {moving && (
+            <div className="absolute inset-0 z-[80] flex items-center justify-center bg-pine-950/85 backdrop-blur-sm" role="status" data-testid="moving">
+              <p className="rounded-full bg-cream px-5 py-3 font-display text-lg font-semibold text-pine shadow-lift">{moving}</p>
+            </div>
+          )}
         </LiveKitRoom>
       ) : (
         <div className="relative flex min-h-dvh flex-col">

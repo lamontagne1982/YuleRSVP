@@ -33,6 +33,8 @@ export function SharedPanel({
   onFocus,
   pages,
   onPage,
+  extras,
+  onCook,
 }: {
   actor: ShareActor;
   isHost: boolean;
@@ -49,6 +51,10 @@ export function SharedPanel({
   /** Current page per PDF, kept in sync over the room's data channel. */
   pages: Record<string, number>;
   onPage: (id: string, page: number) => void;
+  /** v6.7: built-in rows at the top of the list (the Santa tracker). */
+  extras?: React.ReactNode;
+  /** v6.7: open a recipe in Cook together. */
+  onCook?: (id: string) => void;
 }) {
   const [removing, setRemoving] = useState<string | null>(null);
 
@@ -110,6 +116,7 @@ export function SharedPanel({
         </div>
       ) : (
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3 pb-[max(env(safe-area-inset-bottom),0.75rem)]" aria-live="polite">
+          {extras}
           {loadError ? (
             <p className="mt-10 text-center text-sm text-cream/60">{loadError}</p>
           ) : items.length === 0 ? (
@@ -137,18 +144,34 @@ export function SharedPanel({
                   <Icon name="chevronRight" className="h-4 w-4 text-cream/50" />
                 </button>
               ) : (
-              <SharedItemCard
-                key={item.id}
-                item={item}
-                dark
-                photoSrc={item.has_photo ? sharedPhotoSrc(actor, item.id) : null}
-                canRemove={isHost || item.mine}
-                removing={removing === item.id}
-                onRemove={() => {
-                  setRemoving(item.id);
-                  void onRemove(item.id).finally(() => setRemoving(null));
-                }}
-              />
+              <div key={item.id}>
+                {item.kind === "recipe" && onCook && item.steps && (
+                  <button
+                    type="button"
+                    onClick={() => onCook(item.id)}
+                    data-testid="cook-open"
+                    className="mb-2 flex w-full items-center gap-3 rounded-2xl bg-gold px-4 py-3 text-left text-pine-950 transition hover:bg-gold-300"
+                  >
+                    <span className="text-xl" aria-hidden="true">🍲</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-semibold">Cook together{item.title ? `: ${item.title}` : ""}</span>
+                      <span className="block text-xs">{isHost ? "One big step at a time. Everyone follows your step." : "One big step at a time, with timers."}</span>
+                    </span>
+                    <Icon name="chevronRight" className="h-4 w-4" />
+                  </button>
+                )}
+                <SharedItemCard
+                  item={item}
+                  dark
+                  photoSrc={item.has_photo ? sharedPhotoSrc(actor, item.id) : null}
+                  canRemove={isHost || item.mine}
+                  removing={removing === item.id}
+                  onRemove={() => {
+                    setRemoving(item.id);
+                    void onRemove(item.id).finally(() => setRemoving(null));
+                  }}
+                />
+              </div>
               ),
             )
           )}

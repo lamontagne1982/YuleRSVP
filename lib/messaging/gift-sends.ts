@@ -1,7 +1,7 @@
 import "server-only";
 import { emailConfigured, emailSiteUrl, sendEmail, type SendResult } from "@/lib/email/resend";
 import { giftEmailHtml, giftEmailText, giftHost, giftSubject, type DueSend } from "@/lib/messaging/gift-messages";
-import { dueSendEmail, hostNoticeEmail, questionEmail, simpleEmailHtml, simpleEmailText, type HostNotice, type QuestionNotice } from "@/lib/messaging/gift-v2-messages";
+import { dueSendEmail, hostNoticeEmail, joinRequestEmail, partyMorningEmail, questionEmail, simpleEmailHtml, simpleEmailText, type HostNotice, type JoinRequestNotice, type QuestionNotice } from "@/lib/messaging/gift-v2-messages";
 import { createJobClient } from "@/lib/supabase/job";
 
 /**
@@ -62,6 +62,21 @@ export async function runGiftSends(opts: { autoDraw?: boolean } = {}): Promise<G
     let result: SendResult;
     if (item.channel !== "email" || item.kind === "party_day" || !item.to_email) {
       result = { ok: false, error: "Texts are not sent by the scheduled job" };
+    } else if (item.kind === "party_morning") {
+      // v6.7 (010): email only, never a text.
+      const e = partyMorningEmail(item);
+      result = await sendEmail(
+        {
+          to: item.to_email,
+          subject: e.subject,
+          fromName: giftHost(item) ? `${giftHost(item)} via YuleRSVP` : null,
+          html: simpleEmailHtml(e, link, unsubscribe),
+          text: `${simpleEmailText(e, link)}\n\nUnsubscribe: ${unsubscribe}`,
+          tags: [{ name: "category", value: "party_morning" }],
+          unsubscribeUrl: unsubscribe,
+        },
+        `gift-${item.send_id}`,
+      );
     } else if (item.kind === "join_reminder" || (item.join_by && (item.kind === "shop_nudge" || item.kind === "reminder"))) {
       const e = dueSendEmail(item);
       result = await sendEmail(
@@ -128,5 +143,23 @@ export async function sendQuestionNotice(questionId: string, event: "asked" | "a
       unsubscribeUrl: unsubscribe,
     },
     `gift-q-${questionId}-${event}`,
+  );
+}
+
+/** v6.7: email the host about a new "Ask to join" request for the gift exchange. Never by text. */
+export async function sendJoinRequestNotice(requestId: string): Promise<void> {
+  const secret = process.env.CRON_SECRET;
+  if (!secret || secret.length < 24 || !emailConfigured()) return;
+  const site = emailSiteUrl();
+  if (!site.ok) return;
+  const supabase = createJobClient();
+  const { data, error } = await supabase.rpc("gift_join_request_notice", { p_secret: secret, p_request_id: requestId });
+  if (error || !data) return;
+  const n = data as JoinRequestNotice;
+  const link = `${site.url}/cards/${encodeURIComponent(n.card_id)}#gift`;
+  const e = joinRequestEmail(n);
+  await sendEmail(
+    { to: n.to_email, subject: e.subject, fromName: "YuleRSVP", html: simpleEmailHtml(e, link), text: simpleEmailText(e, link), tags: [{ name: "category", value: "gift_join_request" }] },
+    `gift-ask-${requestId}`,
   );
 }

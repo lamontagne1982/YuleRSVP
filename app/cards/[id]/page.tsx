@@ -29,6 +29,20 @@ import { BulkInviteEmailButton, EmailedStamp, InviteEmailButton } from "@/compon
 import { Icon } from "@/components/icons";
 import { LocalTime } from "@/components/local-time";
 import { ActivityFeed } from "@/components/activity-feed";
+import { BreakoutRoomsRow } from "@/components/breakout-setup";
+import { ShareInRoomRow } from "@/components/share-in-room";
+import { TipCard } from "@/components/tip-card";
+import { loadTipsSeen } from "@/lib/tips";
+import {
+  countHouseholdGroups,
+  giftActivityItems,
+  loadBreakouts,
+  loadContactGroups,
+  loadGiftEvents,
+  loadGiftJoinRequests,
+  loadLastPartyGuests,
+  quickGroupsFrom,
+} from "@/lib/v67-server";
 import { ShareLinkPanel } from "@/components/share-link-panel";
 import { HostNameForm } from "@/components/host-name-form";
 import { ShareRequests } from "@/components/share-requests";
@@ -228,6 +242,19 @@ async function CardDetail({ params, searchParams }: PageProps) {
     giftV2 && card.ss_locked_at ? supabase.rpc("gift_progress_for_host", { p_card_id: id }) : Promise.resolve({ data: null, error: null }),
     loadJoiningUndo(supabase, id),
   ]);
+  // v6.7 (migration 010): each read ignores errors so an older database still loads the page.
+  const [joinRequests, householdCount, tipsSeen, giftEvents, contactGroups, lastParty, breakouts, morningRes] = await Promise.all([
+    giftV2 ? loadGiftJoinRequests(supabase, id) : Promise.resolve([]),
+    giftV2 ? countHouseholdGroups(supabase) : Promise.resolve(0),
+    loadTipsSeen(supabase, userId),
+    giftV2 ? loadGiftEvents(supabase, id) : Promise.resolve([]),
+    loadContactGroups(supabase),
+    loadLastPartyGuests(supabase, id),
+    card.live_room_enabled ? loadBreakouts(supabase, id) : Promise.resolve({ rooms: [], ready: false }),
+    card.live_room_enabled
+      ? supabase.from("gift_sends").select("id", { count: "exact", head: true }).eq("card_id", id).eq("kind", "party_morning").eq("status", "sent")
+      : Promise.resolve({ count: 0, error: null }),
+  ]);
   const excludedIds = new Set((giftFlagsRes.data ?? []).filter((r) => r.gift_excluded).map((r) => r.id));
   const giftGroups: GiftV2Group[] = ((groupsRes.data ?? []) as { id: string; name: string | null; gift_group_members: { invitation_id: string }[] | null }[]).map(
     (g) => ({ id: g.id, name: g.name, members: (g.gift_group_members ?? []).map((m) => m.invitation_id) }),
@@ -322,6 +349,25 @@ async function CardDetail({ params, searchParams }: PageProps) {
       note: card.ss_draw_note ?? null,
     },
   });
+  const sharedItems = sharedRes.ok ? sharedRes.items : [];
+  const activityItems = [...activity.items, ...giftActivityItems(giftEvents, card.id, card.title, giftName(card.category, false))]
+    .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
+    .slice(0, 30);
+  const morningPeople = guests.filter((g) => {
+    const r = first(g.responses);
+    if (!first(g.contacts)?.email || optedOut.has(g.id) || g.guest_erased_at) return false;
+    return !r || r.status === "pending" || ((r.status === "accepted" || r.status === "tentative") && (r.attend_mode === "virtual" || (!r.attend_mode && !inPerson)));
+  }).length;
+  const morningEmail = card.live_room_enabled && "party_morning_email" in card
+    ? { on: card.party_morning_email !== false, sent: morningRes.count ?? 0, people: morningPeople }
+    : null;
+  const guestContactIds = new Set(guests.map((g) => g.contact_id).filter(Boolean));
+  const branchSuggestions = contactGroups.groups
+    .map((gr) => ({ name: gr.name, invitationIds: guests.filter((g) => g.contact_id && gr.memberIds.includes(g.contact_id)).map((g) => g.id) }))
+    .filter((b) => b.invitationIds.length >= 3);
+  const quickGroups = quickGroupsFrom(contactGroups.groups, lastParty)
+    .map((q) => ({ ...q, memberIds: q.memberIds.filter((m) => !guestContactIds.has(m)) }))
+    .filter((q) => q.memberIds.length > 0);
   const virtualOnlyGuests = guests.filter((g) => {
     const t = typeOf(g);
     return t ? !effective(t, offers).sees_address : false;
@@ -379,6 +425,9 @@ async function CardDetail({ params, searchParams }: PageProps) {
             giftDrawn={offers.secret_santa ? Boolean(card.ss_locked_at || card.ss_drawn_at) : null}
             remindersSent={textRows.some((r) => Boolean(r.reminderSentAt))}
             textableGuests={textRows.filter((r) => r.status === "opted_in").length}
+            sharedCount={sharedItems.length}
+            morningEmail={morningEmail}
+            santaMoment={cat.santaTracker === true && (card.party_date ?? "").endsWith("-12-24")}
           />
         </div>
       )}
@@ -530,7 +579,7 @@ async function CardDetail({ params, searchParams }: PageProps) {
         </section>
 
         <div className="flex flex-col gap-6">
-          <section className="surface p-6">
+          <section id="virtual" className="surface scroll-mt-24 p-6">
             <div className="flex items-center justify-between gap-3">
               <h2 className="flex items-center gap-2 font-display text-xl font-semibold">
                 <Icon name="video" className="h-5 w-5 text-frost" />
@@ -579,6 +628,22 @@ async function CardDetail({ params, searchParams }: PageProps) {
                     hint="Nobody new can join. People already inside stay."
                   />
                 </div>
+                <ShareInRoomRow cardId={card.id} items={sharedItems} />
+                {breakouts.ready && (
+                  <BreakoutRoomsRow
+                    cardId={card.id}
+                    rooms={breakouts.rooms}
+                    guests={guests.filter((g) => !g.guest_erased_at).map((g) => ({ id: g.id, name: g.recipient_name }))}
+                    branches={branchSuggestions}
+                  />
+                )}
+                {!tipsSeen.has("virtual") && (
+                  <div className="mt-4">
+                    <TipCard id="virtual" title="How the video room works">
+                      Guests joining online open their invitation and tap Join the room. No app and no account. You can share a recipe, photos or slides, and split a big group into rooms.
+                    </TipCard>
+                  </div>
+                )}
               </>
             ) : (
               <p className="mt-2 text-sm text-muted">
@@ -650,6 +715,9 @@ async function CardDetail({ params, searchParams }: PageProps) {
             progress={giftProgress}
             pairings={pairings}
             sends={sends}
+            requests={joinRequests}
+            householdGroups={householdCount}
+            showTip={!tipsSeen.has("gift")}
           />
         ) : (
           <div id="gift" className="scroll-mt-24">
@@ -700,6 +768,13 @@ async function CardDetail({ params, searchParams }: PageProps) {
           </div>
         </div>
 
+        {!tipsSeen.has("guests") && (
+          <div className="mt-4 max-w-2xl">
+            <TipCard id="guests" title="Adding guests">
+              Pick people from your contacts. Save them in groups, like Family or Work, and next time the whole group is one tap. Nothing is sent until you press Send invite.
+            </TipCard>
+          </div>
+        )}
         <section id="add-guests" className="surface mt-4 scroll-mt-24 p-6">
           <h2 className="font-display text-xl font-semibold">Add guests</h2>
           {contactsRes.contacts.length === 0 ? (
@@ -731,6 +806,8 @@ async function CardDetail({ params, searchParams }: PageProps) {
                       : inviteTypes.map((t) => ({ id: t.id, name: t.name, is_default: t.is_default, summary: typeBadges(t, offers).join(", ") }))
                 }
                 joining={joining}
+                groups={quickGroups}
+                invitedCount={guests.length}
               />
             </div>
           )}
@@ -934,7 +1011,7 @@ async function CardDetail({ params, searchParams }: PageProps) {
         <h2 className="font-display text-2xl font-semibold">Activity</h2>
         <p className="mt-1 text-sm text-muted">Emails, texts, RSVPs and invite-link visits, newest first.</p>
         <div className="mt-3">
-          <ActivityFeed items={activity.items} />
+          <ActivityFeed items={activityItems} />
         </div>
       </section>
 

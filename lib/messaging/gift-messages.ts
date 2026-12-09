@@ -8,7 +8,7 @@ import { giftName, mailByDate, monthDay } from "@/lib/gift-v2";
 
 export type DueSend = {
   send_id: string;
-  kind: "match" | "reminder" | "party_day" | "join_reminder" | "shop_nudge";
+  kind: "match" | "reminder" | "party_day" | "join_reminder" | "shop_nudge" | "party_morning";
   channel: "email" | "sms";
   to_email: string | null;
   to_phone: string | null;
@@ -33,6 +33,9 @@ export type DueSend = {
   category?: string | null;
   join_by?: string | null;
   handoff?: "party" | "mail" | "mixed" | null;
+  /** v6.7 (migration 010): the host fixed a match after names went out. */
+  match_changed?: boolean;
+  party_end_time?: string | null;
 };
 
 /** "Grandma Rose's", "The Okafors'" */
@@ -75,8 +78,12 @@ function handoffLine(s: DueSend): string | null {
   return "Gifts are handed over at the party.";
 }
 
+/** v6.7: shown when the host fixed a match (someone joined late or dropped out). */
+const CHANGED_LINE = "Your match has changed. Someone joined late or dropped out, so the host updated your match. Please shop for the person below instead.";
+
 export function giftSubject(s: DueSend): string {
   const party = partyName(s);
+  if (s.kind === "match" && s.match_changed) return `Your ${word(s)} match for ${party} has changed`;
   return s.kind === "match"
     ? `Your ${word(s)} match for ${party}`
     : `${party.charAt(0).toUpperCase()}${party.slice(1)} is coming up: your ${word(s)} gift for ${firstName(s.match_name)}`;
@@ -88,6 +95,7 @@ export function giftEmailText(s: DueSend, link: string): string {
   const lines = [
     `Hi ${firstName(s.guest_name)},`,
     "",
+    s.kind === "match" && s.match_changed ? CHANGED_LINE : "",
     s.kind === "match"
       ? word(s) === "Secret Santa" ? `You're Secret Santa for ${s.match_name}.` : `You're shopping for ${s.match_name} in the gift exchange.`
       : `The party is almost here. You're shopping for ${s.match_name}.`,
@@ -116,7 +124,7 @@ export function giftEmailHtml(s: DueSend, link: string, unsubscribeUrl?: string)
   const sans = "Inter, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
   const host = giftHost(s) ? esc(giftHost(s) as string) : "the host";
   const party = esc(partyName(s));
-  const heading = s.kind === "match" ? "You're shopping for" : "The party is almost here. You're shopping for";
+  const heading = s.kind === "match" ? (s.match_changed ? "Your new match" : "You're shopping for") : "The party is almost here. You're shopping for";
   const preheader =
     s.kind === "match" ? `You drew ${s.match_name}. Their wishlist is inside.` : `A reminder about your gift for ${s.match_name}.`;
 
@@ -157,7 +165,7 @@ ${href ? `<a href="${esc(href)}" style="float:right;font:600 12px/1.6 ${sans};co
         </td></tr>
         <tr><td style="padding:26px 24px 8px;font:15px/1.6 ${sans};color:#1a3a2a;">
           Hi ${esc(firstName(s.guest_name))},<br>
-          ${
+          ${s.kind === "match" && s.match_changed ? `<strong>${esc(CHANGED_LINE)}</strong><br><br>` : ""}${
             s.kind === "match"
               ? word(s) === "Secret Santa"
                 ? `Names have been drawn for ${party}, and you're Secret Santa for <strong>${esc(s.match_name)}</strong>. Keep it under your hat!`

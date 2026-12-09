@@ -8,11 +8,56 @@ import { toast } from "@/components/toaster";
 import { formatBudget, linkHost } from "@/lib/gift";
 import { addDays, giftName, longDay, monthDay, mailByDate } from "@/lib/gift-v2";
 import type { InviteGiftV2, PublicGift, RsvpStatus, SecretSantaMatch } from "@/lib/types";
-import { revealMatch, saveShipping, setGiftOptIn } from "./actions";
+import { askToJoinGift, revealMatch, saveShipping, setGiftOptIn } from "./actions";
 import { GiftMarks, GiftQuestions } from "./gift-v2-extras";
 import { WishChips } from "./wish-chips";
+import { AmazonNote, ShopDisclosure, ShopLinkButton } from "@/components/shop-links";
 
 /* -------------------------------------------------------------------------- */
+
+/** v6.7: "Ask to join" after the join-by date (the host approves or says no). */
+function AskToJoin({ token, status, host, word }: { token: string; status: string | null; host: string; word: string }) {
+  const router = useRouter();
+  const [state, setState] = useState(status);
+  const [pending, startTransition] = useTransition();
+  const who = host === "Your host" ? "your host" : host;
+  if (state === "pending") {
+    return (
+      <p className="mt-3 flex items-start gap-2 rounded-xl bg-gold/10 px-4 py-3 text-sm text-gold-900" data-testid="ask-to-join-sent">
+        <Icon name="check" className="mt-0.5 h-4 w-4 shrink-0" />
+        <span>You asked to join. We&apos;ve let {who} know, and we&apos;ll email you if you&apos;re added.</span>
+      </p>
+    );
+  }
+  if (state === "dismissed") {
+    return <p className="mt-3 rounded-xl bg-white/70 px-4 py-3 text-sm text-muted">{host === "Your host" ? "Your host" : host} kept the {word} as it is this time.</p>;
+  }
+  return (
+    <div className="mt-3">
+      <button
+        type="button"
+        className="btn btn-pine"
+        disabled={pending}
+        data-testid="ask-to-join"
+        onClick={() =>
+          startTransition(async () => {
+            const r = await askToJoinGift(token);
+            if (r.error) {
+              toast(r.error, "error");
+              return;
+            }
+            setState(r.data === "approved" ? "approved" : "pending");
+            router.refresh();
+          })
+        }
+      >
+        <Icon name="gift" className="h-4 w-4" />
+        Ask to join
+      </button>
+      <p className="mt-1.5 text-xs text-muted">We&apos;ll ask {who}. If they say yes, you&apos;ll get a match by email.</p>
+    </div>
+  );
+}
 
 function Reveal({ token }: { token: string }) {
   const [match, setMatch] = useState<SecretSantaMatch | null>(null);
@@ -97,6 +142,7 @@ function Reveal({ token }: { token: string }) {
                     <p className="mt-1 text-[11px] text-muted">Only you can see this address.</p>
                   </div>
                 )}
+                {match.shop?.some(Boolean) && <div className="mb-2"><ShopDisclosure /></div>}
                 {match.wishlist.length ? (
                   <ul className="space-y-1.5 text-left">
                     {match.wishlist.map((w, i) => (
@@ -116,15 +162,32 @@ function Reveal({ token }: { token: string }) {
                               <Icon name="external" className="h-3 w-3 shrink-0" />
                             </a>
                           )}
+                          {!w.url && match.shop?.[i] && <ShopLinkButton link={match.shop[i]!} />}
                         </span>
                       </li>
                     ))}
                   </ul>
                 ) : (
-                  <p className="rounded-xl bg-parchment/70 px-4 py-3 text-sm text-muted">
-                    {match.recipient_name} hasn&apos;t added a wish list yet. A good guess is fine, or ask them a question below.
-                  </p>
+                  <>
+                    <p className="rounded-xl bg-parchment/70 px-4 py-3 text-sm text-muted">
+                      {match.recipient_name} hasn&apos;t added a wish list yet. A good guess is fine, or ask them a question below.
+                    </p>
+                    {match.suggestions && match.suggestions.length > 0 && (
+                      <div className="mt-3 space-y-2 text-left" data-testid="shop-suggestions">
+                        <ShopDisclosure />
+                        <ul className="space-y-1.5">
+                          {match.suggestions.map((sug) => (
+                            <li key={sug.link.ideaId} className="rounded-xl bg-white px-3 py-2 text-sm ring-1 ring-line/50">
+                              <span className="block">{sug.label}</span>
+                              <ShopLinkButton link={sug.link} />
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </>
                 )}
+                <AmazonNote links={[...(match.shop ?? []), ...(match.suggestions ?? []).map((x) => x.link)]} />
                 <button type="button" onClick={() => setFlipped(false)} className="mt-4 text-xs font-semibold text-muted hover:text-berry">
                   Hide
                 </button>
@@ -283,18 +346,28 @@ export function GiftSection({
             )}
           </>
         ) : (
-          <p className="mt-4 rounded-xl bg-white/70 px-4 py-3 text-sm text-muted">
-            Names have been drawn. You&apos;re not in this year&apos;s {word}, but there&apos;s plenty of cocoa.
-          </p>
+          <>
+            <p className="mt-4 rounded-xl bg-white/70 px-4 py-3 text-sm text-muted">
+              Names have been drawn. You&apos;re not in this year&apos;s {word}, but there&apos;s plenty of cocoa.
+            </p>
+            {v2 && v2.join_request !== undefined && eligible && !v2.excluded && <AskToJoin token={token} status={v2.join_request ?? null} host={host} word={word} />}
+          </>
         )
       ) : v2?.excluded ? (
         <p className="mt-4 rounded-xl bg-white/70 px-4 py-3 text-sm text-muted">
           {host === "Your host" ? "Your host is" : `${host} is`} running this {word} without you. If that&apos;s a mistake, just ask.
         </p>
       ) : v2 && v2.closed && !joined ? (
-        <p className="mt-4 rounded-xl bg-white/70 px-4 py-3 text-sm text-muted">
-          Joining the {word} closed on {monthDay(v2.join_by)}. Want in? Ask {host === "Your host" ? "your host" : host}.
-        </p>
+        v2.join_request !== undefined && rsvpStatus !== "declined" ? (
+          <>
+            <p className="mt-4 rounded-xl bg-white/70 px-4 py-3 text-sm text-muted">Joining the {word} closed on {monthDay(v2.join_by)}.</p>
+            <AskToJoin token={token} status={v2.join_request ?? null} host={host} word={word} />
+          </>
+        ) : (
+          <p className="mt-4 rounded-xl bg-white/70 px-4 py-3 text-sm text-muted">
+            Joining the {word} closed on {monthDay(v2.join_by)}. Want in? Ask {host === "Your host" ? "your host" : host}.
+          </p>
+        )
       ) : !eligible ? (
         <p className="mt-4 rounded-xl bg-white/70 px-4 py-3 text-sm text-muted">
           {rsvpStatus === "declined"

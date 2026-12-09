@@ -132,6 +132,10 @@ export function GuestTextsPanel({
     {} as Partial<Record<TextStatus, number>>,
   );
   const notYetTexted = rows.filter((r) => r.status === "opted_in" && r.invitationCount === 0);
+  const optedRows = rows.filter((r) => r.status === "opted_in");
+  const notChosen = rows.filter((r) => r.status === "not_opted_in");
+  const unsubscribed = rows.filter((r) => r.status === "unsubscribed");
+  const erased = rows.filter((r) => r.status === "erased");
 
   return (
     <section className="mt-10" id="texts" aria-labelledby="texts-heading">
@@ -217,9 +221,36 @@ export function GuestTextsPanel({
         </div>
       )}
 
-      {rows.length === 0 ? null : (
+      {/* v6.7 (spec 3.6): only opted-in guests get a row; everyone else is one plain line. */}
+      {(notChosen.length > 0 || unsubscribed.length > 0 || erased.length > 0) && (
+        <div className="mt-4 space-y-2 text-sm text-muted" data-testid="texts-summary">
+          {notChosen.length > 0 && (
+            <p className="rounded-2xl bg-white/70 px-4 py-3 ring-1 ring-line/60">
+              <strong className="font-semibold text-pine">
+                {notChosen.length} {notChosen.length === 1 ? "guest hasn't" : "guests haven't"} chosen texts:
+              </strong>{" "}
+              {nameList(notChosen.map((r) => r.name))}. They&apos;ll get your invitation by email, with a box to join texts on their invitation page.
+            </p>
+          )}
+          {unsubscribed.length > 0 && (
+            <p className="rounded-2xl bg-white/70 px-4 py-3 ring-1 ring-line/60">
+              <strong className="font-semibold text-pine">
+                {unsubscribed.length} {unsubscribed.length === 1 ? "guest" : "guests"} unsubscribed:
+              </strong>{" "}
+              {nameList(unsubscribed.map((r) => r.name))}. YuleRSVP won&apos;t text them unless they opt in again. Email still works.
+            </p>
+          )}
+          {erased.length > 0 && (
+            <p className="rounded-2xl bg-white/70 px-4 py-3 ring-1 ring-line/60">
+              {nameList(erased.map((r) => r.name))} erased their details, so they can&apos;t be texted.
+            </p>
+          )}
+        </div>
+      )}
+
+      {optedRows.length === 0 ? null : (
         <ul className="surface mt-4 divide-y divide-line/40 overflow-hidden">
-          {rows.map((r) => {
+          {optedRows.map((r) => {
             const k = (kind: Kind) => `${r.invitationId}:${kind}`;
             const sinceLast = r.lastInvitationAt ? now - new Date(r.lastInvitationAt).getTime() : Infinity;
             const inviteWhy =
@@ -322,4 +353,13 @@ export function GuestTextsPanel({
       )}
     </section>
   );
+}
+
+/** "Uncle Bob, Priya and Sam" (first 6 names, then "and 4 more"). */
+function nameList(names: string[]): string {
+  const shown = names.slice(0, 6);
+  const extra = names.length - shown.length;
+  if (extra > 0) return `${shown.join(", ")} and ${extra} more`;
+  if (shown.length <= 1) return shown.join("");
+  return `${shown.slice(0, -1).join(", ")} and ${shown[shown.length - 1]}`;
 }

@@ -78,6 +78,13 @@ export type CardFormValues = {
   ss_auto_draw?: boolean;
   ss_hold_for_review?: boolean;
   ss_wishlists?: boolean;
+  /* v6.7 */
+  /** Party-morning email to online guests (migration 010). */
+  party_morning_email?: boolean;
+  /** "1" when the form showed the party-morning switch (so an older database is left alone). */
+  morning_v67?: string;
+  /** Quick start used on New card ("reunion" also makes the suggested breakout rooms). */
+  quick_start?: string;
 };
 
 export type CardFormState = {

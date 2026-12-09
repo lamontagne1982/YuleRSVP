@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { resetDraw, setHostCanView } from "@/app/cards/[id]/actions";
-import { giftDrawNow, giftRemindJoin, giftRemoveGroup, giftSendMatches } from "@/app/cards/[id]/gift-actions";
+import { giftDrawNow, giftHouseholdsFromGroups, giftRemindJoin, giftRemoveGroup, giftResolveJoinRequest, giftSendMatches } from "@/app/cards/[id]/gift-actions";
 import { ActionForm, ActionSwitch } from "@/components/action-form";
 import { Avatar } from "@/components/avatar";
 import { Icon } from "@/components/icons";
-import { GiftAddPeopleForm, GiftGroupForm, type PickPerson } from "@/components/gift-v2-forms";
+import { GiftAddPeopleForm, GiftFixForm, GiftGroupForm, type PickPerson } from "@/components/gift-v2-forms";
+import { TipCard } from "@/components/tip-card";
 import type { GiftPairing, GiftSendRow } from "@/components/gift-host-panel";
 import { formatBudget } from "@/lib/gift";
 import {
@@ -31,6 +32,8 @@ export type GiftV2Guest = {
 };
 export type GiftV2Group = { id: string; name: string | null; members: string[] };
 export type GiftV2Progress = { total: number; ready: number; arrived: number; waiting: string[] };
+/** v6.7: "Ask to join" requests after the join-by date. */
+export type GiftJoinRequest = { id: string; name: string };
 
 function Step({ n, title, done, active, children }: { n: number; title: string; done: boolean; active: boolean; children?: React.ReactNode }) {
   return (
@@ -76,6 +79,9 @@ export function GiftHostPanelV2({
   progress,
   pairings,
   sends,
+  requests = [],
+  householdGroups = 0,
+  showTip = false,
 }: {
   card: Card;
   guests: GiftV2Guest[];
@@ -83,6 +89,12 @@ export function GiftHostPanelV2({
   progress: GiftV2Progress | null;
   pairings: GiftPairing[];
   sends: GiftSendRow[];
+  /** v6.7 */
+  requests?: GiftJoinRequest[];
+  /** How many of the host's contact groups are marked "household". */
+  householdGroups?: number;
+  /** First visit: a short "how this works" tip card. */
+  showTip?: boolean;
 }) {
   const fields = { card_id: card.id };
   const today = todayIn(card.timezone);
@@ -177,6 +189,40 @@ export function GiftHostPanelV2({
         </ol>
 
         <div className="min-w-0 space-y-6">
+          {showTip && (
+            <TipCard id="gift" title={`How the ${lower} works`}>
+              Guests join from their invitation by the date you pick. Names are drawn for you the next morning, and each person gets a private email
+              with their match and wish list. You never see who drew whom unless you turn that on.
+            </TipCard>
+          )}
+          {requests.length > 0 && state !== "done" && (
+            <div className="rounded-2xl border border-gold/50 bg-gold/10 p-4" data-testid="gift-join-requests">
+              <h3 className="text-sm font-semibold">Asked to join</h3>
+              <p className="mt-0.5 text-xs text-muted">
+                {locked
+                  ? "They missed the join-by date. Approving gives them a match and changes one other person's match. Both are told by email."
+                  : "They missed the join-by date and asked if they can still join."}
+              </p>
+              <ul className="mt-3 space-y-2">
+                {requests.map((r) => (
+                  <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white px-3 py-2 text-sm ring-1 ring-line/60">
+                    <span className="flex min-w-0 items-center gap-2 font-medium">
+                      <Avatar name={r.name} className="h-7 w-7 text-[11px]" />
+                      <span className="truncate">{r.name}</span>
+                    </span>
+                    <span className="flex gap-2">
+                      <ActionForm action={giftResolveJoinRequest} fields={{ ...fields, request_id: r.id, approve: "true" }} className="btn btn-pine btn-sm" pendingLabel="Adding…">
+                        Approve
+                      </ActionForm>
+                      <ActionForm action={giftResolveJoinRequest} fields={{ ...fields, request_id: r.id, approve: "false" }} className="btn btn-outline btn-sm" pendingLabel="Saving…">
+                        Say no
+                      </ActionForm>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           <div>
             <h3 className="text-sm font-semibold">
               In the {lower} <span className="font-normal text-muted">({joined.length})</span>
@@ -291,6 +337,16 @@ export function GiftHostPanelV2({
                   ))}
                 </ul>
               )}
+              {householdGroups > 0 && (
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white px-3 py-2.5 ring-1 ring-line/60">
+                  <p className="text-sm">
+                    You have {householdGroups} household {householdGroups === 1 ? "group" : "groups"} in your guest list.
+                  </p>
+                  <ActionForm action={giftHouseholdsFromGroups} fields={fields} className="btn btn-outline btn-sm" pendingLabel="Adding…">
+                    Use them here
+                  </ActionForm>
+                </div>
+              )}
               {joined.length > 0 ? (
                 <GiftGroupForm cardId={card.id} people={joined.map((g) => ({ id: g.id, name: g.name }))} groupSizes={groupSizes} />
               ) : (
@@ -320,6 +376,18 @@ export function GiftHostPanelV2({
                 </ul>
               )}
             </div>
+          )}
+
+          {locked && state !== "done" && (
+            <Disclosure title="Fix a match" hint="Someone dropped out or joined late?">
+              <p className="mb-4 text-sm text-muted">
+                Only the people affected get a new match, and they&rsquo;re told by email. Everyone else keeps theirs.
+              </p>
+              <div className="space-y-4">
+                <GiftFixForm cardId={card.id} mode="add" people={candidates} word={lower} />
+                <GiftFixForm cardId={card.id} mode="remove" people={joined.map((g) => ({ id: g.id, name: g.name }))} word={lower} />
+              </div>
+            </Disclosure>
           )}
 
           {sends.length > 0 && (
@@ -364,6 +432,7 @@ const SEND_LABEL: Record<string, string> = {
   reminder: "Reminder",
   join_reminder: "Join reminder",
   shop_nudge: "Shopping reminder",
+  party_morning: "Party-morning email",
 };
 
 function nextDay(iso: string): string {

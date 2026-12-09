@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { LegalPage, LegalSection } from "@/components/legal-page";
+import { affiliateOn } from "@/lib/affiliate";
 import { LEGAL } from "@/lib/legal";
 import { MAX_MESSAGES_PER_EVENT } from "@/lib/messaging/sms-copy";
 
@@ -62,6 +63,15 @@ export default function PrivacyPage() {
           shared with any third parties.
         </p>
       </LegalSection>
+      {affiliateOn() && (
+        <LegalSection title="Shopping links">
+          <p>
+            Gift idea shopping links go to a store&apos;s search page for the idea (for example &ldquo;Cozy socks&rdquo;). We
+            don&apos;t send stores your name, email, phone, invitation or anything about you or your match. We count clicks
+            per store and idea only, with no personal information.
+          </p>
+        </LegalSection>
+      )}
       <LegalSection title="Your choices">
         <ul className="list-disc space-y-1 pl-5">
           <li>Guests can unsubscribe from emails, turn off texts or erase their details from the “Email preferences &amp; your data” link on any invitation.</li>

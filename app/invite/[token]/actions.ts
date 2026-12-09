@@ -9,8 +9,9 @@ import { CONSENT_LABEL, CONSENT_VERSION, optInWelcomeSms, toUsE164 } from "@/lib
 import { createJobClient } from "@/lib/supabase/job";
 import { createClient } from "@/lib/supabase/server";
 import { normalizeWishUrl } from "@/lib/gift";
-import { ideaById, MAX_WISHES } from "@/lib/gift-ideas";
-import { sendQuestionNotice } from "@/lib/messaging/gift-sends";
+import { ideaById, ideasFor, MAX_WISHES } from "@/lib/gift-ideas";
+import { affiliateOn, partnerLink } from "@/lib/affiliate";
+import { sendJoinRequestNotice, sendQuestionNotice } from "@/lib/messaging/gift-sends";
 import { isUuid } from "@/lib/validation";
 import { isSchemaOutdated } from "@/lib/db-error";
 import type { PublicRsvpResult, RsvpPick, SecretSantaMatch, WishlistItem } from "@/lib/types";
@@ -165,13 +166,41 @@ export async function answerGiftQuestion(token: string, questionId: string, answ
 }
 
 /** The guest's own match, only after the host locks the draw. */
+/** v6.7: after the join-by date, ask the host to be added to the gift exchange. */
+export async function askToJoinGift(token: string): Promise<GuestResult<string>> {
+  if (badToken(token)) return { data: null, error: "Invite not found." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("gift_ask_to_join", { p_token: token });
+  if (error) return { data: null, error: guestError(error) };
+  const r = (data ?? {}) as { status?: string; request_id?: string | null };
+  if (r.request_id && r.status === "pending") after(() => sendJoinRequestNotice(r.request_id as string).catch((e) => console.error("join request email", e)));
+  revalidatePath(`/invite/${token}`);
+  return { data: r.status ?? "pending", error: null };
+}
+
 export async function revealMatch(token: string): Promise<GuestResult<SecretSantaMatch>> {
   if (badToken(token)) return { data: null, error: "Invite not found." };
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("get_my_secret_santa", { p_token: token });
   if (error) return { data: null, error: guestError(error) };
   if (!data) return { data: null, error: "Your match isn't ready yet. Check back after names are drawn." };
-  return { data: data as SecretSantaMatch, error: null };
+  const match = data as SecretSantaMatch;
+  // v6.7: shopping links for the giver only, and only with AFFILIATE_ENABLED=true.
+  if (affiliateOn()) {
+    const list = Array.isArray(match.wishlist) ? match.wishlist : [];
+    const shop = list.map((w) => (w.kind === "idea" || w.idea_id ? partnerLink(w.idea_id) : null));
+    if (shop.some(Boolean)) match.shop = shop;
+    if (list.length === 0) {
+      const suggestions = ideasFor(match.budget)
+        .flatMap((idea) => {
+          const link = partnerLink(idea.id);
+          return link ? [{ label: idea.label, link }] : [];
+        })
+        .slice(0, 4);
+      if (suggestions.length) match.suggestions = suggestions;
+    }
+  }
+  return { data: match, error: null };
 }
 
 /** Private mailing address for a far-away Santa (empty clears it). Only their Santa can read it. */

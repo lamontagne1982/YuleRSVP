@@ -54,3 +54,44 @@ export async function inviteContacts(
 
   return { added: rows.length, error: null };
 }
+
+/**
+ * v6.7: invite contacts, giving members of a contact group with a default way to
+ * join (In person / Online / Either) that joining choice instead of `inviteTypeId`.
+ * `rawDefaults` is the picker's JSON { contactId: "online" | ... }.
+ */
+export async function inviteWithGroupDefaults(
+  supabase: ServerClient,
+  cardId: string,
+  contactIds: string[],
+  inviteTypeId: string | null,
+  rawDefaults: FormDataEntryValue | null,
+): Promise<{ added: number; error: string | null }> {
+  let defaults: Record<string, string> = {};
+  if (typeof rawDefaults === "string" && rawDefaults.length < 20000) {
+    try {
+      const parsed = JSON.parse(rawDefaults) as unknown;
+      if (parsed && typeof parsed === "object") defaults = parsed as Record<string, string>;
+    } catch {
+      defaults = {};
+    }
+  }
+  const keys = new Set(Object.values(defaults).filter((k) => k === "in_person" || k === "online" || k === "either"));
+  let typeFor = new Map<string, string>();
+  if (keys.size > 0) {
+    const { data } = await supabase.from("invite_types").select("id, system_key").eq("card_id", cardId).not("system_key", "is", null);
+    typeFor = new Map(((data ?? []) as { id: string; system_key: string }[]).map((t) => [t.system_key, t.id]));
+  }
+  const groups = new Map<string | null, string[]>();
+  for (const id of contactIds) {
+    const t = typeFor.get(defaults[id] ?? "") ?? inviteTypeId;
+    groups.set(t, [...(groups.get(t) ?? []), id]);
+  }
+  let added = 0;
+  for (const [t, ids] of groups) {
+    const r = await inviteContacts(supabase, cardId, ids, t);
+    if (r.error) return { added, error: r.error };
+    added += r.added;
+  }
+  return { added, error: null };
+}

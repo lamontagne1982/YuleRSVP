@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useSyncExternalStore } from "react";
 import { Icon } from "@/components/icons";
+import { ShareDialogButton } from "@/components/share-in-room";
 import { useNow } from "@/components/use-now";
 import { formatZonedTime, timeZoneAbbreviation } from "@/lib/party-time";
 
@@ -52,6 +53,9 @@ export function HostTodayCard({
   giftDrawn,
   remindersSent,
   textableGuests,
+  sharedCount = 0,
+  morningEmail = null,
+  santaMoment = false,
 }: {
   cardId: string;
   startsAt: number;
@@ -67,6 +71,12 @@ export function HostTodayCard({
   giftDrawn: boolean | null;
   remindersSent: boolean;
   textableGuests: number;
+  /** v6.7: things already prepared to share in the room. */
+  sharedCount?: number;
+  /** v6.7: the party-morning email (null when there's no room or nobody to email). */
+  morningEmail?: { on: boolean; sent: number; people: number } | null;
+  /** v6.7: Christmas Eve on a Christmas card: "Santa takes off at 5:00 AM Eastern." */
+  santaMoment?: boolean;
 }) {
   const now = useNow();
   const storeKey = `yr-today-${cardId}`;
@@ -108,7 +118,22 @@ export function HostTodayCard({
   if (hasRoom && inPerson) items.push({ key: "partycam", label: "Set up a party cam so online guests can see the room", href: "#plan", linkText: "How" });
   if (textableGuests > 0) items.push({ key: "texts", label: `Text the party-day reminder to ${textableGuests} opted-in ${textableGuests === 1 ? "guest" : "guests"}`, href: "#texts", linkText: "Texts", auto: remindersSent });
   if (giftDrawn !== null) items.push({ key: "gift", label: `${giftWord} names drawn`, href: "#gift", linkText: "Open", auto: giftDrawn });
-  if (hasRoom) items.push({ key: "share", label: "Choose a recipe, photo or slides to share in the room", href: `/cards/${cardId}/live`, linkText: "Share" });
+  if (hasRoom && morningEmail) {
+    items.push(
+      morningEmail.on
+        ? {
+            key: "morning",
+            label: morningEmail.sent > 0
+              ? `Morning email sent to ${morningEmail.sent} online ${morningEmail.sent === 1 ? "guest" : "guests"}`
+              : `Morning email to ${morningEmail.people} online ${morningEmail.people === 1 ? "guest" : "guests"} goes out this morning`,
+            auto: morningEmail.sent > 0,
+            href: `/cards/${cardId}/edit#when`,
+            linkText: "Settings",
+          }
+        : { key: "morning", label: "The morning email to online guests is off", href: `/cards/${cardId}/edit#when`, linkText: "Turn on" },
+    );
+  }
+  if (hasRoom) items.push({ key: "share", label: sharedCount > 0 ? `${sharedCount} ${sharedCount === 1 ? "thing" : "things"} ready to share in the room` : "Choose a recipe, photo or slides to share in the room", href: "#virtual", linkText: sharedCount > 0 ? "See" : "Add", auto: sharedCount > 0 });
 
   return (
     <section
@@ -136,7 +161,25 @@ export function HostTodayCard({
             {open ? "Go to the room" : "Open the room now"}
           </Link>
           {!open && <p className="mt-2 text-center text-xs text-muted">Open it early so online guests can say hello as they arrive.</p>}
+          <div className="mt-3 grid gap-2 sm:grid-cols-2" data-testid="today-share-row">
+            <ShareDialogButton cardId={cardId} label="Share a recipe, photo or slides" className="btn btn-outline w-full" />
+            <Link href={checkHref} className="btn btn-outline w-full">
+              <Icon name="mic" className="h-4 w-4" />
+              Test camera and microphone
+            </Link>
+          </div>
         </>
+      )}
+      {santaMoment && !ended && (
+        <div className="mt-4 flex flex-wrap items-center gap-3 rounded-2xl bg-pine px-4 py-3 text-cream" data-testid="today-santa">
+          <Icon name="sleigh" className="h-6 w-6 shrink-0 text-gold-300" />
+          <p className="min-w-0 flex-1 text-sm">
+            <span className="font-semibold">Santa takes off at 5:00 AM Eastern.</span> Watch together: share the tracker in the room for the kids.
+          </p>
+          <Link href={`/santa?from=${encodeURIComponent(`/cards/${cardId}`)}`} className="btn btn-gold btn-sm">
+            Track Santa
+          </Link>
+        </div>
       )}
       {items.length > 0 && !ended && (
         <ul className="mt-5 divide-y divide-line/50 rounded-2xl bg-cream-50 px-4 ring-1 ring-line/50">

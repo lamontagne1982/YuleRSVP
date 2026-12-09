@@ -39,6 +39,17 @@ export function PartyPlan({
       body: "On a laptop or tablet at the party, open Virtual room and choose “Party cam”: it shows big on everyone's screen. Point it at the table and turn the volume up. Join again from your phone as yourself to see chat and raised hands.",
     });
   }
+  if (virtual) {
+    items.push({
+      icon: "book",
+      title: "Sharing a recipe or slides",
+      body: (
+        <>
+          Add a recipe, photos, slides or a link ahead of time from <a href="#virtual" className="font-semibold text-berry hover:underline">Share in the room</a>. In the room, tap Share and everyone sees it. A recipe opens as Cook together: one big step at a time, and everyone follows your step.
+        </>
+      ),
+    });
+  }
   items.push({
     icon: "globe",
     title: "Time zones",

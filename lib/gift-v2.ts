@@ -11,13 +11,12 @@ export function giftV2Enabled(): boolean {
 }
 
 /**
- * Affiliate ("Find it") links: designed in the spec, not built in v6.6. This hook
- * stays false even if AFFILIATE_ENABLED is set, until the links and the
- * disclosure copy exist.
+ * Affiliate ("Find it") links: built in v6.7 (lib/affiliate.ts), still off unless
+ * AFFILIATE_ENABLED is exactly "true". Web pages only, never email or texts.
  */
-const AFFILIATE_LINKS_BUILT = false as boolean;
+const AFFILIATE_LINKS_BUILT = true as boolean;
 export function affiliateEnabled(): boolean {
-  return AFFILIATE_LINKS_BUILT && (process.env.AFFILIATE_ENABLED ?? "").trim().toLowerCase() === "true";
+  return AFFILIATE_LINKS_BUILT && (process.env.AFFILIATE_ENABLED ?? "").trim() === "true";
 }
 
 /** A card runs the v2 flow when the flag is on and it has a join-by date. */

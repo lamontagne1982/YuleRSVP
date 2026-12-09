@@ -4,7 +4,7 @@
  * cards.category are validated text columns, migration 004).
  */
 
-export type CategoryId = "christmas" | "birthday" | "new_year" | "hanukkah" | "thanksgiving" | "general";
+export type CategoryId = "christmas" | "birthday" | "new_year" | "hanukkah" | "thanksgiving" | "reunion" | "general";
 export type EffectId = "none" | "snow" | "sparkles" | "confetti" | "gold_dust" | "petals" | "balloons";
 export type EffectIntensity = "soft" | "medium" | "full";
 
@@ -170,9 +170,33 @@ export const CATEGORIES: Category[] = [
     },
   },
   {
+    id: "reunion",
+    label: "Family reunion",
+    blurb: "Every branch of the family, in one place or many.",
+    defaultTitle: "Family reunion",
+    defaultGreeting: "It has been too long. Come see everyone!",
+    defaultEffect: "gold_dust",
+    eyebrow: "You're invited to the reunion",
+    sealGlyph: "❦",
+    honoree: false,
+    santaTracker: false,
+    giftWord: "gift exchange",
+    theme: {
+      pageBg: "linear-gradient(180deg,#16251b 0%,#3d5a3a 100%)",
+      envelope: "#f6ecd6",
+      envelopeEdge: "#e2d2ad",
+      seal: "#9a4a22",
+      sealText: "#f2d97a",
+      accent: "#c9a227",
+      panel: "#2d4a35",
+      panelText: "#f6ecd6",
+      panelLabel: "#e3c976",
+    },
+  },
+  {
     id: "general",
     label: "Any occasion",
-    blurb: "Dinners, showers, reunions",
+    blurb: "Dinners, showers, team parties",
     defaultTitle: "Get-together",
     defaultGreeting: "We'd love for you to join us.",
     defaultEffect: "sparkles",
@@ -225,6 +249,8 @@ export const DESIGNS: Design[] = [
   // Thanksgiving
   { id: "fall_wreath", category: "thanksgiving", label: "Autumn wreath" },
   { id: "fall_pumpkins", category: "thanksgiving", label: "Harvest pumpkins" },
+  // Family reunion
+  { id: "family_tree", category: "reunion", label: "Family tree" },
   // General
   { id: "general_lanterns", category: "general", label: "String lights" },
   { id: "general_florals", category: "general", label: "Florals" },

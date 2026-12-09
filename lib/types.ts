@@ -1,3 +1,4 @@
+import type { ShopLink } from "@/lib/affiliate-shared";
 /** A design id from lib/occasions.ts (cards.design is validated text since migration 004). */
 export type CardDesign = string;
 export type DeliveryStyle = "static_image" | "animated_envelope";
@@ -92,6 +93,8 @@ export type Card = {
   ss_hold_for_review?: boolean;
   ss_everyone_in?: boolean;
   ss_wishlists?: boolean;
+  /** v6.7 (migration 010): party-morning email to online guests. */
+  party_morning_email?: boolean;
   ss_draw_note?: "short" | "households" | null;
   created_at: string;
   updated_at: string;
@@ -172,6 +175,8 @@ export type InviteGiftV2 = {
   my_gift_arrived: boolean;
   with_giftee: GiftQuestion[];
   with_santa: GiftQuestion[];
+  /** v6.7 "Ask to join" status (pending / approved / dismissed), null when never asked. */
+  join_request?: string | null;
 };
 
 export type PublicGift = {
@@ -261,6 +266,10 @@ export type SecretSantaMatch = {
   /** Migration 009. */
   handoff?: GiftHandoff | null;
   wishlist: WishlistItem[];
+  /** v6.7 shopping links (AFFILIATE_ENABLED only; absent when off). Index-matched to wishlist. */
+  shop?: (ShopLink | null)[];
+  /** v6.7: ideas with shopping links when the list is empty (AFFILIATE_ENABLED only). */
+  suggestions?: { label: string; link: ShopLink }[];
 };
 
 /** Result of public.get_live_access(p_token), used by the live token route. */

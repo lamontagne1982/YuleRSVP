@@ -8,7 +8,7 @@ import { giftV2Enabled } from "@/lib/gift-v2";
 import { saveJoiningNotes } from "@/lib/joining-server";
 import { friendlyDbError } from "@/lib/db-error";
 import type { ActionResult, AddGuestsState, CardFormState } from "@/lib/form-state";
-import { inviteContacts } from "@/lib/invitations";
+import { inviteWithGroupDefaults } from "@/lib/invitations";
 import { saveInviteTypes } from "@/lib/invite-types-server";
 import { sendAllUnsent, sendOneInvitation } from "@/lib/email/send-invitations";
 import { HOST_SMS_KINDS, hostSendSms, type HostSmsKind } from "@/lib/messaging/host-sms";
@@ -35,7 +35,8 @@ export async function addInvitations(
 
   // RLS and the invitations_prepare / invitations_type_guard triggers reject contacts,
   // cards or invite types that aren't yours.
-  const result = await inviteContacts(supabase, cardId, contactIds, isUuid(typeId) ? typeId : null);
+  // v6.7: a contact group's default way to join (In person / Online / Either) for its members.
+  const result = await inviteWithGroupDefaults(supabase, cardId, contactIds, isUuid(typeId) ? typeId : null, formData.get("group_joining"));
   if (result.error) {
     return { error: result.error, message: null };
   }
@@ -139,6 +140,11 @@ export async function updateCard(_prev: CardFormState, formData: FormData): Prom
       console.error("updateCard save_invite_types", saved.error);
       return { error: friendlyDbError(saved.error, "The card was saved, but the invite types couldn't be. Please try again."), values };
     }
+  }
+
+  if (values.morning_v67 === "1") {
+    const { error: morningError } = await supabase.from("cards").update({ party_morning_email: values.party_morning_email === true }).eq("id", cardId);
+    if (morningError) console.error("updateCard party_morning_email", morningError.message);
   }
 
   revalidatePath(`/cards/${cardId}`);

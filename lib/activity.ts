@@ -7,7 +7,7 @@ import { isSchemaOutdated } from "@/lib/db-error";
  * with the host's own session, so RLS limits it to their cards.
  */
 
-export type ActivityKind = "email" | "email_failed" | "text" | "text_failed" | "rsvp" | "link_open" | "link_match" | "link_rsvp" | "link_request";
+export type ActivityKind = "email" | "email_failed" | "text" | "text_failed" | "rsvp" | "link_open" | "link_match" | "link_rsvp" | "link_request" | "gift";
 
 export type ActivityItem = {
   id: string;

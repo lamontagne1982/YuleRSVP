@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { LegalPage, LegalSection } from "@/components/legal-page";
+import { affiliateOn } from "@/lib/affiliate";
+import { AMAZON_DISCLOSURE } from "@/lib/affiliate-shared";
 import { LEGAL } from "@/lib/legal";
 import { MAX_MESSAGES_PER_EVENT } from "@/lib/messaging/sms-copy";
 
@@ -53,6 +55,15 @@ export default function TermsPage() {
           for you and your guests.
         </p>
       </LegalSection>
+      {affiliateOn() && (
+        <LegalSection title="Shopping links">
+          <p>
+            When a guest views their match&apos;s wish list, some gift ideas may link to a store&apos;s search page. We may earn a
+            small commission if you buy through those links. It never changes your price. {AMAZON_DISCLOSURE} Shopping
+            links are never put in emails or text messages.
+          </p>
+        </LegalSection>
+      )}
       <LegalSection title="The service">
         <p>
           {LEGAL.brand} is provided “as is”, without warranties. We may change or discontinue features. To the extent

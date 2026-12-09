@@ -32,6 +32,8 @@ import { SharedPanel } from "./shared-panel";
 import type { ShareActor } from "@/components/shared-items/share-composer";
 import { SHARED_TOPIC, type SharedItem } from "@/lib/shared-items";
 import { RoomStage, TileView, type ModerateAction } from "./tile";
+import type { BreakoutPublic } from "@/lib/breakouts";
+import { BreakoutBar, CookPanel, RecallBanner, RoomsSheet, SantaCountdown, SantaPanel, SantaShareRow, useBreakoutList, useRoomShow, type ShowState } from "./room-extras";
 
 type Floating = { id: number; emoji: Reaction; x: number; drift: number };
 
@@ -116,6 +118,9 @@ export function PartyRoom({
   locked: initialLocked,
   partyCam = false,
   onLeave,
+  breakout = null,
+  onHop,
+  santa = false,
 }: {
   title: string;
   isHost: boolean;
@@ -126,6 +131,12 @@ export function PartyRoom({
   /** This device is the host's party cam (wide shot of the room, rear camera). */
   partyCam?: boolean;
   onLeave: () => void;
+  /** v6.7: the breakout room this connection is in (null = main room). */
+  breakout?: BreakoutPublic | null;
+  /** v6.7: move to another room (null = main room), keeping camera and mic as they are. */
+  onHop?: (room: BreakoutPublic | null, media: { camOn: boolean; micOn: boolean }) => void;
+  /** v6.7: the occasion has Santa's tracker (Christmas). */
+  santa?: boolean;
 }) {
   const room = useRoomContext();
   const connection = useConnectionState();
@@ -147,6 +158,41 @@ export function PartyRoom({
   const [sharedUnseen, setSharedUnseen] = useState(0);
   const [focusId, setFocusId] = useState<string | null>(null);
   const [pages, setPages] = useState<Record<string, number>>({});
+  /* ---- v6.7: rooms, Santa tracker, Cook together ---- */
+  const [overlay, setOverlay] = useState<null | "rooms" | "santa" | "cook">(breakout?.name === "Santa watch" ? "santa" : null);
+  const [cookId, setCookId] = useState<string | null>(null);
+  const [showUnseen, setShowUnseen] = useState(0);
+  const overlayPanelRef = useRef<{ panel: typeof panel; overlay: typeof overlay }>({ panel: null, overlay: null });
+  useEffect(() => {
+    overlayPanelRef.current = { panel, overlay };
+  }, [panel, overlay]);
+  const onShowChange = useCallback((next: ShowState, prev: ShowState) => {
+    const free = overlayPanelRef.current.panel === null && overlayPanelRef.current.overlay === null;
+    // Someone looking at the Share list is already following along, so Cook together takes over from it.
+    const onShared = overlayPanelRef.current.panel === "shared" && overlayPanelRef.current.overlay === null;
+    if (next.cook && next.cook.id !== prev.cook?.id) {
+      setCookId(next.cook.id);
+      if (free || onShared) {
+        setPanel(null);
+        setOverlay("cook");
+      }
+      else {
+        setShowUnseen((n) => n + 1);
+        toast("The host started Cook together. Open it from Share.", "info");
+      }
+    } else if (next.santa && !prev.santa) {
+      if (free) setOverlay("santa");
+      else {
+        setShowUnseen((n) => n + 1);
+        toast("The host is showing Santa's tracker. Open it from Share.", "info");
+      }
+    } else if (!next.santa && prev.santa && !next.countdownTo) {
+      // The host stopped sharing: close the tracker for everyone else too.
+      setOverlay((o) => (o === "santa" ? null : o));
+    }
+  }, []);
+  const { show, update: updateShow } = useRoomShow(isHost, onShowChange);
+  const { list: roomList, refresh: refreshRooms } = useBreakoutList(isHost ? { cardId } : { inviteToken }, !partyCam && Boolean(onHop));
   const [seenChat, setSeenChat] = useState(0);
   const [hands, setHands] = useState<Record<string, number>>({});
   const [myHand, setMyHand] = useState(false);
@@ -237,7 +283,9 @@ export function PartyRoom({
       setPanel(null);
       return;
     }
+    setOverlay(null);
     setPanel(tab);
+    if (tab === "shared") setShowUnseen(0);
     if (tab === "shared") setSharedUnseen(0);
     if (tab === "chat") setSeenChat(lines.filter((l) => !l.mine).length);
   }
@@ -480,6 +528,19 @@ export function PartyRoom({
     return () => window.removeEventListener("keydown", onKey);
   }, [reactionsOpen]);
 
+  function openOverlay(o: "rooms" | "santa" | "cook") {
+    setPanel(null);
+    setOverlay((cur) => (cur === o ? null : o));
+    if (o === "rooms") void refreshRooms();
+  }
+  const hop = (target: BreakoutPublic | null) => {
+    setOverlay(null);
+    onHop?.(target, { camOn: isCameraEnabled, micOn: isMicrophoneEnabled });
+  };
+  const hostName = participants.find((p) => isHostIdentity(p.identity) && attr(p, ATTR.cam) !== "party")?.name || "the host";
+  const cookItem = cookId ? sharedItems.find((i) => i.id === cookId && i.kind === "recipe") ?? null : null;
+  const roomsAvailable = Boolean(onHop) && !partyCam && roomList.ready && (isHost || roomList.rooms.length > 0 || Boolean(breakout));
+  const openRooms = roomList.rooms.filter((r) => r.open).length;
   const mobileLike = cameras.length > 1 || (typeof navigator !== "undefined" && navigator.maxTouchPoints > 0);
   const closePanel = useCallback(() => setPanel(null), []);
 
@@ -523,6 +584,18 @@ export function PartyRoom({
         }
       />
 
+      {breakout && <BreakoutBar room={breakout} count={participants.length} onBack={() => hop(null)} />}
+      <RecallBanner active={Boolean(breakout)} onReturn={() => hop(null)} />
+      {show.countdownTo && (
+        <SantaCountdown
+          key={show.countdownTo}
+          to={show.countdownTo}
+          onTakeoff={() => {
+            if (isHost) updateShow({ santa: true });
+            if (overlayPanelRef.current.panel === null) setOverlay("santa");
+          }}
+        />
+      )}
       {connection === ConnectionState.Reconnecting && (
         <p className="relative z-20 mx-auto -mt-1 mb-2 rounded-full bg-gold px-3 py-1 text-xs font-semibold text-pine-950">Reconnecting…</p>
       )}
@@ -560,8 +633,8 @@ export function PartyRoom({
       />
 
       {ordered.length === 1 && (
-        <p className="pointer-events-none absolute inset-x-0 top-24 z-10 text-center text-sm text-cream/75">
-          {isHost ? "Waiting for guests to join…" : "You're the first one here. Others will pop in soon."}
+        <p className={`pointer-events-none absolute inset-x-0 z-10 px-4 text-center text-sm text-cream/75 ${breakout ? "top-40" : "top-24"}`}>
+          {breakout ? `You're the first one in ${breakout.name}. Others can come in from Rooms.` : isHost ? "Waiting for guests to join…" : "You're the first one here. Others will pop in soon."}
         </p>
       )}
 
@@ -599,6 +672,28 @@ export function PartyRoom({
           onFocus={setFocusId}
           pages={pages}
           onPage={turnPage}
+          extras={
+            santa ? (
+              <SantaShareRow
+                isHost={isHost}
+                shared={show.santa}
+                onOpen={() => openOverlay("santa")}
+                onShare={() => {
+                  updateShow({ santa: true });
+                  openOverlay("santa");
+                }}
+                onCountdown={(m) => {
+                  updateShow({ countdownTo: Date.now() + m * 60_000 });
+                  setPanel(null);
+                }}
+              />
+            ) : null
+          }
+          onCook={(id) => {
+            setCookId(id);
+            if (isHost) updateShow({ cook: { id, step: 0, timer: null } });
+            openOverlay("cook");
+          }}
         />
       )}
       {panel && panel !== "shared" && (
@@ -612,6 +707,47 @@ export function PartyRoom({
           people={people}
           isHost={isHost}
           onModerate={(id, action, name) => void moderate(id, action, name)}
+        />
+      )}
+
+      {overlay === "rooms" && (
+        <RoomsSheet
+          list={roomList}
+          here={breakout}
+          hereCount={participants.length}
+          isHost={isHost}
+          cardId={cardId}
+          onJoin={(r) => (r?.id === breakout?.id || (!r && !breakout) ? setOverlay(null) : hop(r))}
+          onClose={() => setOverlay(null)}
+          onRefresh={() => void refreshRooms()}
+          onAdmin={(body) => admin(body)}
+        />
+      )}
+      {overlay === "santa" && (
+        <SantaPanel
+          takeoffAt={show.countdownTo}
+          isHost={isHost}
+          onClose={() => setOverlay(null)}
+          onStop={() => {
+            updateShow({ santa: false, countdownTo: null });
+            setOverlay(null);
+          }}
+        />
+      )}
+      {overlay === "cook" && cookItem && (
+        <CookPanel
+          key={cookItem.id}
+          item={cookItem}
+          isHost={isHost}
+          hostName={hostName}
+          group={show.cook && show.cook.id === cookItem.id ? show.cook : null}
+          onGroupStep={(step) => updateShow({ cook: { id: cookItem.id, step, timer: show.cook?.timer && show.cook.timer.step === step ? show.cook.timer : null } })}
+          onGroupTimer={(timer) => show.cook && updateShow({ cook: { ...show.cook, timer } })}
+          onStopGroup={() => {
+            updateShow({ cook: null });
+            setOverlay(null);
+          }}
+          onClose={() => setOverlay(null)}
         />
       )}
 
@@ -660,15 +796,19 @@ export function PartyRoom({
               icon="book"
               label="Share"
               onClick={() => {
-                if (panel !== "shared" && sharedItems.length === 0) setComposing(true);
+                // With nothing shared yet, go straight to the composer, unless the Santa tracker row should show first.
+                if (panel !== "shared" && sharedItems.length === 0 && !santa) setComposing(true);
                 openPanel("shared");
               }}
               active={panel !== "shared"}
               pressed={panel === "shared"}
-              badge={sharedUnseen}
+              badge={sharedUnseen + showUnseen}
             />
           )}
-          <DockButton icon="users" label="People" onClick={() => openPanel("people")} active={panel !== "people"} pressed={panel === "people"} />
+{roomsAvailable && (
+            <DockButton icon="grid" label={breakout ? "Rooms (you're in a breakout room)" : "Rooms"} onClick={() => openOverlay("rooms")} active={overlay !== "rooms"} pressed={overlay === "rooms"} badge={breakout ? 0 : openRooms} />
+          )}
+                    <DockButton icon="users" label="People" onClick={() => openPanel("people")} active={panel !== "people"} pressed={panel === "people"} />
           {isHost && <DockButton icon="micOff" label="Mute everyone" onClick={() => void muteAll()} />}
           {isHost && (
             <DockButton icon={locked ? "lock" : "unlock"} label={locked ? "Unlock room" : "Lock room"} onClick={() => void toggleLock()} active={!locked} pressed={locked} />

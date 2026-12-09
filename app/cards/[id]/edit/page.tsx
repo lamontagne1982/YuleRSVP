@@ -72,6 +72,7 @@ async function EditCard({ params }: PageProps) {
         joining={joining}
         giftV2={giftV2}
         giftDrawn={Boolean(card.ss_drawn_at)}
+        morningReady={"party_morning_email" in card}
       />
     </HostShell>
   );

@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect } from "react";
 import { addInvitations } from "@/app/cards/[id]/actions";
-import { ContactPicker } from "@/components/contact-picker";
+import { ContactPicker, type QuickGroup } from "@/components/contact-picker";
 import { Icon } from "@/components/icons";
 import { toast } from "@/components/toaster";
 import { emptyAddGuests } from "@/lib/form-state";
@@ -19,6 +19,8 @@ export function AddGuestsForm({
   contacts,
   types = [],
   joining = false,
+  groups = [],
+  invitedCount = 0,
 }: {
   cardId: string;
   contacts: AvailableContact[];
@@ -26,6 +28,9 @@ export function AddGuestsForm({
   types?: { id: string; name: string; is_default: boolean; summary: string }[];
   /** v6.6: types are the joining choices (In person / Online / Either): show radios. */
   joining?: boolean;
+  /** v6.7: quick-add chips. */
+  groups?: QuickGroup[];
+  invitedCount?: number;
 }) {
   const [state, formAction, pending] = useActionState(addInvitations, emptyAddGuests);
 
@@ -36,7 +41,7 @@ export function AddGuestsForm({
   return (
     <form action={formAction} className="space-y-4">
       <input type="hidden" name="card_id" value={cardId} />
-      <ContactPicker contacts={contacts} />
+      <ContactPicker contacts={contacts} groups={groups} invitedCount={invitedCount} joiningDefaults={joining && types.length > 1} />
       {joining && types.length > 1 && (
         <fieldset>
           <legend className="text-sm font-semibold">How can they join?</legend>

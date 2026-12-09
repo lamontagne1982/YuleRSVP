@@ -3,7 +3,7 @@ import { Icon } from "@/components/icons";
 import { LocalTime } from "@/components/local-time";
 import type { ActivityItem, ActivityKind } from "@/lib/activity";
 
-const ICON: Record<ActivityKind, { name: "mail" | "alert" | "message" | "check" | "link" | "eye" | "hand"; tone: string; tag: string }> = {
+const ICON: Record<ActivityKind, { name: "mail" | "alert" | "message" | "check" | "link" | "eye" | "hand" | "gift"; tone: string; tag: string }> = {
   email: { name: "mail", tone: "text-pine", tag: "Email" },
   email_failed: { name: "alert", tone: "text-berry", tag: "Email" },
   text: { name: "message", tone: "text-pine", tag: "Text" },
@@ -13,6 +13,7 @@ const ICON: Record<ActivityKind, { name: "mail" | "alert" | "message" | "check" 
   link_match: { name: "link", tone: "text-pine", tag: "Invite link" },
   link_rsvp: { name: "check", tone: "text-pine", tag: "Invite link" },
   link_request: { name: "hand", tone: "text-berry", tag: "Invite link" },
+  gift: { name: "gift", tone: "text-berry", tag: "Gift exchange" },
 };
 
 /** v6.4: emails, texts, RSVPs and invite-link activity in one list. */

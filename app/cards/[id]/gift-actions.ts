@@ -178,3 +178,70 @@ export async function undoJoining(_prev: ActionResult, formData: FormData): Prom
   refresh(cardId);
   return ok("Your custom guest groups are back.");
 }
+
+/* ---------------- v6.7: fix a match, ask to join, households from groups ---------------- */
+
+type FixResult = { ok: boolean; affected?: number; already?: boolean };
+
+function fixMessage(r: FixResult, verb: "added" | "removed"): string {
+  if (r.already) return verb === "added" ? "They were already in." : "They weren't in the draw.";
+  const n = r.affected ?? 0;
+  if (verb === "added") return "Added. They and one other person get a new match by email. Nobody else changes.";
+  return n > 1 ? "Taken out. Two people get a new match by email. Nobody else changes." : "Taken out. One person gets a new match by email. Nobody else changes.";
+}
+
+/** Add someone late: only the person added and one other giver get a new match. */
+export async function giftFixAdd(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
+  const cardId = cardIdFrom(formData);
+  const invitationId = formString(formData, "invitation_id");
+  if (!cardId) return fail("That card could not be found.");
+  if (!isUuid(invitationId)) return fail("Pick someone to add.");
+  const { supabase } = await requireUser();
+  const { data, error } = await supabase.rpc("gift_fix_add", { p_card_id: cardId, p_invitation_id: invitationId });
+  if (error) return fail(friendlyDbError(error, "Could not add them. Please try again."));
+  sendSoon();
+  refresh(cardId);
+  return ok(fixMessage(data as FixResult, "added"));
+}
+
+/** Take someone out: their Santa (and at most one other person) get a new match. */
+export async function giftFixRemove(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
+  const cardId = cardIdFrom(formData);
+  const invitationId = formString(formData, "invitation_id");
+  if (!cardId) return fail("That card could not be found.");
+  if (!isUuid(invitationId)) return fail("Pick someone to take out.");
+  const { supabase } = await requireUser();
+  const { data, error } = await supabase.rpc("gift_fix_remove", { p_card_id: cardId, p_invitation_id: invitationId });
+  if (error) return fail(friendlyDbError(error, "Could not take them out. Please try again."));
+  sendSoon();
+  refresh(cardId);
+  return ok(fixMessage(data as FixResult, "removed"));
+}
+
+/** Approve or say no to an "Ask to join" request. */
+export async function giftResolveJoinRequest(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
+  const cardId = cardIdFrom(formData);
+  const requestId = formString(formData, "request_id");
+  const approve = formString(formData, "approve") === "true";
+  if (!cardId || !isUuid(requestId)) return fail("That request could not be found.");
+  const { supabase } = await requireUser();
+  const { data, error } = await supabase.rpc("gift_resolve_join_request", { p_request_id: requestId, p_approve: approve });
+  if (error) return fail(friendlyDbError(error, "Could not save that. Please try again."));
+  const r = data as { status: string; fix?: FixResult | null };
+  if (approve && r.fix) sendSoon();
+  refresh(cardId);
+  if (!approve) return ok("Request declined. They won't be told by email.");
+  return ok(r.fix ? "Approved. They get a match, and one other person gets a new one, both by email." : "Approved. They're in the exchange.");
+}
+
+/** Use the host's household contact groups as gift households on this card. */
+export async function giftHouseholdsFromGroups(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
+  const cardId = cardIdFrom(formData);
+  if (!cardId) return fail("That card could not be found.");
+  const { supabase } = await requireUser();
+  const { data, error } = await supabase.rpc("gift_groups_from_contacts", { p_card_id: cardId });
+  if (error) return fail(friendlyDbError(error, "Could not add the households. Please try again."));
+  const n = Number(data ?? 0);
+  refresh(cardId);
+  return n > 0 ? ok(`Added ${n} ${n === 1 ? "household" : "households"} from your guest list.`) : ok("No new households to add: they need two or more guests on this card.");
+}

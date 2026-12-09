@@ -10,6 +10,9 @@ import { friendlyDbError } from "@/lib/db-error";
 import type { CardFormState } from "@/lib/form-state";
 import { inviteContacts } from "@/lib/invitations";
 import { saveInviteTypes } from "@/lib/invite-types-server";
+import { inviteWithGroupDefaults } from "@/lib/invitations";
+import { quickStartOf } from "@/lib/quick-starts";
+import { BREAKOUT_SUGGESTIONS } from "@/lib/breakouts";
 
 export async function createCard(_prev: CardFormState, formData: FormData): Promise<CardFormState> {
   const { supabase, userId } = await requireUser();
@@ -59,8 +62,20 @@ export async function createCard(_prev: CardFormState, formData: FormData): Prom
     }
   }
   if (values.contact_ids.length > 0) {
-    const result = await inviteContacts(supabase, card.id, values.contact_ids, guestTypeId);
+    const result = values.joining === "1"
+      ? await inviteWithGroupDefaults(supabase, card.id, values.contact_ids, guestTypeId, formData.get("group_joining"))
+      : await inviteContacts(supabase, card.id, values.contact_ids, guestTypeId);
     if (result.error) notice = "?notice=invites_failed";
+  }
+  // v6.7 (migration 010): saved separately so an older database still creates the card.
+  if (values.morning_v67 === "1") {
+    const { error: morningError } = await supabase.from("cards").update({ party_morning_email: values.party_morning_email === true }).eq("id", card.id);
+    if (morningError) console.error("createCard party_morning_email", morningError);
+  }
+  if (quickStartOf(values.quick_start)?.breakouts && values.live_room_enabled) {
+    const rooms = BREAKOUT_SUGGESTIONS.filter((r) => r.name !== "Santa watch").map((r, i) => ({ card_id: card.id, name: r.name, emoji: r.emoji, grown_up_recommended: r.grownUp === true, sort_order: i }));
+    const { error: roomsError } = await supabase.from("live_breakouts").insert(rooms);
+    if (roomsError) console.error("createCard live_breakouts", roomsError.message);
   }
 
   revalidatePath("/cards");

@@ -8,20 +8,33 @@ import { requireUser } from "@/lib/auth";
 import { listContacts } from "@/lib/queries";
 import { giftV2Enabled } from "@/lib/gift-v2";
 import { joiningReady } from "@/lib/joining-server";
+import { quickStartOf, quickStartValues } from "@/lib/quick-starts";
+import { loadContactGroups, loadLastPartyGuests, quickGroupsFrom, v67Ready } from "@/lib/v67-server";
 
 export const metadata: Metadata = { title: "New card" };
 
-export default function NewCardPage() {
+type Props = { searchParams: Promise<{ start?: string | string[] }> };
+
+export default function NewCardPage({ searchParams }: Props) {
   return (
     <Suspense fallback={<PageFallback label="Loading…" />}>
-      <NewCard />
+      <NewCard searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function NewCard() {
+async function NewCard({ searchParams }: Props) {
   const { supabase } = await requireUser();
-  const [{ contacts }, joining] = await Promise.all([listContacts(supabase), joiningReady(supabase)]);
+  const [{ contacts }, joining, sp, morningReady, groups, last] = await Promise.all([
+    listContacts(supabase),
+    joiningReady(supabase),
+    searchParams,
+    v67Ready(supabase),
+    loadContactGroups(supabase),
+    loadLastPartyGuests(supabase),
+  ]);
+  // v6.7: ?start=reunion (from the quick starts or the tour) fills the form.
+  const start = quickStartOf(typeof sp.start === "string" ? sp.start : null);
 
   return (
     <HostShell
@@ -34,7 +47,16 @@ async function NewCard() {
         </Link>
       }
     >
-      <CardForm contacts={contacts} joining={joining} giftV2={giftV2Enabled() && joining} />
+      <CardForm
+        key={start?.id ?? "none"}
+        contacts={contacts}
+        joining={joining}
+        giftV2={giftV2Enabled() && joining}
+        morningReady={morningReady}
+        quickStart={start?.id ?? null}
+        initialValues={start ? quickStartValues(start.id) : undefined}
+        groups={quickGroupsFrom(groups.groups, last)}
+      />
     </HostShell>
   );
 }

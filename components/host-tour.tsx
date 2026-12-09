@@ -8,57 +8,83 @@ import { Icon, type IconName } from "@/components/icons";
 
 type Step = { title: string; body: string; icon: IconName; art?: string[]; points?: string[] };
 
-const STEPS: Step[] = [
-  {
-    title: "Welcome to YuleRSVP",
-    body: "Beautiful invitations with a private RSVP link for every guest. Here's the whole thing in a minute.",
-    icon: "sparkle",
-    art: ["snowman", "bday_balloons", "ny_fireworks"],
-  },
-  {
-    title: "Pick an occasion and a design",
-    body: "Christmas, birthdays, New Year's, Hanukkah, Friendsgiving and more. Choose how the card opens: snow, sparkles, confetti and others.",
-    icon: "star",
-    art: ["xmas_village", "bday_cake", "hanukkah_menorah"],
-  },
-  {
-    title: "Decide who gets what",
-    body: "Invite types let you send different invitations from one card.",
-    icon: "users",
-    points: [
-      "In person: sees the address, with a video backup",
-      "Virtual: joins by video and never receives the address",
-      "Turn the grab bag or Secret Santa on for each type",
-    ],
-  },
-  {
-    title: "Share private links",
-    body: "Send by email from YuleRSVP, or text from your own phone in one tap. Guests reply without an account and can change their answer any time.",
-    icon: "send",
-  },
-  {
-    title: "Party day",
-    body: "Family far away joins the cozy video room from the invitation. Prop up a phone as the party cam so everyone sees the room. Replies and headcounts stay on your card page.",
-    icon: "video",
-  },
+/* v6.7 (spec 0.7): the tour starts from what the host is planning, and ends on a matching quick start. */
+type Journey = "holiday" | "reunion" | "cooking" | "kids" | "gift" | "around";
+const JOURNEYS: { id: Exclude<Journey, "around">; title: string; promise: string; icon: IconName }[] = [
+  { id: "holiday", title: "A family holiday", promise: "A beautiful invitation, and replies in one place.", icon: "star" },
+  { id: "reunion", title: "A reunion near and far", promise: "Invite by family group. People come in person or join online, and you can split the video call into rooms.", icon: "users" },
+  { id: "cooking", title: "Cooking together", promise: "Share a recipe in the video room and cook it step by step, together.", icon: "book" },
+  { id: "kids", title: "Kids and Santa", promise: "A countdown and Santa's sleigh for the kids, on the video call.", icon: "sparkle" },
+  { id: "gift", title: "A gift exchange", promise: "Guests join by a date you pick. Names are drawn for you.", icon: "gift" },
 ];
+const ENDS: Record<Journey, { label: string; start: string }[]> = {
+  holiday: [{ label: "Start with Family Christmas", start: "family_christmas" }],
+  reunion: [{ label: "Start with Family reunion", start: "reunion" }],
+  cooking: [{ label: "Start with Family near and far", start: "family_far" }],
+  kids: [{ label: "Start with Family Christmas", start: "family_christmas" }],
+  gift: [
+    { label: "Team holiday party", start: "team_online" },
+    { label: "Family Christmas", start: "family_christmas" },
+  ],
+  around: [{ label: "Create a card", start: "scratch" }],
+};
+const TIP: Partial<Record<Journey, string>> = {
+  cooking: "Tip: on the day, tap Share in the video room and pick Recipe. Everyone follows your step.",
+  kids: "Tip: add a video room, then in the room tap Share and pick Santa tracker for the countdown.",
+};
+const VIDEO: Record<Journey, boolean> = { holiday: false, reunion: true, cooking: true, kids: true, gift: false, around: true };
+
+const LOOK: Step = {
+  title: "Pick the look and the details",
+  body: "Choose a design, a date, and where you'll gather: in person, online, or both. You can change everything later.",
+  icon: "star",
+  art: ["christmas_tree", "family_tree", "snowman"],
+};
+const GUESTS: Step = {
+  title: "Add your guests",
+  body: "Add the people you want to invite. Save them in groups, like Family or Work, so next time it takes one tap.",
+  icon: "users",
+};
+const LINKS: Step = {
+  title: "Send private links",
+  body: "Each guest gets their own link by email, or you can text it yourself. They reply in one tap, with no account. Nothing goes out until you press Send.",
+  icon: "send",
+};
+const DAY: Step = {
+  title: "On the day",
+  body: "Open the video room, welcome everyone, and share a recipe, photos, or slides. Use rooms to split a big group, and Santa's tracker for the kids.",
+  icon: "video",
+};
+const READY: Step = { title: "Ready?", body: "We'll open a new card with everything filled in for you. Change anything you like before you save.", icon: "sparkle" };
 
 /** First-run walkthrough for hosts. Skippable; replay it from Account. */
 export function HostTour({ initiallyOpen }: { initiallyOpen: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(initiallyOpen);
+  const [journey, setJourney] = useState<Journey | null>(null);
   const [index, setIndex] = useState(0);
   const [, start] = useTransition();
   const dialog = useRef<HTMLDivElement>(null);
-  const step = STEPS[index];
-  const last = index === STEPS.length - 1;
+  // Never more than five steps: the choice, three short steps, then "On the day" (video) or "Ready?".
+  const steps: Step[] = [
+    { title: "What are you planning?", body: "Choose one and we'll show you around.", icon: "sparkle" },
+    LOOK,
+    GUESTS,
+    LINKS,
+    journey && VIDEO[journey] ? DAY : READY,
+  ];
+  const STEPS = steps;
+  const step = steps[index];
+  const last = index === steps.length - 1;
+  const choosing = index === 0;
+  const ends = ENDS[journey ?? "around"];
 
   useEffect(() => {
     if (!open) return;
     dialog.current?.focus();
     function onKey(event: KeyboardEvent) {
       if (event.key === "Escape") finish();
-      if (event.key === "ArrowRight") setIndex((i) => Math.min(i + 1, STEPS.length - 1));
+      if (event.key === "ArrowRight") setIndex((i) => (i === 0 ? i : Math.min(i + 1, 4)));
       if (event.key === "ArrowLeft") setIndex((i) => Math.max(i - 1, 0));
     }
     window.addEventListener("keydown", onKey);
@@ -83,9 +109,9 @@ export function HostTour({ initiallyOpen }: { initiallyOpen: boolean }) {
         aria-modal="true"
         aria-labelledby="tour-title"
         tabIndex={-1}
-        className="w-full max-w-md overflow-hidden rounded-3xl bg-cream text-pine shadow-lift ring-1 ring-gold/50 outline-none motion-safe:animate-rise-in"
+        className="max-h-[94dvh] w-full max-w-md overflow-y-auto rounded-3xl bg-cream text-pine shadow-lift ring-1 ring-gold/50 outline-none motion-safe:animate-rise-in"
       >
-        <div className="relative flex h-40 items-center justify-center gap-3 bg-parchment">
+        <div className={`relative flex items-center justify-center gap-3 bg-parchment ${choosing ? "h-24" : "h-40"}`}>
           {step.art ? (
             step.art.map((design, i) => (
               <CardArt
@@ -97,7 +123,7 @@ export function HostTour({ initiallyOpen }: { initiallyOpen: boolean }) {
               />
             ))
           ) : (
-            <span className="flex h-20 w-20 items-center justify-center rounded-3xl bg-pine text-gold-300 shadow-card">
+            <span className={`flex items-center justify-center rounded-3xl bg-pine text-gold-300 shadow-card ${choosing ? "h-14 w-14" : "h-20 w-20"}`}>
               <Icon name={step.icon} className="h-9 w-9" />
             </span>
           )}
@@ -117,6 +143,31 @@ export function HostTour({ initiallyOpen }: { initiallyOpen: boolean }) {
             {step.title}
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-muted">{step.body}</p>
+          {choosing && (
+            <ul className="mt-3 space-y-2" data-testid="tour-journeys">
+              {JOURNEYS.map((j) => (
+                <li key={j.id}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setJourney(j.id);
+                      setIndex(1);
+                    }}
+                    className={`flex min-h-14 w-full items-start gap-3 rounded-2xl border-2 p-3 text-left transition ${journey === j.id ? "border-berry bg-white" : "border-line/60 bg-white/70 hover:border-pine/40"}`}
+                  >
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-parchment text-berry">
+                      <Icon name={j.icon} className="h-4.5 w-4.5" />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-sm font-semibold text-pine">{j.title}</span>
+                      <span className="block text-xs leading-snug text-muted">{j.promise}</span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {last && journey && TIP[journey] && <p className="mt-3 rounded-xl bg-gold/10 px-3 py-2 text-sm text-gold-900">{TIP[journey]}</p>}
           {step.points && (
             <ul className="mt-3 space-y-1.5 text-sm">
               {step.points.map((p) => (
@@ -139,14 +190,17 @@ export function HostTour({ initiallyOpen }: { initiallyOpen: boolean }) {
                   Back
                 </button>
               )}
-              {last ? (
-                <button
-                  type="button"
-                  onClick={() => finish("/cards/new")}
-                  className="btn btn-sm btn-primary"
-                >
-                  Create a card
-                </button>
+              {choosing ? null : last ? (
+                ends.map((e, i) => (
+                  <button
+                    key={e.start}
+                    type="button"
+                    onClick={() => finish(`/cards/new?start=${e.start}`)}
+                    className={`btn btn-sm ${i === 0 ? "btn-primary" : "btn-outline"}`}
+                  >
+                    {e.label}
+                  </button>
+                ))
               ) : (
                 <button type="button" onClick={() => setIndex(index + 1)} className="btn btn-sm btn-primary">
                   Next
@@ -155,9 +209,21 @@ export function HostTour({ initiallyOpen }: { initiallyOpen: boolean }) {
               )}
             </div>
           </div>
+          {choosing && (
+            <button
+              type="button"
+              onClick={() => {
+                setJourney("around");
+                setIndex(1);
+              }}
+              className="mt-3 w-full text-center text-xs font-semibold text-muted hover:text-berry"
+            >
+              Just show me around
+            </button>
+          )}
           {last && (
             <button type="button" onClick={() => finish()} className="mt-3 w-full text-center text-xs font-semibold text-muted hover:text-berry">
-              I&apos;ll look around first
+              Not now
             </button>
           )}
         </div>

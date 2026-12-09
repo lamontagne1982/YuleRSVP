@@ -89,3 +89,16 @@ export function createClock(params: TrackerParams, perfStart: number, nowMs: num
 
   return { mode, timeline, sim, wall, nextTakeoff: nextTakeoffAfter, simulated: t !== null };
 }
+
+/**
+ * v6.7 video room: a clock every screen agrees on. In the live window it is the
+ * real night; otherwise the demo lap is anchored to the shared wall clock
+ * (now mod 240 s), or to `takeoffAt` (a host's countdown) so the sleigh leaves
+ * the North Pole on every screen at the same moment.
+ */
+export function clockForRoom(nowMs: number, perfNow: number, takeoffAt?: number | null): SantaClock {
+  const lapMs = DEMO_LAP_SECONDS * 1000;
+  const anchor = typeof takeoffAt === "number" && Number.isFinite(takeoffAt) ? takeoffAt : 0;
+  const demoAt = ((((nowMs - anchor) % lapMs) + lapMs) % lapMs) / lapMs;
+  return createClock({ demoAt: String(demoAt) }, perfNow, nowMs);
+}

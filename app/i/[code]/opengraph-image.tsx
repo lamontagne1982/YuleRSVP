@@ -86,6 +86,17 @@ function Motif({ category, accent }: { category: string; accent: string }) {
       </svg>
     );
   }
+  if (category === "reunion") {
+    const lanterns = [[90, 120], [130, 90], [170, 80], [210, 92], [245, 122], [115, 160], [190, 140], [150, 170]];
+    return (
+      <svg {...s} viewBox="0 0 300 300">
+        <path d="M150 280 C147 230 153 200 150 170 M150 190 C130 170 110 150 90 120 M150 186 C170 166 200 150 245 122 M150 172 C148 140 152 110 170 80" stroke="#7a5236" strokeWidth="9" strokeLinecap="round" fill="none" />
+        {lanterns.map(([x, y], k) => (
+          <ellipse key={k} cx={x} cy={y} rx="12" ry="15" fill={[CREAM, GOLD, "#9a4a22"][k % 3]} />
+        ))}
+      </svg>
+    );
+  }
   if (category === "general") {
     const bulbs = [40, 85, 130, 175, 220, 265];
     return (

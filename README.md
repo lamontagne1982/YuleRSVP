@@ -1,4 +1,4 @@
-# YuleRSVP: full app files (update 5, through v6.6)
+# YuleRSVP: full app files (update 5, through v6.7)
 
 Drop these files into `~/Documents/yulersvp`, keeping the same folder layout, and
 let them overwrite the files that already exist. They replace `app/layout.tsx` and
@@ -418,3 +418,15 @@ notice. New gift messages are email only: the four registered texts are unchange
 
 YuleRSVP sets only the sign-in cookies it needs. There are no advertising or tracking
 cookies, so no cookie banner is needed. See `UPDATE-6.6.md`.
+
+## Groups, rooms, cooking together and quick starts (v6.7)
+
+After `migrations/010_v6.7.sql`: contact groups (with a default way to join and households),
+quick starts on New card, breakout rooms in the video room (set up on the card page), the
+Santa tracker panel and Cook together in the video room, a party-morning email for online
+guests, "Add someone late" / "Take someone out" / "Ask to join" for the gift exchange, tip
+cards and a new tour. Before 010 runs, these parts hide themselves.
+
+Shopping links on the gift reveal are built but **off**: they only appear with
+`AFFILIATE_ENABLED=true` plus a partner setting. See `UPDATE-6.7.md` for the settings,
+the disclosure wording and what is not built yet.

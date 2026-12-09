@@ -1,5 +1,5 @@
 import "server-only";
-import { AccessToken, RoomServiceClient, TrackSource } from "livekit-server-sdk";
+import { AccessToken, DataPacket_Kind, RoomServiceClient, TrackSource } from "livekit-server-sdk";
 
 export { isLiveConfigured, liveRoomName, HOST_IDENTITY_PREFIX } from "@/lib/live-config";
 
@@ -126,4 +126,27 @@ export function cleanFrom(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const v = value.replace(/[\u0000-\u001f\u007f<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 40);
   return v || null;
+}
+
+/* v6.7 breakout rooms */
+
+/** How many people are in each of these rooms (rooms nobody is in are 0). */
+export async function roomCounts(rooms: string[]): Promise<Record<string, number>> {
+  const out: Record<string, number> = Object.fromEntries(rooms.map((r) => [r, 0]));
+  if (rooms.length === 0) return out;
+  const list = await roomService().listRooms(rooms);
+  for (const r of list) out[r.name] = r.numParticipants;
+  return out;
+}
+
+/** Send a small message to everyone in a room from the server (no-op if the room is empty). */
+export async function sendRoomMessage(room: string, topic: string, payload: Record<string, unknown>): Promise<void> {
+  const data = new TextEncoder().encode(JSON.stringify(payload));
+  try {
+    await roomService().sendData(room, data, DataPacket_Kind.RELIABLE, { topic });
+  } catch (error) {
+    // An empty breakout room doesn't exist on the server yet; nothing to tell.
+    const status = (error as { status?: number })?.status;
+    if (status !== 404) throw error;
+  }
 }

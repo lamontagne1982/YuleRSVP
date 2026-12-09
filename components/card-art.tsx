@@ -10,6 +10,7 @@ import {
   LanternsArt,
   FloralsArt,
 } from "@/components/designs/seasonal";
+import { FamilyTreeArt } from "@/components/designs/reunion";
 import type { SceneProps } from "@/components/designs/shared";
 
 type ArtProps = { className?: string };
@@ -219,6 +220,7 @@ const SCENES: Record<string, (props: SceneProps) => React.ReactElement> = {
   hanukkah_dreidel: DreidelArt,
   fall_wreath: AutumnWreathArt,
   fall_pumpkins: PumpkinsArt,
+  family_tree: FamilyTreeArt,
   general_lanterns: LanternsArt,
   general_florals: FloralsArt,
 };

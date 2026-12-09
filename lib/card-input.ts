@@ -102,6 +102,9 @@ export function readCardForm(formData: FormData): CardFormValues {
     ss_auto_draw: formString(formData, "ss_auto_draw") === "on",
     ss_hold_for_review: formString(formData, "ss_hold_for_review") === "on",
     ss_wishlists: formString(formData, "ss_wishlists") === "on",
+    party_morning_email: formString(formData, "party_morning_email") === "on",
+    morning_v67: formString(formData, "morning_v67") === "1" ? "1" : "",
+    quick_start: formString(formData, "quick_start").slice(0, 30),
     // A JSON error is reported by validateCard via this marker.
     ...("error" in parsedTypes ? { _typesError: parsedTypes.error } : {}),
   } as CardFormValues;
@@ -264,6 +267,7 @@ export function cardToFormValues(card: {
   ss_auto_draw?: boolean | null;
   ss_hold_for_review?: boolean | null;
   ss_wishlists?: boolean | null;
+  party_morning_email?: boolean | null;
 }): CardFormValues {
   const category = isCategory(card.category) ? card.category : "christmas";
   return {
@@ -303,5 +307,6 @@ export function cardToFormValues(card: {
     ss_auto_draw: card.ss_auto_draw !== false,
     ss_hold_for_review: card.ss_hold_for_review === true,
     ss_wishlists: card.ss_wishlists !== false,
+    party_morning_email: card.party_morning_email !== false,
   };
 }

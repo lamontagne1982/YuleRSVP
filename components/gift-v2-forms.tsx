@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useMemo, useState } from "react";
-import { giftAddPeople, giftSaveGroup } from "@/app/cards/[id]/gift-actions";
+import { giftAddPeople, giftFixAdd, giftFixRemove, giftSaveGroup } from "@/app/cards/[id]/gift-actions";
 import { Icon } from "@/components/icons";
 import { toast } from "@/components/toaster";
 import { idleAction, type ActionResult } from "@/lib/form-state";
@@ -134,6 +134,58 @@ export function GiftGroupForm({
       </p>
       <button type="submit" className="btn btn-outline" disabled={pending || picked.length < 2} aria-busy={pending}>
         {pending ? "Saving…" : "Save group"}
+      </button>
+    </form>
+  );
+}
+
+/** v6.7 "Fix a match": add someone late, or take someone out. */
+export function GiftFixForm({
+  cardId,
+  mode,
+  people,
+  word,
+}: {
+  cardId: string;
+  mode: "add" | "remove";
+  people: PickPerson[];
+  word: string;
+}) {
+  const [pick, setPick] = useState("");
+  const [, run, pending] = useToastAction(mode === "add" ? giftFixAdd : giftFixRemove, () => setPick(""));
+  const id = `gift-fix-${mode}`;
+  if (people.length === 0) {
+    return <p className="text-sm text-muted">{mode === "add" ? "Everyone on the card who can join is already in." : "Nobody to take out."}</p>;
+  }
+  return (
+    <form
+      action={run}
+      className="flex flex-wrap items-end gap-2"
+      onSubmit={(e) => {
+        const who = people.find((p) => p.id === pick)?.name ?? "them";
+        const msg =
+          mode === "add"
+            ? `Add ${who} to the ${word}? They get a match, and one other person gets a new one. Both are told by email.`
+            : `Take ${who} out of the ${word}? Whoever was shopping for them gets a new match by email.`;
+        if (!pick || !window.confirm(msg)) e.preventDefault();
+      }}
+    >
+      <input type="hidden" name="card_id" value={cardId} />
+      <label htmlFor={id} className="w-full text-sm font-semibold sm:w-auto sm:flex-1">
+        {mode === "add" ? "Add someone late" : "Take someone out"}
+        <select id={id} name="invitation_id" value={pick} onChange={(e) => setPick(e.target.value)} className="input mt-1 w-full font-normal">
+          <option value="">Choose a guest…</option>
+          {people.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+              {p.note ? ` (${p.note})` : ""}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button type="submit" className={mode === "add" ? "btn btn-pine" : "btn btn-outline text-berry"} disabled={pending || !pick} aria-busy={pending}>
+        <Icon name={mode === "add" ? "plus" : "x"} className="h-4 w-4" />
+        {pending ? "Saving…" : mode === "add" ? "Add" : "Take out"}
       </button>
     </form>
   );
