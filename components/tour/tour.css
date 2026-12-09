@@ -1,0 +1,158 @@
+/* Guided tours (/tour). Plain CSS; colors match the @theme tokens in app/globals.css. */
+
+.yt-ring {
+  position: absolute;
+  pointer-events: none;
+  border-radius: 0.9rem;
+  box-shadow:
+    0 0 0 3px rgb(201 162 39 / 0.95),
+    0 0 0 6px rgb(227 201 118 / 0.35);
+  transition:
+    top 0.35s cubic-bezier(0.2, 0.8, 0.2, 1),
+    left 0.35s cubic-bezier(0.2, 0.8, 0.2, 1),
+    width 0.35s cubic-bezier(0.2, 0.8, 0.2, 1),
+    height 0.35s cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 0.25s ease;
+  animation: yt-pulse 1.8s ease-in-out infinite;
+  z-index: 30;
+}
+@keyframes yt-pulse {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 3px rgb(201 162 39 / 0.95),
+      0 0 0 6px rgb(227 201 118 / 0.45);
+  }
+  50% {
+    box-shadow:
+      0 0 0 3px rgb(201 162 39 / 0.95),
+      0 0 0 10px rgb(227 201 118 / 0);
+  }
+}
+
+.yt-pointer {
+  position: absolute;
+  pointer-events: none;
+  z-index: 31;
+  width: 2.1rem;
+  height: 2.1rem;
+  filter: drop-shadow(0 4px 6px rgb(12 28 20 / 0.35));
+  transition:
+    top 0.35s cubic-bezier(0.2, 0.8, 0.2, 1),
+    left 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation: yt-tap 1.6s ease-in-out infinite;
+}
+@keyframes yt-tap {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  50% {
+    transform: translate(-5px, -5px);
+  }
+}
+
+/* Screen change: a short slide and fade in the direction of travel. */
+.yt-enter {
+  animation: yt-enter 0.45s cubic-bezier(0.22, 0.72, 0.18, 1) both;
+}
+.yt-enter[data-dir="back"] {
+  animation-name: yt-enter-back;
+}
+@keyframes yt-enter {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes yt-enter-back {
+  from {
+    opacity: 0;
+    transform: translateX(-28px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* "You clicked New card" */
+.yt-arrived {
+  animation: yt-arrived 2.8s ease both;
+}
+@keyframes yt-arrived {
+  0% {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  10%,
+  80% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+/* A reply badge arriving on the card page. */
+.yt-pop {
+  animation: yt-pop 0.6s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+}
+@keyframes yt-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.yt-row-glow {
+  animation: yt-row-glow 1.8s ease both;
+}
+@keyframes yt-row-glow {
+  0% {
+    background-color: rgb(242 217 122 / 0.45);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+/* Mock inbox email dropping in. */
+.yt-drop {
+  animation: yt-drop 0.55s cubic-bezier(0.22, 0.72, 0.18, 1) both;
+}
+@keyframes yt-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-14px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .yt-ring,
+  .yt-pointer,
+  .yt-enter,
+  .yt-arrived,
+  .yt-pop,
+  .yt-row-glow,
+  .yt-drop {
+    animation: none;
+    transition: none;
+  }
+  .yt-arrived {
+    opacity: 1;
+  }
+}
