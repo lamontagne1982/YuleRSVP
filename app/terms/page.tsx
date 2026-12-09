@@ -68,9 +68,10 @@ export default function TermsPage() {
       {amazonWishlistOn() && (
         <LegalSection title="Amazon gift links">
           <p>
-            Hosts can suggest Amazon products on a party, and guests can add Amazon links to their wish lists. These links open
-            Amazon, where Amazon&apos;s own terms apply. If a host added their Amazon Associates tracking ID, the links carry it
-            and the host may earn a small commission from qualifying purchases; it never changes your price. Prices shown on{" "}
+            Hosts can suggest Amazon products on a party, guests can add Amazon links to their wish lists, and invitations show a
+            short list of popular gift ideas that open an Amazon search. These links open Amazon, where Amazon&apos;s own terms
+            apply. As an Amazon Associate, {LEGAL.brand} earns from qualifying purchases. Your price is the same. Hosts and guests
+            don&apos;t earn anything from these links. Prices shown on{" "}
             {LEGAL.brand} were typed by the person who added the gift and may have changed; Amazon shows the current price.
             Amazon links are never put in emails or text messages.
           </p>

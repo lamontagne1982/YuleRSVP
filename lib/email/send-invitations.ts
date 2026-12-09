@@ -8,6 +8,7 @@ import { effective } from "@/lib/invite-types";
 import type { Card, InviteType } from "@/lib/types";
 import { giftName, isGiftV2, todayIn } from "@/lib/gift-v2";
 import { formatBudget } from "@/lib/gift";
+import { dialinConfig, dialinFor, dialinSentence } from "@/lib/dialin";
 
 type Host = { supabase: ServerClient; userId: string; email: string | null; signupName?: string | null };
 
@@ -59,10 +60,17 @@ async function loadCard(host: Host, cardId: string) {
     const { data } = await host.supabase.from("invitations").select("id, gift_excluded").eq("card_id", cardId);
     giftExcluded = new Set(((data ?? []) as { id: string; gift_excluded: boolean }[]).filter((r) => r.gift_excluded).map((r) => r.id));
   }
-  return { card, host: host_, types: types ?? [], optedOut, giftExcluded };
+  // v6.9: the phone dial-in line, only when dial-in is fully set up (migration 012 has the code).
+  let phoneLine: string | null = null;
+  if (card.live_room_enabled && dialinConfig()) {
+    const { data } = await host.supabase.rpc("card_extras_v69", { p_card_id: cardId });
+    const d = dialinFor((data as { dialin_code?: string | null } | null)?.dialin_code ?? null);
+    phoneLine = d ? dialinSentence(d) : null;
+  }
+  return { card, host: host_, types: types ?? [], optedOut, giftExcluded, phoneLine };
 }
 
-type Loaded = { card: Card; host: HostName; types: InviteType[]; optedOut: Set<string>; giftExcluded?: Set<string> };
+type Loaded = { card: Card; host: HostName; types: InviteType[]; optedOut: Set<string>; giftExcluded?: Set<string>; phoneLine?: string | null };
 
 function buildMessage(host: Host, loaded: Loaded, guest: GuestRow, to: string, siteUrl: string): EmailMessage {
   const { card, host: hostInfo, types } = loaded;
@@ -95,6 +103,7 @@ function buildMessage(host: Host, loaded: Loaded, guest: GuestRow, to: string, s
     inviteUrl: inviteUrl(siteUrl, encodeURIComponent(guest.token)),
     siteUrl,
     repliesGoToHost: Boolean(host.email),
+    phoneLine: loaded.phoneLine ?? null,
   };
   return {
     to,

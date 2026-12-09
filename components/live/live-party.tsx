@@ -29,6 +29,8 @@ export type LivePartyProps = {
   backLabel: string;
   /** Card category, for the greeting ("Merry Christmas", "Happy birthday"). */
   category?: string;
+  /** v6.9: today's drop-in moments, the phone line, the laptop tip (shown before joining). */
+  notice?: React.ReactNode;
 };
 
 const WELCOME: Record<string, { hello: string; bye: string }> = {
@@ -186,6 +188,7 @@ export function LiveParty(props: LivePartyProps) {
               error={error}
               onJoin={join}
               welcome={WELCOME[props.category ?? ""]?.hello ?? "Welcome"}
+              notice={props.notice}
             />
           ) : (
             <div className="mx-auto flex max-w-md flex-1 flex-col items-center justify-center px-6 pb-16 text-center">

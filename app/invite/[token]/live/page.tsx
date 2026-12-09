@@ -3,6 +3,10 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { LiveParty, LiveUnavailable } from "@/components/live/live-party";
 import { isLiveConfigured } from "@/lib/live-config";
+import { isDropInGuest, loadInviteExtras } from "@/lib/moments-server";
+import { MomentsNotice } from "@/components/live/moments-notice";
+import { dialinFor } from "@/lib/dialin";
+import { momentsFor } from "@/lib/moments";
 import { opensMinutes } from "@/lib/party-time";
 import { createClient } from "@/lib/supabase/server";
 import type { LiveAccess } from "@/lib/types";
@@ -65,7 +69,8 @@ async function GuestLive({ params }: PageProps) {
       />
     );
   }
-  if (access.rsvp_status === "declined") {
+  const dropIn = access.rsvp_status !== "accepted" && access.live_room_enabled && (await isDropInGuest(supabase, token));
+  if (access.rsvp_status === "declined" && !dropIn) {
     return (
       <LiveUnavailable
         title={title}
@@ -76,7 +81,7 @@ async function GuestLive({ params }: PageProps) {
       />
     );
   }
-  if (access.rsvp_status === "pending" || access.rsvp_status === "tentative") {
+  if ((access.rsvp_status === "pending" || access.rsvp_status === "tentative") && !dropIn) {
     return (
       <LiveUnavailable
         title={title}
@@ -100,6 +105,7 @@ async function GuestLive({ params }: PageProps) {
   }
 
   const startsAt = Date.parse(access.starts_at);
+  const extras = await loadInviteExtras(supabase, token);
   return (
     <LiveParty
       mode="guest"
@@ -113,6 +119,7 @@ async function GuestLive({ params }: PageProps) {
       backHref={backHref}
       backLabel="Back to invitation"
       category={access.category}
+      notice={<MomentsNotice moments={momentsFor(extras?.moments)} mine={extras?.my_moments ?? []} phone={dialinFor(extras?.dialin_code)} />}
     />
   );
 }

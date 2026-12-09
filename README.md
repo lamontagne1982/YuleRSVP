@@ -1,4 +1,4 @@
-# YuleRSVP: full app files (update 5, through v6.7)
+# YuleRSVP: full app files (update 5, through v6.9)
 
 Drop these files into `~/Documents/yulersvp`, keeping the same folder layout, and
 let them overwrite the files that already exist. They replace `app/layout.tsx` and
@@ -59,6 +59,11 @@ let them overwrite the files that already exist. They replace `app/layout.tsx` a
    3. `migrations/004_v6.sql` (invite types, occasions, email/text preferences)
    4. `migrations/006_v6.3.sql` (site-wide text opt-in; `005_v6.2.sql` is now an empty placeholder)
    5. `migrations/007_v6.4.sql` (shared invite link, add-me requests, link activity)
+   6. `migrations/008_v6.5.sql` (host names, shared items)
+   7. `migrations/009_v6.6.sql` (joining choice, gift exchange v2)
+   8. `migrations/010_v6.7.sql` (contact groups, breakout rooms, party-morning email)
+   9. `migrations/011_v6.8.sql` (Amazon gift ideas)
+   10. `migrations/012_v6.9.sql` (gift status and reminders, set-by-host replies, drop-in moments, dial-in codes, players-only Secret Santa)
 
    Each file stops with "run migrations/… first" if the one before it is missing, and
    changes nothing. A brand-new database can run `schema.sql` instead. It's the same end state.
@@ -119,6 +124,7 @@ unknown rules. Everything else builds unchanged on 15.5 (checked with 15.5.29).
 | `/privacy`, `/terms`, `/sms-terms` | Legal pages (placeholder text marked for legal review) |
 | `/api/twilio/inbound` | Twilio inbound webhook (signature-checked): STOP (site-wide opt-out) / START / HELP |
 | `/api/live/token` | Issues LiveKit tokens (guest by invite token, host by session) |
+| `/api/twilio/voice` | **v6.9 phone dial-in** (off unless `DIALIN_ENABLED=true` and the dial-in settings are set): Twilio voice webhook, signature-checked; asks for the party's 7-digit code and connects the caller to the video room by SIP. See `UPDATE-6.9.md` |
 | `/api/cron/gift-reminders` | Daily Vercel Cron: Secret Santa match and reminder emails (never texts) |
 | `/santa` | Christmas Eve Santa tracker: 3D globe, live position, nine reindeer. `?from=/invite/<token>` adds a "Back to your invitation" link |
 
@@ -429,5 +435,23 @@ cards and a new tour. Before 010 runs, these parts hide themselves.
 
 Shopping links on the gift reveal are built but **off**: they only appear with
 `AFFILIATE_ENABLED=true` plus a partner setting. See `UPDATE-6.7.md` for the settings,
-(v6.8 Amazon gift ideas on cards and wish lists use each host's own tracking ID; see `UPDATE-6.8.md`.)
 the disclosure wording and what is not built yet.
+
+## Amazon links, gift ideas, moments and phone dial-in (v6.8, v6.9)
+
+- **Amazon (v6.9):** every Amazon link on the site carries one tag, the site's own
+  `AMAZON_ASSOCIATE_TAG` (default `yulersvp-20`), including links guests paste.
+  Hosts no longer add their own tracking ID. `AMAZON_WISHLIST=off` hides all Amazon parts.
+  One line shows near Amazon links: "As an Amazon Associate, YuleRSVP earns from
+  qualifying purchases. Your price is the same." No percentages are shown anywhere.
+- **Gift ideas:** a curated list in `lib/gift-catalog.ts` (Kitchen, Cozy clothes, Home,
+  Toys & games; filter by price and who it's for). Each idea is an Amazon search link with a
+  typical price range, never a made-up product, price or rating. Guests tap **Add to my list**.
+- **After `migrations/012_v6.9.sql`:** "I've got the gift" for Secret Santa and grab bag
+  players, the host's **Who has their gift** list with one **Send a friendly reminder** email
+  a day, **Mark reply** for guests who answered in person or by phone ("set by you"),
+  **drop-in moments** (the toast, gift opening, time with the kids, just to say hi, or your own)
+  that guests who can't stay pick on their invitation, and Secret Santa draws only among people
+  who are actually playing. Before 012 runs these parts hide themselves.
+- **Phone dial-in:** built and **off** by default. Setup (Twilio number, LiveKit SIP trunk and
+  dispatch rule, settings, costs) is in `UPDATE-6.9.md`.

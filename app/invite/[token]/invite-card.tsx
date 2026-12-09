@@ -22,6 +22,8 @@ import { RsvpForm } from "./rsvp-form";
 import { SmsOptIn } from "./sms-opt-in";
 import { AmazonIdeas } from "./amazon-ideas";
 import { hostFirstName } from "@/lib/host-name";
+import { momentsFor, type InviteExtras } from "@/lib/moments";
+import { DropInMoments, GrabBagReady, PhoneLine, type DialinLine } from "./drop-in-moments";
 import type { InviteShop } from "@/lib/amazon";
 
 /**
@@ -35,7 +37,13 @@ export function InviteCard({
   shared = [],
   giftV2 = null,
   shop = null,
+  extras = null,
+  dialin = null,
 }: {
+  /** v6.9 moments, grab bag status, dial-in (null before migration 012). */
+  extras?: InviteExtras | null;
+  /** v6.9 phone dial-in line (null unless the site has dial-in set up). */
+  dialin?: DialinLine | null;
   invite: PublicInvite;
   /** v6.8 Amazon gift ideas (null when off, before migration 011, or no gift exchange). */
   shop?: InviteShop | null;
@@ -50,7 +58,11 @@ export function InviteCard({
   const virtualGuest =
     invite.live_room_enabled && invite.rsvp_status === "accepted" && (invite.rsvp_mode === "virtual" || !invite.in_person);
   const inPersonGuest = invite.in_person && invite.rsvp_status === "accepted" && invite.rsvp_mode !== "virtual";
-  const liveHref = virtualGuest ? `/invite/${token}/live` : null;
+  // v6.9: guests not staying for the whole party can drop in for the moments they picked.
+  const moments = extras && invite.live_room_enabled ? momentsFor(extras.moments) : [];
+  const offerMoments = moments.length > 0 && !virtualGuest && !inPersonGuest;
+  const dropIn = offerMoments && (extras?.my_moments.length ?? 0) > 0;
+  const liveHref = virtualGuest || dropIn ? `/invite/${token}/live` : null;
   const gift = invite.gift;
   const honoree = honoreeLine(invite.category, invite.honoree_name, invite.honoree_age);
   const address = invite.party_address?.trim() || null;
@@ -59,7 +71,9 @@ export function InviteCard({
   const partyDay = Boolean(partyWin) && todayIn(invite.timezone) === invite.party_date;
   const heroKind: "online" | "in_person" | "pending" | null = !partyDay
     ? null
-    : invite.rsvp_status === "declined"
+    : dropIn
+      ? "online"
+      : invite.rsvp_status === "declined"
       ? null
       : invite.rsvp_status === "pending"
         ? "pending"
@@ -220,6 +234,7 @@ export function InviteCard({
                 timeZone={invite.timezone}
                 hostName={invite.host_name}
               />
+              {virtualGuest && <PhoneLine dialin={dialin} className="mt-3 px-1" />}
             </div>
           )}
           {inPersonGuest && invite.live_room_enabled && (
@@ -252,6 +267,10 @@ export function InviteCard({
             <SmsOptIn token={token} initial={invite.sms} />
           </div>
 
+          {offerMoments && extras && (
+            <DropInMoments token={token} moments={moments} initial={extras.my_moments} hostFirst={hostFirstName(invite.host_name)} dialin={dialin} />
+          )}
+
           {gift.secret_santa && (
             <div className="mt-6">
               <GiftSection
@@ -261,6 +280,7 @@ export function InviteCard({
                 category={invite.category}
                 partyDate={invite.party_date}
                 shop={shop}
+                santaReady={extras?.santa_ready ?? false}
                 rsvpStatus={invite.rsvp_status}
                 hostName={invite.host_name}
                 remote={invite.rsvp_status !== "declined" && (!invite.in_person || invite.rsvp_mode === "virtual")}
@@ -268,11 +288,19 @@ export function InviteCard({
             </div>
           )}
 
-          {/* v6.8: grab bag guests (no Secret Santa) still get the host's gift ideas. */}
-          {!gift.secret_santa && gift.grab_bag && shop && invite.rsvp_status !== "declined" && (
-            <div className="mt-6">
-              <AmazonIdeas shop={shop} hostFirst={hostFirstName(invite.host_name)} />
-            </div>
+          {/* v6.9: grab bag players tap "I've got my gift"; grab bag guests (no Secret Santa) get gift ideas in budget. */}
+          {gift.grab_bag && invite.rsvp_status !== "declined" && (extras?.grab_player || (!gift.secret_santa && shop)) && (
+            <section className="mt-6 rounded-2xl bg-parchment/70 px-5 py-5 ring-1 ring-gold/40" aria-labelledby="grab-heading" data-testid="grab-section">
+              <h2 id="grab-heading" className="flex items-center gap-2 font-display text-xl font-semibold text-pine">
+                <Icon name="gift" className="h-5 w-5 text-berry" />
+                Grab bag
+              </h2>
+              <p className="mt-1 text-sm text-muted">{grabBagLine(gift.budget, gift.currency)}</p>
+              {extras?.grab_player && <GrabBagReady token={token} initial={extras.grab_ready} />}
+              {!gift.secret_santa && shop && (
+                <AmazonIdeas shop={shop} hostFirst={hostFirstName(invite.host_name)} budget={gift.budget} currency={gift.currency} catalogTitle="Need a grab bag idea?" />
+              )}
+            </section>
           )}
 
           {shared.length > 0 && (

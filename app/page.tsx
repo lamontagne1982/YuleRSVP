@@ -6,7 +6,6 @@ import { InviteMockup } from "@/components/invite-mockup";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { Snowfall, Sparkles } from "@/components/snowfall";
-import { giftV2Enabled } from "@/lib/gift-v2";
 
 export const metadata: Metadata = {
   title: "YuleRSVP · Invitations, a video room and a gift exchange for every gathering",
@@ -62,6 +61,11 @@ const FEATURES: { icon: IconName; title: string; body: string }[] = [
     body: "Add a video room to any party, or host one online only. Guests join from their invitation, with no app.",
   },
   {
+    icon: "clock",
+    title: "Drop in for a moment",
+    body: "Can't stay all evening? Guests pick the toast or the gift opening and pop into the video room for just that, with the same link.",
+  },
+  {
     icon: "grid",
     title: "Breakout rooms",
     body: "Split a big gathering into smaller video rooms, like each branch of the family or a kids' room. One tap back to the main room.",
@@ -93,6 +97,10 @@ const FAQ = [
     a: "No. Everything works in the web browser on a phone, tablet or computer, including the video room. No app and no sign-up for guests.",
   },
   {
+    q: "Can someone just pop in for the toast?",
+    a: "Yes. On their invitation, guests who can't stay pick one or two moments, like the toast or the gift opening. You see who's coming for which, and on the day they open the same link and tap Join the room.",
+  },
+  {
     q: "Is the video room free?",
     a: "Yes. The video room comes with every party you host, at no cost.",
   },
@@ -115,7 +123,6 @@ const FAQ = [
 ];
 
 export default function LandingPage() {
-  const giftLive = giftV2Enabled();
   return (
     <div className="bg-cream">
       {/* Hero */}
@@ -136,9 +143,9 @@ export default function LandingPage() {
               <span className="text-gold-300 italic">to the table.</span>
             </h1>
             <p className="mt-6 max-w-xl text-lg leading-relaxed text-cream/75">
-              Beautiful invitations, a video room for family who live far away,
-              and a gift exchange that draws names for you. For holidays, reunions
-              and every gathering in between.
+              Send one invitation. Guests reply with a tap, add a wish or two for the
+              gift exchange, and drop in by video for the moments they can make, even
+              from their own party. No accounts and no app for guests.
             </p>
             <div className="mt-9 flex flex-wrap items-center gap-3">
               <Link href="/login?mode=signup" className="btn btn-lg btn-gold">
@@ -150,7 +157,7 @@ export default function LandingPage() {
               </a>
             </div>
             <ul className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm text-cream/60">
-              {["Free to host", "No app. No sign-up for guests.", "Change replies any time"].map((item) => (
+              {["Free to host", "No app. No sign-up for guests.", "Drop in for a moment"].map((item) => (
                 <li key={item} className="flex items-center gap-2">
                   <Icon name="check" className="h-4 w-4 text-gold-300" strokeWidth={2.4} />
                   {item}
@@ -176,13 +183,16 @@ export default function LandingPage() {
         </svg>
       </section>
 
+      {/* v6.9: the story, then why it's different */}
+      <StorySection />
+      <WhySection />
+
       {/* v6.7: the dreams (spec 15.3) */}
       <DreamSection
         id="cook"
         eyebrow="Cook the family recipe together"
         title="Grandma's recipe, in every kitchen."
         body="Share a recipe in the video room and cook along, step by step, whether you're in one kitchen or three. Everyone sees the same step and the same timer."
-        soon={["Add a recipe from a web link"]}
         art={<CookMock />}
       />
       <DreamSection
@@ -192,7 +202,6 @@ export default function LandingPage() {
         eyebrow="Reunions across distance"
         title="Every branch of the family, in one place or many."
         body="Invite by family group. People come in person or join online. Split into rooms for each branch, the kids or the cooks, and hop back to the main room with one tap."
-        soon={["Assign people to rooms ahead of time"]}
         art={<RoomsMock />}
       />
       <DreamSection
@@ -200,7 +209,6 @@ export default function LandingPage() {
         eyebrow="Kids' holiday magic"
         title="Santa is on his way."
         body="Watch Santa's sleigh together, with a countdown for the kids' bedtime. Add a Santa watch room so the grown-ups can talk."
-        soon={["“Santa is over your city” callouts"]}
         art={<SantaMock />}
       />
       <DreamSection
@@ -210,7 +218,6 @@ export default function LandingPage() {
         eyebrow="A gift exchange that runs itself"
         title="Secret Santa, without the spreadsheet."
         body="Guests join by a date you pick. Names are drawn automatically. Everyone gets their match and wish list by email. Works at the office, online or in person."
-        soon={giftLive ? [] : ["Join-by date and automatic draw"]}
         art={<GiftMock />}
       />
 
@@ -359,7 +366,6 @@ function DreamSection({
   eyebrow,
   title,
   body,
-  soon,
   art,
   tint = false,
   flip = false,
@@ -368,7 +374,6 @@ function DreamSection({
   eyebrow: string;
   title: string;
   body: string;
-  soon: string[];
   art: React.ReactNode;
   tint?: boolean;
   flip?: boolean;
@@ -380,16 +385,6 @@ function DreamSection({
           <p className="eyebrow">{eyebrow}</p>
           <h2 className="mt-3 font-display text-4xl font-semibold tracking-tight sm:text-5xl">{title}</h2>
           <p className="mt-4 text-lg leading-relaxed text-muted">{body}</p>
-          {soon.length > 0 && (
-            <ul className="mt-5 flex flex-wrap gap-2">
-              {soon.map((s) => (
-                <li key={s} className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs font-semibold text-muted ring-1 ring-line/70">
-                  <span className="rounded-full bg-gold/20 px-2 py-0.5 text-[10px] font-bold tracking-wide text-gold-900 uppercase">Coming soon</span>
-                  {s}
-                </li>
-              ))}
-            </ul>
-          )}
         </div>
         <div className={flip ? "lg:order-1" : ""} aria-hidden="true">
           {art}
@@ -494,5 +489,105 @@ function GiftMock() {
         ))}
       </div>
     </MockFrame>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* v6.9: the story and "Why YuleRSVP"                                          */
+/* -------------------------------------------------------------------------- */
+
+const STORY: { icon: IconName; title: string; body: string }[] = [
+  { icon: "send", title: "You send the card", body: "Pick your family group and press Send. Everyone gets their own link by email or text." },
+  { icon: "gift", title: "Your sister adds two wishes", body: "She taps a couple of ideas within the spending limit. Only her Secret Santa will see them." },
+  { icon: "users", title: "Uncle Joe has his own party", body: "He can't come, so he taps Gift opening. You can see he'll drop in for that." },
+  { icon: "video", title: "A laptop stays open in the room", body: "At gift time, Joe and a cousin pop in together, watch the gifts, say hello, and head back to their own party." },
+  { icon: "check", title: "One person still needs to buy", body: "You see who has their gift without seeing who drew whom, and tap Send a friendly reminder." },
+];
+
+function StorySection() {
+  return (
+    <section id="story" className="scroll-mt-10 py-20" data-testid="home-story">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6">
+        <div className="mx-auto max-w-2xl text-center">
+          <p className="eyebrow">One evening, many places</p>
+          <h2 className="mt-3 font-display text-4xl font-semibold tracking-tight sm:text-5xl">Everyone takes part, even for five minutes.</h2>
+          <p className="mt-4 text-lg text-muted">Here&apos;s how a holiday party goes with YuleRSVP.</p>
+        </div>
+        <ol className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+          {STORY.map((s, i) => (
+            <li key={s.title} className="surface relative p-5">
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-pine text-gold-300">
+                <Icon name={s.icon} className="h-5 w-5" />
+              </span>
+              <span className="absolute top-4 right-5 font-display text-3xl font-semibold text-parchment" aria-hidden="true">
+                {i + 1}
+              </span>
+              <h3 className="mt-4 font-display text-lg leading-snug font-semibold">{s.title}</h3>
+              <p className="mt-1.5 text-sm leading-relaxed text-muted">{s.body}</p>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </section>
+  );
+}
+
+const WHY: { title: string; us: string; others: string }[] = [
+  {
+    title: "Guests never make an account or download an app",
+    us: "Each guest opens their own link in any browser and replies. That's all, for the invitation, the wish list and the video room.",
+    others: "Elfster asks each Secret Santa player to sign up before they can join and build a wish list.",
+  },
+  {
+    title: "No extra steps to reply",
+    us: "The invitation is the whole thing: one tap to reply, nothing to download, no password to remember.",
+    others: "Some invitation tools nudge guests toward their app or an account along the way.",
+  },
+  {
+    title: "Drop in for a short moment",
+    us: "Guests who can't stay pick the toast or the gift opening and pop into the video room for just that.",
+    others: "A usual reply is all or nothing: coming, or not.",
+  },
+  {
+    title: "No cookie banner, no ad tracking",
+    us: "No ad or tracking cookies. The few cookies we set keep hosts signed in and invitations working.",
+    others: "Some sites ask guests to accept tracking cookies before they can read the invitation.",
+  },
+];
+
+function WhySection() {
+  return (
+    <section id="why" className="scroll-mt-10 bg-parchment/60 py-20" data-testid="home-why">
+      <div className="mx-auto max-w-5xl px-4 sm:px-6">
+        <div className="mx-auto max-w-2xl text-center">
+          <p className="eyebrow">Why YuleRSVP</p>
+          <h2 className="mt-3 font-display text-4xl font-semibold tracking-tight sm:text-5xl">Less to do for you and your guests</h2>
+        </div>
+        <ul className="mt-12 grid gap-4">
+          {WHY.map((w) => (
+            <li key={w.title} className="surface grid gap-3 p-5 sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] sm:gap-6 sm:p-6">
+              <div>
+                <h3 className="flex items-start gap-2 font-display text-xl leading-snug font-semibold">
+                  <Icon name="check" className="mt-1 h-5 w-5 shrink-0 text-pine" strokeWidth={2.4} />
+                  {w.title}
+                </h3>
+                <p className="mt-1.5 pl-7 leading-relaxed text-muted">{w.us}</p>
+              </div>
+              <p className="rounded-2xl bg-cream-50 px-4 py-3 text-sm leading-relaxed text-muted ring-1 ring-line/50 sm:self-center">
+                <span className="block text-[11px] font-semibold tracking-[0.16em] text-muted/80 uppercase">Elsewhere</span>
+                {w.others}
+              </p>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-6 text-center text-xs text-muted">
+          Elfster: &ldquo;Each participant signs up and builds a Wishlist&rdquo; (
+          <a className="underline hover:text-berry" href="https://www.elfster.com/content/how-to-play-secret-santa-how-it-works" target="_blank" rel="noopener noreferrer">
+            How Does Elfster Work
+          </a>
+          , checked December 2026).
+        </p>
+      </div>
+    </section>
   );
 }

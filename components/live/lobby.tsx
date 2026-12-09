@@ -223,7 +223,10 @@ export function Lobby({
   error,
   onJoin,
   welcome = "Welcome",
+  notice = null,
 }: {
+  /** v6.9: today's drop-in moments, the phone line, the leave-a-laptop-open tip. */
+  notice?: React.ReactNode;
   /** "Merry Christmas" / "Happy birthday" / "Welcome". */
   welcome?: string;
   displayName: string;
@@ -262,6 +265,7 @@ export function Lobby({
           {isHost ? "Bring everyone together" : `${welcome}, ${firstName(displayName)}`}
         </h1>
         <p className="mt-2 text-sm text-cream/65">{subtitle}</p>
+        {notice}
 
         {isHost && (
           <fieldset className="mt-5 text-left">

@@ -12,7 +12,14 @@ import { GiftHostPanel, type GiftPairing, type GiftSendRow } from "@/components/
 import { GiftHostPanelV2, type GiftV2Group, type GiftV2Progress } from "@/components/gift-host-panel-v2";
 import { GiftExcludeButton } from "@/components/gift-exclude-button";
 import { AmazonPicksPanel, type HostPick } from "@/components/amazon-picks-panel";
-import { amazonImagesOn, amazonWishlistOn } from "@/lib/amazon-server";
+import { amazonImagesOn, amazonWishlistOn, siteAmazonTag } from "@/lib/amazon-server";
+import { momentLabel, momentsFor, type CardExtras } from "@/lib/moments";
+import { HostReplyMenu } from "@/components/host-reply-menu";
+import { GiftStatusPanel } from "@/components/gift-status-panel";
+import { MomentsHostPanel } from "@/components/moments-host-panel";
+import { MomentsToday } from "@/components/moments-today";
+import { dialinFor } from "@/lib/dialin";
+import type { HostReplyChoice } from "./v69-actions";
 import { JoiningPanel, JoiningSwitchOffer } from "@/components/joining-panel";
 import { NextStepBar } from "@/components/next-step-bar";
 import { HostTodayCard } from "@/components/today-card";
@@ -259,11 +266,13 @@ async function CardDetail({ params, searchParams }: PageProps) {
       ? supabase.from("gift_sends").select("id", { count: "exact", head: true }).eq("card_id", id).eq("kind", "party_morning").eq("status", "sent")
       : Promise.resolve({ count: 0, error: null }),
     amazonOn ? supabase.rpc("card_gift_picks_for_host", { p_card_id: id }) : Promise.resolve({ data: null, error: { message: "off" } }),
-    amazonOn ? supabase.rpc("host_shop_get") : Promise.resolve({ data: null, error: { message: "off" } }),
+    supabase.rpc("card_extras_v69", { p_card_id: id }),
   ]);
-  const amazonReady = amazonOn && !picksRes.error && !shopRes.error;
+  const amazonReady = amazonOn && !picksRes.error;
+  // v6.9 (migration 012): moments, manual replies, gift status, reminder, dial-in code. Null before 012.
+  const extras = shopRes.error ? null : ((shopRes.data ?? null) as CardExtras | null);
   const hostPicks = (amazonReady ? ((picksRes.data ?? []) as HostPick[]) : []);
-  const hostAmazonTag = amazonReady ? ((shopRes.data as { amazon_tag: string | null } | null)?.amazon_tag ?? null) : null;
+  const hostAmazonTag = amazonReady ? siteAmazonTag() : null;
   const excludedIds = new Set((giftFlagsRes.data ?? []).filter((r) => r.gift_excluded).map((r) => r.id));
   const giftGroups: GiftV2Group[] = ((groupsRes.data ?? []) as { id: string; name: string | null; gift_group_members: { invitation_id: string }[] | null }[]).map(
     (g) => ({ id: g.id, name: g.name, members: (g.gift_group_members ?? []).map((m) => m.invitation_id) }),
@@ -329,6 +338,13 @@ async function CardDetail({ params, searchParams }: PageProps) {
   const typeById = new Map(inviteTypes.map((t) => [t.id, t]));
   const defaultTypeId = inviteTypes.find((t) => t.is_default)?.id ?? inviteTypes[0]?.id ?? null;
   const typeOf = (g: GuestRow) => typeById.get(g.invite_type_id ?? defaultTypeId ?? "") ?? null;
+  // v6.9: replies the host marked, and who's dropping in for which moment.
+  const hostSet = new Set(extras?.host_set ?? []);
+  const cardMoments = momentsFor(extras?.moments);
+  const picksBy = new Map<string, string[]>();
+  const pickersByKey: Record<string, string[]> = {};
+  for (const p of extras?.picks ?? []) (pickersByKey[p.key] ??= []).push(guests.find((g) => g.id === p.invitation_id)?.recipient_name ?? "Guest");
+  for (const p of extras?.picks ?? []) picksBy.set(p.invitation_id, [...(picksBy.get(p.invitation_id) ?? []), momentLabel(cardMoments, p.key)]);
   const cat = categoryOf(card.category);
   const honoree = honoreeLine(cat.id, card.honoree_name, card.honoree_age);
   const joining = usesJoiningChoice(inviteTypes) && joinChoicesFor(inPerson, card.live_room_enabled).length > 0;
@@ -440,6 +456,7 @@ async function CardDetail({ params, searchParams }: PageProps) {
             morningEmail={morningEmail}
             santaMoment={cat.santaTracker === true && (card.party_date ?? "").endsWith("-12-24")}
           />
+          {extras && card.live_room_enabled && <MomentsToday moments={cardMoments} pickers={pickersByKey} />}
         </div>
       )}
 
@@ -709,6 +726,13 @@ async function CardDetail({ params, searchParams }: PageProps) {
         </div>
       </div>
 
+      {/* v6.9: drop-in moments (migration 012) */}
+      {extras && card.live_room_enabled && (
+        <div className="mt-6">
+          <MomentsHostPanel cardId={card.id} rows={extras.moments} pickers={pickersByKey} phone={dialinFor(extras.dialin_code)} />
+        </div>
+      )}
+
       {/* Gift exchange */}
       <div className="mt-6">
         {giftV2 ? (
@@ -729,6 +753,7 @@ async function CardDetail({ params, searchParams }: PageProps) {
             requests={joinRequests}
             householdGroups={householdCount}
             showTip={!tipsSeen.has("gift")}
+            hideProgress={Boolean(extras && extras.santa.length > 0)}
           />
         ) : (
           <div id="gift" className="scroll-mt-24">
@@ -742,6 +767,21 @@ async function CardDetail({ params, searchParams }: PageProps) {
           </div>
         )}
       </div>
+
+      {extras && (extras.santa.length > 0 || extras.grab.length > 0) && (
+        <div className="mt-6">
+          <GiftStatusPanel
+            cardId={card.id}
+            santa={extras.santa.map((s) => ({ id: s.invitation_id, name: nameOf.get(s.invitation_id) ?? "Guest", ready: s.ready }))}
+            grab={extras.grab.map((s) => ({ id: s.invitation_id, name: nameOf.get(s.invitation_id) ?? "Guest", ready: s.ready }))}
+            nudgedAt={extras.nudged_at}
+            timeZone={card.timezone || "America/New_York"}
+            emailReady={mailReady}
+            santaWord={giftWord}
+            today={todayInZone}
+          />
+        </div>
+      )}
 
       {amazonReady && (
         <div className="mt-6">
@@ -865,102 +905,94 @@ async function CardDetail({ params, searchParams }: PageProps) {
           </div>
         ) : (
           <div className="surface mt-4 overflow-hidden">
-            <div className="hidden grid-cols-[minmax(0,1.1fr)_8.5rem_minmax(0,1fr)_29.25rem] gap-4 border-b border-line/50 bg-cream-50 px-5 py-3 text-[11px] font-semibold tracking-[0.16em] text-muted uppercase lg:grid">
-              <span>Guest</span>
-              <span>Reply</span>
-              <span>Note</span>
-              <span className="pr-12 text-right">Invite</span>
-            </div>
-            <ul className="divide-y divide-line/40">
+            <ul className="divide-y divide-line/40" data-testid="guest-rows">
               {guests.map((guest) => {
                 const response = first(guest.responses);
                 const contact = first(guest.contacts);
                 const url = inviteUrl(origin, guest.token);
                 const status = statusOf(guest);
                 const mode = response?.attend_mode ?? null;
+                const setByHost = hostSet.has(guest.id);
+                const t = typeOf(guest);
+                const e = t ? effective(t, offers) : null;
+                const current: HostReplyChoice =
+                  status === "accepted" ? (mode === "virtual" ? "virtual" : "in_person") : status === "tentative" ? "tentative" : status === "declined" ? "declined" : "pending";
+                const dropping = picksBy.get(guest.id) ?? [];
+                const typeSelect = joining ? (
+                  <GuestTypeSelect
+                    cardId={card.id}
+                    invitationId={guest.id}
+                    name={guest.recipient_name}
+                    value={guest.invite_type_id ?? defaultTypeId}
+                    types={joiningTypes.map((jt) => ({ id: jt.id, name: jt.name }))}
+                    label="Can join:"
+                  />
+                ) : inviteTypes.length > 1 && !usesJoiningChoice(inviteTypes) ? (
+                  <GuestTypeSelect
+                    cardId={card.id}
+                    invitationId={guest.id}
+                    name={guest.recipient_name}
+                    value={guest.invite_type_id ?? defaultTypeId}
+                    types={inviteTypes.map((it) => ({ id: it.id, name: it.name }))}
+                  />
+                ) : null;
                 return (
-                  <li
-                    key={guest.id}
-                    className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 px-5 py-4 transition hover:bg-cream-50/70 lg:grid-cols-[minmax(0,1.1fr)_8.5rem_minmax(0,1fr)_29.25rem]"
-                  >
-                    <div className="flex min-w-0 items-center gap-3">
-                      <Avatar name={guest.recipient_name} />
-                      <div className="min-w-0">
-                        <p className="flex items-center gap-1.5 truncate font-semibold">
-                          {guest.recipient_name}
-                          {card.gift_mode === "secret_santa" && guest.gift_opt_in && (
-                            <span title="In the Secret Santa" className="text-berry">
-                              <Icon name="gift" className="h-3.5 w-3.5" />
-                              <span className="sr-only">(in the Secret Santa)</span>
+                  <li key={guest.id} className="px-4 py-4 transition hover:bg-cream-50/70 sm:px-5" data-testid="guest-row">
+                    <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-6">
+                      {/* Who, and their reply */}
+                      <div className="flex min-w-0 items-start gap-3">
+                        <Avatar name={guest.recipient_name} />
+                        <div className="min-w-0 flex-1">
+                          <p className="font-semibold leading-snug break-words text-pine">
+                            {guest.recipient_name}
+                            {card.gift_mode === "secret_santa" && guest.gift_opt_in && (
+                              <span title="In the Secret Santa" className="ml-1.5 inline-block align-[-2px] text-berry">
+                                <Icon name="gift" className="h-3.5 w-3.5" />
+                                <span className="sr-only">(in the Secret Santa)</span>
+                              </span>
+                            )}
+                          </p>
+                          <p className="truncate text-xs text-muted">{[contact?.email, contact?.phone].filter(Boolean).join(" · ") || "No email or phone saved"}</p>
+                          <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <StatusBadge status={status} mode={mode} />
+                            <span className="text-[11px] text-muted">
+                              {response?.responded_at ? <LocalTime iso={response.responded_at} /> : "No reply yet"}
+                              {setByHost && <span data-testid="set-by-host"> · set by you</span>}
                             </span>
-                          )}
-                        </p>
-                        <p className="truncate text-xs text-muted">
-                          {[contact?.email, contact?.phone].filter(Boolean).join(" · ") ||
-                            "No email or phone saved"}
-                        </p>
-                        <EmailedStamp at={guest.last_emailed_at} count={guest.email_send_count} />
-                        {joining ? (
-                          <GuestTypeSelect
-                            cardId={card.id}
-                            invitationId={guest.id}
-                            name={guest.recipient_name}
-                            value={guest.invite_type_id ?? defaultTypeId}
-                            types={joiningTypes.map((t) => ({ id: t.id, name: t.name }))}
-                            label="Can join:"
-                          />
-                        ) : inviteTypes.length > 1 && !usesJoiningChoice(inviteTypes) ? (
-                          <GuestTypeSelect
-                            cardId={card.id}
-                            invitationId={guest.id}
-                            name={guest.recipient_name}
-                            value={guest.invite_type_id ?? defaultTypeId}
-                            types={inviteTypes.map((t) => ({ id: t.id, name: t.name }))}
-                          />
-                        ) : null}
-                        {giftV2 && !card.ss_drawn_at && (
-                          <div>
-                            <GiftExcludeButton
-                              cardId={card.id}
-                              invitationId={guest.id}
-                              name={guest.recipient_name}
-                              excluded={excludedIds.has(guest.id)}
-                              giftWord={giftWord}
-                            />
                           </div>
-                        )}
-                        <p className="mt-1 flex flex-wrap gap-1">
+                          {dropping.length > 0 && (
+                            <p className="mt-1 text-xs text-frost" data-testid="row-moments">
+                              <Icon name="video" className="mr-1 inline h-3 w-3 align-[-1px]" />
+                              Dropping in for {dropping.join(" and ").toLowerCase()}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Their note, how they're invited, and texts/email status */}
+                      <div className="min-w-0 pl-[3.25rem] lg:pl-0">
+                        {response?.note ? (
+                          <p className="line-clamp-3 text-sm text-pine/80 italic">&ldquo;{response.note}&rdquo;</p>
+                        ) : null}
+                        <div className="mt-1 flex flex-wrap items-center gap-2 first:mt-0">
+                          {typeSelect}
                           {textStatusOf(guest) !== "erased" && (
                             <a href="#texts" className="hover:opacity-80" title={textStatusOf(guest) === "opted_in" ? "Opted in to texts: you can text the invitation instead of emailing it" : "Not texting: email the invitation"}>
                               <TextStatusChip status={textStatusOf(guest)} />
                             </a>
                           )}
-                          {optedOut.has(guest.id) && (
-                            <span className="invite-chip bg-berry/10 py-0.5 text-[10px] text-berry">Unsubscribed from email</span>
+                          {optedOut.has(guest.id) && <span className="invite-chip bg-berry/10 py-0.5 text-[10px] text-berry">No emails</span>}
+                          {guest.guest_erased_at && <span className="invite-chip bg-line/30 py-0.5 text-[10px] text-muted">Erased their details</span>}
+                          {giftV2 && !card.ss_drawn_at && (
+                            <GiftExcludeButton cardId={card.id} invitationId={guest.id} name={guest.recipient_name} excluded={excludedIds.has(guest.id)} giftWord={giftWord} />
                           )}
-                          {guest.guest_erased_at && (
-                            <span className="invite-chip bg-line/30 py-0.5 text-[10px] text-muted">Erased their details</span>
-                          )}
-                        </p>
+                        </div>
+                        <EmailedStamp at={guest.last_emailed_at} count={guest.email_send_count} />
                       </div>
                     </div>
 
-                    <div className="justify-self-end lg:justify-self-start">
-                      <StatusBadge status={status} mode={mode} />
-                      <p className="mt-1 text-right text-[11px] text-muted lg:text-left">
-                        <LocalTime iso={response?.responded_at ?? null} fallback="Not yet" />
-                      </p>
-                    </div>
-
-                    <p className="col-span-2 line-clamp-3 text-sm text-muted italic lg:col-span-1">
-                      {response?.note ? (
-                        <>&ldquo;{response.note}&rdquo;</>
-                      ) : (
-                        <span className="text-muted/60 not-italic">No note</span>
-                      )}
-                    </p>
-
-                    <div className="col-span-2 flex flex-wrap items-center gap-2 sm:flex-nowrap lg:col-span-1 lg:justify-end">
+                    {/* One tidy row of actions that wraps on a phone */}
+                    <div className="mt-3 flex flex-wrap items-center gap-2 sm:pl-[3.25rem]" data-testid="guest-actions">
                       <InviteEmailButton
                         cardId={card.id}
                         invitationId={guest.id}
@@ -971,7 +1003,7 @@ async function CardDetail({ params, searchParams }: PageProps) {
                         optedOut={optedOut.has(guest.id)}
                         needsName={hostInfo.neutral}
                       />
-                      <div className="flex min-w-0 flex-1 lg:w-[19.25rem] lg:flex-none lg:justify-end">
+                      <div className="min-w-0 flex-1 sm:flex-none">
                         <GuestShareLinks
                           url={url}
                           recipientName={guest.recipient_name}
@@ -982,7 +1014,17 @@ async function CardDetail({ params, searchParams }: PageProps) {
                           twilio={textingReady && textStatusOf(guest) === "opted_in" ? { cardId: card.id, invitationId: guest.id } : null}
                         />
                       </div>
-                      <form action={removeInvitation}>
+                      {extras && !guest.guest_erased_at && (
+                        <HostReplyMenu
+                          cardId={card.id}
+                          invitationId={guest.id}
+                          name={guest.recipient_name}
+                          inPerson={e ? e.in_person : inPerson}
+                          virtual={e ? e.virtual : card.live_room_enabled}
+                          current={current}
+                        />
+                      )}
+                      <form action={removeInvitation} className="ml-auto">
                         <input type="hidden" name="card_id" value={card.id} />
                         <input type="hidden" name="invitation_id" value={guest.id} />
                         <ConfirmButton

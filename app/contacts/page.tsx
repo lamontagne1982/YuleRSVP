@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 import { ContactForm } from "@/components/contact-form";
 import { ContactList, EditGroupForm, GroupChips } from "@/components/contact-groups";
@@ -58,8 +59,19 @@ async function Contacts({ searchParams }: Props) {
           )}
 
           {groupsReady && contacts.length > 0 && (
-            <div className="mb-4">
+            <div className="surface mb-4 p-5" data-testid="groups-panel">
+              <h2 className="flex items-center gap-2 font-display text-xl font-semibold">
+                <Icon name="users" className="h-5 w-5 text-berry" />
+                Your groups
+              </h2>
+              <p className="mt-1 mb-3 text-sm text-muted">Make a group once, like Family or Work, and invite everyone in it to any card with one tap.</p>
               <GroupChips groups={groups} total={contacts.length} active={activeGroup?.id ?? null} />
+              {activeGroup && activeGroup.memberIds.length > 0 && (
+                <Link href={"/cards/new?group=" + activeGroup.id} className="btn btn-pine mt-4" data-testid="invite-group">
+                  <Icon name="send" className="h-4 w-4" />
+                  Start a card for {activeGroup.name} ({activeGroup.memberIds.length})
+                </Link>
+              )}
             </div>
           )}
           {activeGroup && (

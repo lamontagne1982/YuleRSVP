@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/icons";
 import { formatBudget, normalizeWishUrl } from "@/lib/gift";
 import { AmazonProductCard } from "@/components/amazon-product-card";
-import { amazonProductHref, asinFromStoredUrl, canonicalAmazonUrl, cleanPrice, looksLikeAmazon, type AmazonPick, type InviteShop } from "@/lib/amazon";
+import type { CatalogIdea } from "@/lib/gift-catalog";
+import { amazonProductHref, amazonSearchHref, asinFromStoredUrl, canonicalAmazonUrl, cleanPrice, looksLikeAmazon, type AmazonPick, type InviteShop } from "@/lib/amazon";
 import { AmazonIdeas } from "./amazon-ideas";
 import { IDEA_CATEGORIES, ideasFor, MAX_WISHES, type IdeaCategory } from "@/lib/gift-ideas";
 import type { WishlistItem } from "@/lib/types";
@@ -26,7 +27,10 @@ export function WishChips({
   giftWord,
   shop = null,
   hostFirst = null,
+  catalog = true,
 }: {
+  /** v6.9: show the curated gift ideas (off once names are drawn; the giver's own ideas show above). */
+  catalog?: boolean;
   token: string;
   initial: WishlistItem[];
   /** v6.8 Amazon gift ideas and links (null: off, or migration 011 not run yet). */
@@ -100,6 +104,21 @@ export function WishChips({
       }
       return [...list, { label, url: null, kind: "idea", idea_id: id }];
     });
+  }
+
+  /** v6.9 curated idea: stored as an Amazon search link (tagged with the site tag when shown). */
+  function toggleCatalog(idea: CatalogIdea) {
+    setError(null);
+    const id = "cat-" + idea.id;
+    if (picks.some((p) => p.idea_id === id)) {
+      setPicks((list) => list.filter((p) => p.idea_id !== id));
+      return;
+    }
+    if (picks.length >= MAX_WISHES) {
+      setError(`Your list holds ${MAX_WISHES} items.`);
+      return;
+    }
+    setPicks((list) => [...list, { label: idea.title, url: amazonSearchHref(idea.search, idea.amazonDept, null), kind: "idea", idea_id: id }]);
   }
 
   function toggleAmazon(pick: AmazonPick) {
@@ -179,10 +198,25 @@ export function WishChips({
   return (
     <div className="mt-5" data-testid="wish-chips">
       <p className="font-display text-lg font-semibold text-pine">Help your {giftWord} shop</p>
-      <p className="text-sm text-muted">Tap a few ideas you&apos;d love, or add your own. Only your {giftWord} will see this.</p>
+      <p className="text-sm text-muted">Add two or three things you&apos;d love, or tap Add to my list on an idea below. Only your {giftWord} will see this.</p>
 
-      {shop && <AmazonIdeas shop={shop} hostFirst={hostFirst} onToggle={toggleAmazon} added={pickedAsins} forList />}
+      {shop && catalog && (
+        <AmazonIdeas
+          shop={shop}
+          hostFirst={hostFirst}
+          budget={typeof budget === "number" ? budget : Number(budget) || null}
+          currency={currency}
+          onToggle={toggleAmazon}
+          added={pickedAsins}
+          onAddIdea={(idea) => toggleCatalog(idea)}
+          addedIdeas={new Set([...pickedIds].filter((x): x is string => typeof x === "string" && x.startsWith("cat-")).map((x) => x.slice(4)))}
+          forList
+          catalogTitle="Ideas to add to your list"
+          catalogSubtitle={"Tap Add to my list and your " + giftWord + " gets a link to it."}
+        />
+      )}
 
+      {!shop && (<>
       <div className="mt-3 flex items-center gap-2 overflow-x-auto pb-1 text-xs" role="group" aria-label="Idea categories">
         <span className="shrink-0 font-semibold text-muted">{limit ? `Ideas up to ${limit}` : "Ideas"}</span>
         {[{ id: "all" as const, label: "All" }, ...cats].map((c) => (
@@ -216,6 +250,7 @@ export function WishChips({
           );
         })}
       </ul>
+      </>)}
 
       <div className="mt-5">
         <p className="text-sm font-semibold text-pine">Your picks ({picks.length})</p>
@@ -245,9 +280,9 @@ export function WishChips({
               return (
               <li key={`${p.idea_id ?? "c"}-${i}`} className="flex items-center gap-3 px-4 py-2.5">
                 <span className="min-w-0 flex-1 text-sm">
-                  <span className="text-pine">{p.kind === "custom" ? <>Something else: &ldquo;{p.label}&rdquo;</> : p.label}</span>
+                  <span className="text-pine">{p.label}</span>
                   {p.note && <span className="block text-xs text-muted">{p.note}</span>}
-                  {p.url && <span className="block truncate text-xs text-muted">{p.url}</span>}
+                  {p.url && <span className="block truncate text-xs text-muted">{p.idea_id?.startsWith("cat-") ? "Amazon search" : p.url}</span>}
                 </span>
                 <button
                   type="button"

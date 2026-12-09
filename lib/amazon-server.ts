@@ -5,11 +5,9 @@ import {
   AMAZON_CATEGORIES,
   amazonProductHref,
   amazonSearchHref,
-  asinFromStoredUrl,
-  cleanTag,
   isPickCategory,
   parseAmazonLink,
-  type AmazonEarner,
+  tagAmazonUrl,
   type AmazonPick,
   type InviteShop,
 } from "@/lib/amazon";
@@ -17,9 +15,9 @@ import {
 /**
  * v6.8 Amazon gift ideas (server side).
  * - On unless AMAZON_WISHLIST=off. Hides itself until migration 011 runs.
- * - Links carry a commission tag only when the host saved their own Amazon
- *   tracking ID in Account settings, or, if the site owner opts in with
- *   AMAZON_TAG_FALLBACK=site, the site-wide AMAZON_ASSOCIATE_TAG.
+ * - v6.9: every Amazon link carries the site's own tag (AMAZON_ASSOCIATE_TAG,
+ *   default yulersvp-20). Hosts never add or change a tag; the old per-host
+ *   setting (host_shop_settings) is ignored.
  * - Product photos come from Amazon's image server only with AMAZON_PRODUCT_IMAGES=true;
  *   otherwise a placeholder is shown. Nothing is ever scraped from Amazon.
  */
@@ -31,15 +29,9 @@ export function amazonImagesOn(): boolean {
   return (process.env.AMAZON_PRODUCT_IMAGES ?? "").trim() === "true";
 }
 
-/** The tag that goes on links for this host, and who earns from it. */
-export function amazonTagFor(hostTag: string | null | undefined): { tag: string | null; earner: AmazonEarner } {
-  const own = cleanTag(hostTag);
-  if (own) return { tag: own, earner: "host" };
-  if ((process.env.AMAZON_TAG_FALLBACK ?? "").trim() === "site") {
-    const site = amazonTag();
-    if (site) return { tag: site, earner: "site" };
-  }
-  return { tag: null, earner: null };
+/** The site tag on every Amazon link (null only when Amazon links are turned off). */
+export function siteAmazonTag(): string | null {
+  return amazonWishlistOn() ? amazonTag() : null;
 }
 
 const SHORT_OK = /^(?:a\.co|(?:www\.)?amzn\.to|(?:www\.)?amzn\.com)$/i;
@@ -102,7 +94,7 @@ export async function loadInviteShop(
   const { data, error } = await supabase.rpc("get_invite_shop", { p_token: token });
   if (error || !data) return null;
   const row = data as ShopRow;
-  const { tag, earner } = amazonTagFor(row.amazon_tag);
+  const tag = amazonTag();
   const picks: AmazonPick[] = (row.picks ?? []).map((p) => ({
     id: p.id,
     asin: p.asin,
@@ -111,31 +103,28 @@ export async function loadInviteShop(
     category: isPickCategory(p.category) ? p.category : null,
     href: amazonProductHref(p.asin, tag),
   }));
-  const links: Record<string, string> = {};
-  for (const url of wishUrls) {
-    const asin = asinFromStoredUrl(url);
-    if (url && asin) links[url] = amazonProductHref(asin, tag);
-  }
   return {
-    tagged: Boolean(tag),
+    tagged: true,
     tag,
-    earner: tag ? earner : null,
     images: amazonImagesOn(),
     picks,
-    // Browse links are a convenience for shoppers; only shown when they support the host.
-    browse: tag ? AMAZON_CATEGORIES.map((c) => ({ id: c.id, label: c.label, examples: c.examples, href: amazonSearchHref(c.search, c.dept, tag) })) : [],
-    links,
+    browse: AMAZON_CATEGORIES.map((c) => ({ id: c.id, label: c.label, examples: c.examples, href: amazonSearchHref(c.search, c.dept, tag) })),
+    links: amazonLinksFor(wishUrls, tag),
     myPrices: row.my_prices ?? {},
     matchPrices: row.match_prices ?? {},
   };
 }
 
-/** Product links for a list of stored wish urls (the Santa's view of their match's list). */
+/**
+ * Shopping links for stored wish urls (the Santa's view of their match's list).
+ * v6.9: every amazon.com product or search link, pasted or picked, gets the site tag
+ * (any other tag on it is replaced).
+ */
 export function amazonLinksFor(urls: (string | null | undefined)[], tag: string | null): Record<string, string> {
   const out: Record<string, string> = {};
   for (const url of urls) {
-    const asin = asinFromStoredUrl(url);
-    if (url && asin) out[url] = amazonProductHref(asin, tag);
+    const href = tagAmazonUrl(url, tag);
+    if (url && href) out[url] = href;
   }
   return out;
 }

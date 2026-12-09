@@ -3,6 +3,7 @@ import { emailConfigured, emailSiteUrl, sendEmail, type SendResult } from "@/lib
 import { giftEmailHtml, giftEmailText, giftHost, giftSubject, type DueSend } from "@/lib/messaging/gift-messages";
 import { dueSendEmail, hostNoticeEmail, joinRequestEmail, partyMorningEmail, questionEmail, simpleEmailHtml, simpleEmailText, type HostNotice, type JoinRequestNotice, type QuestionNotice } from "@/lib/messaging/gift-v2-messages";
 import { createJobClient } from "@/lib/supabase/job";
+import { dialinConfig, dialinFor, dialinSentence } from "@/lib/dialin";
 
 /**
  * Sends the gift exchange emails that are due. Used by the daily cron job and,
@@ -65,6 +66,12 @@ export async function runGiftSends(opts: { autoDraw?: boolean } = {}): Promise<G
     } else if (item.kind === "party_morning") {
       // v6.7 (010): email only, never a text.
       const e = partyMorningEmail(item);
+      // v6.9: the phone dial-in line for guests who can join online (when dial-in is set up).
+      if (dialinConfig()) {
+        const { data: x } = await createJobClient().rpc("get_invite_extras", { p_token: item.token });
+        const d = dialinFor((x as { dialin_code?: string | null } | null)?.dialin_code ?? null);
+        if (d) e.paragraphs = [...e.paragraphs, dialinSentence(d)];
+      }
       result = await sendEmail(
         {
           to: item.to_email,

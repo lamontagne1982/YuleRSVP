@@ -27,7 +27,7 @@ export type ShopLink = {
 
 /** Always-visible text above the first shopping link (FTC: clear, close to the links). */
 export const SHOP_DISCLOSURE = "Shopping links. We may earn a small commission if you buy through them. It never changes your price.";
-export const AMAZON_DISCLOSURE = "As an Amazon Associate, YuleRSVP earns from qualifying purchases.";
+export const AMAZON_DISCLOSURE = "As an Amazon Associate, YuleRSVP earns from qualifying purchases. Your price is the same.";
 export const IDEA_ID_RE = /^[a-z0-9_-]{1,40}$/;
 
 export function isPartner(value: unknown): value is AffiliatePartner {

@@ -273,7 +273,7 @@ export type SecretSantaMatch = {
   /** v6.7: ideas with shopping links when the list is empty (AFFILIATE_ENABLED only). */
   suggestions?: { label: string; link: ShopLink }[];
   /** v6.8 Amazon wishes: product links (with the host's tag when set) and typed prices, by stored url. */
-  amazon?: { links: Record<string, string>; prices: Record<string, string>; tagged: boolean; earner: "host" | "site" | null; images: boolean };
+  amazon?: { links: Record<string, string>; prices: Record<string, string>; tagged: boolean; images: boolean; tag: string | null };
 };
 
 /** Result of public.get_live_access(p_token), used by the live token route. */

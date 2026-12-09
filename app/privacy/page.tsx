@@ -76,7 +76,7 @@ export default function PrivacyPage() {
       {amazonWishlistOn() && (
         <LegalSection title="Amazon gift links">
           <p>
-            Amazon gift links carry only the product and, if the host added one, the host&apos;s Amazon tracking ID. We
+            Amazon gift links carry only the product (or the search words) and {LEGAL.brand}&apos;s own Amazon Associates tag. We
             don&apos;t send Amazon your name, email, phone, invitation or anything about you or your match. We count clicks with
             no personal information. Once you&apos;re on Amazon, Amazon&apos;s privacy notice applies.
           </p>

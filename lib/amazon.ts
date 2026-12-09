@@ -2,9 +2,9 @@
  * v6.8 Amazon gift ideas: browser-safe helpers (no env, no network).
  *
  * Links always point at amazon.com product pages (https://www.amazon.com/dp/ASIN)
- * or an amazon.com search. The host's Amazon Associates tracking ID is added as
- * the "tag" query parameter only when the server says there is one. Nothing about
- * the guest is ever added to a link.
+ * or an amazon.com search. v6.9: the site's own Amazon Associates tag
+ * (AMAZON_ASSOCIATE_TAG, default yulersvp-20) goes on every link, including links
+ * guests paste. Hosts never add their own. Nothing about the guest is ever added.
  *
  * Product details are never fetched from Amazon. The person adding a gift types
  * its name (we suggest one from the link's words when the link has them) and,
@@ -19,15 +19,12 @@ export const MAX_PICKS = 12;
 export type AmazonCategory = "kitchen" | "apparel" | "home" | "toys";
 export type PickCategory = AmazonCategory | "other";
 
-/**
- * Default suggestions. Holiday-friendly departments that also pay hosts a little more.
- * hostRate is shown only to the host (in settings and on their card page), never to guests.
- */
-export const AMAZON_CATEGORIES: { id: AmazonCategory; label: string; examples: string; search: string; dept: string; hostRate: string }[] = [
-  { id: "kitchen", label: "Kitchen", examples: "Mugs, cocoa sets, baking tools", search: "kitchen gifts", dept: "kitchen", hostRate: "4.5%" },
-  { id: "apparel", label: "Cozy clothes", examples: "Socks, scarves, slippers", search: "cozy gifts socks slippers", dept: "fashion", hostRate: "4%" },
-  { id: "home", label: "Home", examples: "Candles, throws, frames", search: "home gifts", dept: "garden", hostRate: "3%" },
-  { id: "toys", label: "Toys & games", examples: "Puzzles, card games, kids' gifts", search: "family games puzzles", dept: "toys-and-games", hostRate: "3%" },
+/** Holiday-friendly Amazon departments (used for the host's gift idea categories). */
+export const AMAZON_CATEGORIES: { id: AmazonCategory; label: string; examples: string; search: string; dept: string }[] = [
+  { id: "kitchen", label: "Kitchen", examples: "Mugs, cocoa sets, baking tools", search: "kitchen gifts", dept: "kitchen" },
+  { id: "apparel", label: "Cozy clothes", examples: "Socks, scarves, slippers", search: "cozy gifts socks slippers", dept: "fashion" },
+  { id: "home", label: "Home", examples: "Candles, throws, frames", search: "home gifts", dept: "garden" },
+  { id: "toys", label: "Toys & games", examples: "Puzzles, card games, kids' gifts", search: "family games puzzles", dept: "toys-and-games" },
 ];
 
 export const PICK_CATEGORY_LABEL: Record<PickCategory, string> = {
@@ -129,6 +126,22 @@ export function amazonProductHref(asin: string, tag: string | null): string {
   return canonicalAmazonUrl(asin) + (tag ? "?tag=" + encodeURIComponent(tag) : "");
 }
 
+/**
+ * v6.9: any amazon.com product or search link, with the site tag in place of any
+ * tag it carried (a guest-pasted link keeps its search words, never someone else's tag).
+ * Returns null for links that aren't amazon.com (other stores, other Amazon countries).
+ */
+export function tagAmazonUrl(raw: string | null | undefined, tag: string | null): string | null {
+  if (!raw) return null;
+  const parsed = parseAmazonLink(raw);
+  if (parsed?.kind === "product") return amazonProductHref(parsed.asin, tag);
+  const url = toUrl(raw);
+  if (!url || !US_HOSTS.has(url.hostname.toLowerCase()) || url.pathname !== "/s") return null;
+  const k = url.searchParams.get("k");
+  if (!k) return null;
+  return amazonSearchHref(k.slice(0, 200), url.searchParams.get("i"), tag);
+}
+
 export function amazonSearchHref(search: string, dept: string | null, tag: string | null): string {
   const params = new URLSearchParams({ k: search });
   if (dept) params.set("i", dept);
@@ -146,12 +159,10 @@ export function cleanPrice(raw: unknown): string | null {
 /** What the guest page needs to show Amazon gifts (built on the server). */
 export type AmazonPick = { id: string; asin: string; title: string; price: string | null; category: PickCategory | null; href: string };
 export type InviteShop = {
-  /** Does a commission tag go on the links? */
+  /** Does a commission tag go on the links? (v6.9: always, the site's own tag.) */
   tagged: boolean;
-  /** The tag itself (it is part of every link anyway), so new wishes link the same way. */
+  /** The site tag (it is part of every link anyway), so new wishes link the same way. */
   tag: string | null;
-  /** Who earns, for the disclosure: the host (their own tag) or the site (AMAZON_TAG_FALLBACK=site). */
-  earner: AmazonEarner;
   /** Amazon's image server for product photos (AMAZON_PRODUCT_IMAGES=true), else tasteful placeholders. */
   images: boolean;
   picks: AmazonPick[];
@@ -162,13 +173,8 @@ export type InviteShop = {
   matchPrices: Record<string, string>;
 };
 
-export type AmazonEarner = "host" | "site" | null;
-
-/** One honest line, shown near Amazon links whenever a commission tag is on them. */
-export function amazonDisclosure(earner: AmazonEarner, hostFirst: string | null): string {
-  const who = earner === "site" ? "YuleRSVP" : hostFirst || "your host";
-  return "As an Amazon Associate, " + who + " earns from qualifying purchases. Your price is the same.";
-}
+/** One honest line, shown near Amazon links. YuleRSVP (the site) earns; hosts never do. */
+export const AMAZON_DISCLOSURE_LINE = "As an Amazon Associate, YuleRSVP earns from qualifying purchases. Your price is the same.";
 
 /** Amazon's product photo for an ASIN (used only when AMAZON_PRODUCT_IMAGES=true). */
 export function amazonImageSrc(asin: string): string {

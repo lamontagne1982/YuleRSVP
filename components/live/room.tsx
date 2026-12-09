@@ -18,7 +18,7 @@ import {
   useTracks,
   type TrackReferenceOrPlaceholder,
 } from "@livekit/components-react";
-import { ConnectionState, RoomEvent, Track, type LocalVideoTrack, type Participant, type RemoteParticipant } from "livekit-client";
+import { ConnectionState, ParticipantKind, RoomEvent, Track, type LocalVideoTrack, type Participant, type RemoteParticipant } from "livekit-client";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { setLiveRoomLocked } from "@/app/cards/[id]/actions";
 import { Icon } from "@/components/icons";
@@ -39,6 +39,14 @@ type Floating = { id: number; emoji: Reaction; x: number; drift: number };
 
 const isHostIdentity = (identity: string | undefined) => Boolean(identity?.startsWith(HOST_IDENTITY_PREFIX));
 const attr = (p: Participant, key: string) => p.attributes?.[key]?.trim() || null;
+/** v6.9: people who dialed in by phone show as "Phone guest" (plus the last 4 digits), never the full number. */
+const personName = (p: Participant) => {
+  if (p.kind === ParticipantKind.SIP) {
+    const last4 = (attr(p, "yule.caller") ?? "").replace(/\D/g, "").slice(-4);
+    return last4.length === 4 ? `Phone guest ···${last4}` : "Phone guest";
+  }
+  return p.name || "Guest";
+};
 
 function subscribeScreen(cb: () => void) {
   const a = window.matchMedia("(min-width: 640px)");
@@ -83,7 +91,7 @@ function LiveTile({
   const camMuted = useIsMuted(trackRef);
   const hasVideo = isTrackReference(trackRef) && !camMuted;
   const partyCam = attr(p, ATTR.cam) === "party";
-  const name = p.name || "Guest";
+  const name = personName(p);
   return (
     <TileView
       name={name}
@@ -437,7 +445,7 @@ export function PartyRoom({
   const people: PersonRow[] = participants
     .map((p) => ({
       identity: p.identity,
-      name: p.name || "Guest",
+      name: personName(p),
       from: attr(p, ATTR.from),
       isHost: isHostIdentity(p.identity),
       isLocal: p.isLocal,

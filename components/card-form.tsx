@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { startTransition, useActionState, useState } from "react";
 import { updateCard } from "@/app/cards/[id]/actions";
 import { createCard } from "@/app/cards/actions";
 import { CardArt } from "@/components/card-art";
@@ -312,6 +312,19 @@ export function CardForm({
     });
   }
 
+  /**
+   * v6.9: submit through the action ourselves. A plain <form action> makes React reset the
+   * form after every attempt, which un-ticks controlled switches (Secret Santa, grab bag,
+   * in person / online) and clears typed values when the server sends back an error, so the
+   * next save quietly dropped those settings.
+   */
+  function onSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLElement | null;
+    const data = new FormData(event.currentTarget, submitter && submitter.getAttribute("name") ? submitter : undefined);
+    startTransition(() => formAction(data));
+  }
+
   function preview() {
     setPlayKey((k) => k + 1);
     if (sound) playOpeningSound(effect);
@@ -323,7 +336,7 @@ export function CardForm({
   let step = 0;
 
   return (
-    <form action={formAction} onChange={onFormChange} className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
+    <form action={formAction} onSubmit={onSubmit} onChange={onFormChange} className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
       {cardId && <input type="hidden" name="card_id" value={cardId} />}
       <input type="hidden" name="category" value={category} />
       <input type="hidden" name="invite_types" value={JSON.stringify(types)} />

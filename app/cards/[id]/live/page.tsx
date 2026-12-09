@@ -6,6 +6,9 @@ import { requireUser } from "@/lib/auth";
 import { isLiveConfigured } from "@/lib/live-config";
 import { opensMinutes, partyWindow } from "@/lib/party-time";
 import type { Card } from "@/lib/types";
+import { MomentsNotice } from "@/components/live/moments-notice";
+import { dialinFor } from "@/lib/dialin";
+import { momentsFor, type CardExtras } from "@/lib/moments";
 import { isUuid } from "@/lib/validation";
 
 export const metadata: Metadata = { title: "Virtual gathering" };
@@ -58,6 +61,12 @@ async function HostLive({ params }: PageProps) {
     );
   }
 
+  // v6.9 (migration 012): today's moments and who's dropping in; nothing on an older database.
+  const extrasRes = await supabase.rpc("card_extras_v69", { p_card_id: card.id });
+  const extras = extrasRes.error ? null : ((extrasRes.data ?? null) as CardExtras | null);
+  const moments = momentsFor(extras?.moments);
+  const counts: Record<string, number> = {};
+  for (const p of extras?.picks ?? []) counts[p.key] = (counts[p.key] ?? 0) + 1;
   const win = partyWindow(card);
   const opens = opensMinutes(card.virtual_opens_minutes);
   const opensText = opens === 0 ? "at the start time" : `${opens} minutes before the start`;
@@ -67,7 +76,8 @@ async function HostLive({ params }: PageProps) {
       cardId={card.id}
       displayName="You"
       title={card.title}
-      subtitle={`Virtual guests can join ${opensText}; you can open the room any time. Tip: set up one device as the party cam to show the room.`}
+      subtitle={`Virtual guests can join ${opensText}; you can open the room any time.`}
+      notice={<MomentsNotice moments={moments} counts={counts} phone={dialinFor(extras?.dialin_code)} host />}
       opensAt={win ? win.startsAt - opens * 60_000 : null}
       endsAt={win?.endsAt ?? null}
       locked={card.live_room_locked}

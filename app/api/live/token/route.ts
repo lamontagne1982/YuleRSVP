@@ -3,6 +3,7 @@ import { isSchemaOutdated } from "@/lib/db-error";
 import { opensMinutes, partyWindow } from "@/lib/party-time";
 import { createClient } from "@/lib/supabase/server";
 import { loadHostName } from "@/lib/host-profile";
+import { isDropInGuest } from "@/lib/moments-server";
 import type { LiveAccess } from "@/lib/types";
 import { isUuid } from "@/lib/validation";
 import { cleanFrom, createLiveToken, isLiveConfigured, liveRoomName, liveServerUrl, HOST_IDENTITY_PREFIX } from "@/lib/live";
@@ -93,10 +94,11 @@ export async function POST(request: NextRequest) {
       return json({ error: "The video room isn't part of your invitation.", code: "not_invited" }, 403);
     }
     if (!access.live_room_enabled) return json({ error: "This party doesn't have a virtual gathering.", code: "disabled" }, 403);
-    if (access.rsvp_status === "declined") {
+    const dropIn = access.rsvp_status !== "accepted" && (await isDropInGuest(supabase, body.inviteToken));
+    if (access.rsvp_status === "declined" && !dropIn) {
       return json({ error: "You replied that you can't make it. Update your reply to join.", code: "declined" }, 403);
     }
-    if (access.rsvp_status === "pending" || access.rsvp_status === "tentative") {
+    if ((access.rsvp_status === "pending" || access.rsvp_status === "tentative") && !dropIn) {
       return json({ error: "Reply Joining online on your invitation first.", code: "no_reply" }, 403);
     }
     if (access.live_room_locked) return json({ error: "The host has locked the room for now.", code: "locked" }, 423);

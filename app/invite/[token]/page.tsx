@@ -16,6 +16,8 @@ import { EnvelopeReveal } from "./envelope-reveal";
 import { StaticReveal } from "./static-reveal";
 import { InviteCard } from "./invite-card";
 import { loadInviteShop } from "@/lib/amazon-server";
+import { dialinFor } from "@/lib/dialin";
+import { loadInviteExtras } from "@/lib/moments-server";
 
 export const metadata: Metadata = {
   title: "You're invited",
@@ -114,8 +116,13 @@ async function PublicInviteView({ params }: { params: Promise<{ token: string }>
     giftV2 = { ...giftV2, join_request: asked.error ? undefined : ((asked.data as string | null) ?? null) };
   }
   // v6.8 Amazon gift ideas (migration 011; nothing changes on an older database).
-  const shop = invite.gift.grab_bag || invite.gift.secret_santa ? await loadInviteShop(supabase, token, invite.gift.wishlist.map((w) => w.url)) : null;
-  const card = <InviteCard invite={invite} token={token} shared={shared?.ok ? shared.items : []} giftV2={giftV2} shop={shop} />;
+  // v6.9 (migration 012): drop-in moments, grab bag status, dial-in code. Null on an older database.
+  const [shop, extras] = await Promise.all([
+    invite.gift.grab_bag || invite.gift.secret_santa ? loadInviteShop(supabase, token, invite.gift.wishlist.map((w) => w.url)) : Promise.resolve(null),
+    loadInviteExtras(supabase, token),
+  ]);
+  const dialin = dialinFor(extras?.dialin_code);
+  const card = <InviteCard invite={invite} token={token} shared={shared?.ok ? shared.items : []} giftV2={giftV2} shop={shop} extras={extras} dialin={dialin} />;
   const effect = isEffect(invite.effect) ? invite.effect : "none";
   const intensity = isIntensity(invite.effect_intensity) ? invite.effect_intensity : "medium";
 

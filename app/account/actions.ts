@@ -153,25 +153,3 @@ export async function dismissTipAction(id: string): Promise<void> {
   if (saveError) console.error("dismissTipAction", saveError);
 }
 
-/**
- * v6.8: the host's own Amazon Associates tracking ID ("yourname-20"). Empty clears it.
- * A pasted Amazon link that contains "tag=yourname-20" works too.
- */
-export async function saveAmazonTagAction(raw: string): Promise<AccountResult & { tag?: string | null }> {
-  const { supabase } = await requireUser();
-  let value = typeof raw === "string" ? raw.trim() : "";
-  const fromLink = /[?&]tag=([A-Za-z0-9-]{3,40})/.exec(value);
-  if (fromLink) value = fromLink[1];
-  if (value && !/^[A-Za-z0-9][A-Za-z0-9-]{1,38}[A-Za-z0-9]$/.test(value)) {
-    return { ok: false, message: "That doesn't look like an Amazon tracking ID. It usually looks like yourname-20." };
-  }
-  const { data, error } = await supabase.rpc("host_shop_save", { p_amazon_tag: value || null });
-  if (error) {
-    if (isSchemaOutdated(error)) return { ok: false, message: "This needs the site's latest database update (UPDATE-6.8.md)." };
-    return { ok: false, message: friendlyDbError(error, "We couldn't save that. Please try again.") };
-  }
-  revalidatePath("/account");
-  revalidatePath("/cards", "layout");
-  const tag = (data as { amazon_tag: string | null } | null)?.amazon_tag ?? null;
-  return { ok: true, message: tag ? "Saved. Your Amazon gift links now use " + tag + "." : "Removed. Amazon gift links no longer carry a tracking ID.", tag };
-}

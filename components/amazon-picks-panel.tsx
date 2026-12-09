@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useState, useTransition } from "react";
 import { addGiftPick, readGiftLink, removeGiftPick } from "@/app/cards/[id]/amazon-actions";
 import { AmazonProductCard } from "@/components/amazon-product-card";
@@ -60,26 +59,11 @@ export function AmazonPicksPanel({
             , and guests can tap <strong className="font-semibold text-pine">Add to my list</strong> to put one on their Secret Santa wish list
           </>
         ) : null}
-        . Guests can also paste Amazon links into their own wish list. Any Amazon product works.
+        . Paste any Amazon product link.
       </p>
 
-      <p className={"mt-3 rounded-2xl px-4 py-3 text-sm ring-1 " + (tag ? "bg-pine/5 text-pine ring-pine/15" : "bg-cream-50 text-muted ring-line/60")} data-testid="amazon-tag-status">
-        {tag ? (
-          <>
-            Your Amazon tracking ID <strong className="font-semibold">{tag}</strong> is on these links, so qualifying purchases can earn you a small commission. Guests see one short line saying so.{" "}
-            <Link href="/account#amazon" className="font-semibold text-berry hover:underline">
-              Change it
-            </Link>
-          </>
-        ) : (
-          <>
-            These links work now. To earn a small commission when guests buy, add your Amazon tracking ID in{" "}
-            <Link href="/account#amazon" className="font-semibold text-berry hover:underline">
-              Account settings
-            </Link>
-            .
-          </>
-        )}
+      <p className="mt-2 text-sm text-muted" data-testid="amazon-tag-status">
+        Guests also see a short list of popular gift ideas that fit your spending limit, so this is optional.
       </p>
 
       {picks.length > 0 && (
@@ -197,7 +181,7 @@ export function AmazonPicksPanel({
         </form>
       )}
 
-      <details className="group mt-4 rounded-2xl bg-white/70 ring-1 ring-line/60 [&_summary::-webkit-details-marker]:hidden">
+      <details className="group mt-4 rounded-2xl bg-white/70 ring-1 ring-line/60 [&_summary::-webkit-details-marker]:hidden" data-testid="amazon-browse">
         <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-semibold text-pine">
           Need ideas? Browse holiday gifts on Amazon
           <Icon name="chevronRight" className="h-4 w-4 shrink-0 transition group-open:rotate-90" />
@@ -209,21 +193,19 @@ export function AmazonPicksPanel({
                 <a
                   href={amazonSearchHref(c.search, c.dept, tag)}
                   target="_blank"
-                  rel={tag ? "sponsored noopener" : "noopener noreferrer"}
+                  rel="sponsored noopener"
                   className="flex items-center justify-between gap-2 rounded-xl bg-white px-3 py-2 text-sm ring-1 ring-line/60 hover:ring-pine/30"
                 >
                   <span>
                     <span className="font-semibold text-pine">{c.label}</span>
                     <span className="block text-xs text-muted">{c.examples}</span>
                   </span>
-                  <span className="shrink-0 text-xs text-muted">{tag ? "You earn about " + c.hostRate : "Opens Amazon"}</span>
+                  <span className="shrink-0 text-xs text-muted">Opens Amazon</span>
                 </a>
               </li>
             ))}
           </ul>
-          <p className="mt-2 text-xs text-muted">
-            {tag ? "Amazon sets these rates and can change them. Only you see them here; guests never do." : "With a tracking ID, these kinds of gifts tend to earn a little more (3% to 4.5%). Only you see this."}
-          </p>
+          <p className="mt-2 text-xs text-muted">Find something you like, then copy its link and paste it above.</p>
         </div>
       </details>
     </section>

@@ -82,6 +82,7 @@ export function GiftHostPanelV2({
   requests = [],
   householdGroups = 0,
   showTip = false,
+  hideProgress = false,
 }: {
   card: Card;
   guests: GiftV2Guest[];
@@ -95,6 +96,8 @@ export function GiftHostPanelV2({
   householdGroups?: number;
   /** First visit: a short "how this works" tip card. */
   showTip?: boolean;
+  /** v6.9: the "Who has their gift" panel shows progress instead. */
+  hideProgress?: boolean;
 }) {
   const fields = { card_id: card.id };
   const today = todayIn(card.timezone);
@@ -298,7 +301,7 @@ export function GiftHostPanelV2({
             {joined.length < 3 && !drawn && <p className="text-xs text-muted">At least 3 people are needed to draw names.</p>}
           </div>
 
-          {locked && progress && progress.total > 0 && (
+          {locked && !hideProgress && progress && progress.total > 0 && (
             <div>
               <h3 className="text-sm font-semibold">How it&rsquo;s going</h3>
               <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-parchment" aria-hidden>

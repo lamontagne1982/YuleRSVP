@@ -13,7 +13,7 @@ import { GiftMarks, GiftQuestions } from "./gift-v2-extras";
 import { WishChips } from "./wish-chips";
 import { AmazonNote, ShopDisclosure, ShopLinkButton } from "@/components/shop-links";
 import { AmazonDisclosureLine, AmazonProductCard } from "@/components/amazon-product-card";
-import { amazonDisclosure, asinFromStoredUrl, type InviteShop } from "@/lib/amazon";
+import { AMAZON_DISCLOSURE_LINE, asinFromStoredUrl, type InviteShop } from "@/lib/amazon";
 import { AmazonIdeas } from "./amazon-ideas";
 
 /* -------------------------------------------------------------------------- */
@@ -62,7 +62,7 @@ function AskToJoin({ token, status, host, word }: { token: string; status: strin
   );
 }
 
-function Reveal({ token, hostFirst }: { token: string; hostFirst: string | null }) {
+function Reveal({ token }: { token: string }) {
   const [match, setMatch] = useState<SecretSantaMatch | null>(null);
   const [flipped, setFlipped] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -148,7 +148,7 @@ function Reveal({ token, hostFirst }: { token: string; hostFirst: string | null 
                 {match.shop?.some(Boolean) && <div className="mb-2"><ShopDisclosure /></div>}
                 {match.amazon?.tagged && (
                   <div className="mb-2">
-                    <AmazonDisclosureLine text={amazonDisclosure(match.amazon.earner, hostFirst)} />
+                    <AmazonDisclosureLine text={AMAZON_DISCLOSURE_LINE} />
                   </div>
                 )}
                 {match.wishlist.length ? (
@@ -179,12 +179,12 @@ function Reveal({ token, hostFirst }: { token: string; hostFirst: string | null 
                           {w.note && <span className="block text-xs text-muted">{w.note}</span>}
                           {w.url && (
                             <a
-                              href={w.url}
+                              href={match.amazon?.links[w.url] ?? w.url}
                               target="_blank"
-                              rel="noopener noreferrer nofollow"
+                              rel={match.amazon?.links[w.url] ? "sponsored noopener" : "noopener noreferrer nofollow"}
                               className="mt-1 inline-flex max-w-full items-center gap-1 rounded-full bg-parchment px-2 py-0.5 text-[11px] font-semibold text-berry hover:bg-gold/30"
                             >
-                              <span className="truncate">{linkHost(w.url)}</span>
+                              <span className="truncate">{match.amazon?.links[w.url] ? "See it on Amazon" : linkHost(w.url)}</span>
                               <Icon name="external" className="h-3 w-3 shrink-0" />
                             </a>
                           )}
@@ -284,7 +284,10 @@ export function GiftSection({
   category = "christmas",
   partyDate = null,
   shop = null,
+  santaReady = false,
 }: {
+  /** v6.9: "I've got the gift" for cards without the v6.6 extras (from get_invite_extras). */
+  santaReady?: boolean;
   partyDate?: string | null;
   /** v6.8 Amazon gift ideas (null when off or before migration 011). */
   shop?: InviteShop | null;
@@ -353,7 +356,18 @@ export function GiftSection({
       {gift.locked ? (
         gift.has_match ? (
           <>
-            <Reveal token={token} hostFirst={hostFirstName(hostName)} />
+            <Reveal token={token} />
+            {!v2 && <GiftMarks token={token} mailing={false} iHaveGift={santaReady} hasSanta={false} arrived={false} giftWord={santa} />}
+            {shop && (
+              <AmazonIdeas
+                shop={{ ...shop, picks: [] }}
+                hostFirst={hostFirstName(hostName)}
+                budget={gift.budget}
+                currency={gift.currency}
+                catalogTitle="Need ideas for your match?"
+                catalogSubtitle={budget ? "Popular gifts within the " + budget + " limit." : "Popular gifts people love."}
+              />
+            )}
             {v2 && (
               <>
                 <GiftMarks
@@ -445,9 +459,9 @@ export function GiftSection({
       )}
 
       {(joined || (gift.locked && gift.has_match)) && (v2 ? v2.wishlists : true) ? (
-        <WishChips token={token} initial={gift.wishlist} budget={gift.budget} currency={gift.currency} category={category} giftWord={santa} shop={shop} hostFirst={hostFirstName(hostName)} />
-      ) : shop && rsvpStatus !== "declined" ? (
-        <AmazonIdeas shop={shop} hostFirst={hostFirstName(hostName)} />
+        <WishChips token={token} initial={gift.wishlist} budget={gift.budget} currency={gift.currency} category={category} giftWord={santa} shop={shop} hostFirst={hostFirstName(hostName)} catalog={!gift.locked} />
+      ) : shop && rsvpStatus !== "declined" && !gift.locked ? (
+        <AmazonIdeas shop={shop} hostFirst={hostFirstName(hostName)} budget={gift.budget} currency={gift.currency} />
       ) : null}
       {joined && askAddress ? <ShippingForm token={token} initial={gift.shipping_address} hint={addressHint} /> : null}
     </section>

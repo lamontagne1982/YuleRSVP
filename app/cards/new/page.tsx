@@ -6,6 +6,7 @@ import { HostShell } from "@/components/host-shell";
 import { PageFallback } from "@/components/page-fallback";
 import { requireUser } from "@/lib/auth";
 import { listContacts } from "@/lib/queries";
+import { defaultCardForm } from "@/lib/form-state";
 import { giftV2Enabled } from "@/lib/gift-v2";
 import { joiningReady } from "@/lib/joining-server";
 import { quickStartOf, quickStartValues } from "@/lib/quick-starts";
@@ -13,7 +14,7 @@ import { loadContactGroups, loadLastPartyGuests, quickGroupsFrom, v67Ready } fro
 
 export const metadata: Metadata = { title: "New card" };
 
-type Props = { searchParams: Promise<{ start?: string | string[] }> };
+type Props = { searchParams: Promise<{ start?: string | string[]; group?: string | string[] }> };
 
 export default function NewCardPage({ searchParams }: Props) {
   return (
@@ -35,6 +36,10 @@ async function NewCard({ searchParams }: Props) {
   ]);
   // v6.7: ?start=reunion (from the quick starts or the tour) fills the form.
   const start = quickStartOf(typeof sp.start === "string" ? sp.start : null);
+  // v6.9: "Invite this group" from Contacts starts a card with the whole group ticked.
+  const group = typeof sp.group === "string" ? (groups.groups.find((g) => g.id === sp.group) ?? null) : null;
+  const base = start ? quickStartValues(start.id) : undefined;
+  const initialValues = group ? { ...(base ?? defaultCardForm.values), contact_ids: group.memberIds } : base;
 
   return (
     <HostShell
@@ -48,13 +53,13 @@ async function NewCard({ searchParams }: Props) {
       }
     >
       <CardForm
-        key={start?.id ?? "none"}
+        key={(start?.id ?? "none") + (group ? "-" + group.id : "")}
         contacts={contacts}
         joining={joining}
         giftV2={giftV2Enabled() && joining}
         morningReady={morningReady}
         quickStart={start?.id ?? null}
-        initialValues={start ? quickStartValues(start.id) : undefined}
+        initialValues={initialValues}
         groups={quickGroupsFrom(groups.groups, last)}
       />
     </HostShell>

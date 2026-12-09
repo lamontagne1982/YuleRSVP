@@ -39,6 +39,8 @@ export type InvitationEmailInput = {
   siteUrl: string;
   /** Whether replies reach the host (reply-to set). */
   repliesGoToHost: boolean;
+  /** v6.9: "Prefer the phone? Call … and enter …" when dial-in is set up (emails only, never texts). */
+  phoneLine?: string | null;
   /** v6.6: an open gift exchange this guest can join (never in texts). */
   gift?: { word: string; joinBy: string; budget: string | null } | null;
 };
@@ -175,6 +177,7 @@ export function invitationEmailText(input: InvitationEmailInput): string {
     `When:  ${when} (${zone})`,
     ...(fmt.where ? [`Where: ${fmt.where.replace(/\n/g, ", ")}`] : []),
     ...(fmt.online ? [`${fmt.where ? "Video:" : "Where:"} ${fmt.virtualOnlyGuest ? "By video. " : ""}${fmt.online}`] : []),
+    ...(fmt.online && input.phoneLine ? [`Phone: ${input.phoneLine}`] : []),
     ...(fmt.note ? [`For you: ${fmt.note}`] : []),
     ...(card.special_instructions?.trim() ? [`Good to know: ${card.special_instructions.trim()}`] : []),
     ...(input.gift ? ["", `${input.gift.word}: ${giftJoinLine(input.gift)}`] : []),
@@ -235,7 +238,7 @@ export function invitationEmailHtml(input: InvitationEmailInput): string {
     ? val(lines(fmt.where)) + small(`<a class="lnk" href="${esc(mapsHref(fmt.where))}" style="color:${pal.accent};">Open in Maps</a>`)
     : "";
   const onlineBody = fmt.online
-    ? (fmt.virtualOnlyGuest ? val("By video") : val("Also by video")) + small(esc(fmt.online))
+    ? (fmt.virtualOnlyGuest ? val("By video") : val("Also by video")) + small(esc(fmt.online)) + (input.phoneLine ? small(esc(input.phoneLine)) : "")
     : "";
 
   return `<!doctype html>

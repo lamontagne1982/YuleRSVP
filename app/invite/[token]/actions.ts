@@ -11,8 +11,8 @@ import { createClient } from "@/lib/supabase/server";
 import { normalizeWishUrl } from "@/lib/gift";
 import { ideaById, ideasFor, MAX_WISHES } from "@/lib/gift-ideas";
 import { affiliateOn, partnerLink } from "@/lib/affiliate";
-import { canonicalAmazonUrl, cleanPrice, cleanTag, parseAmazonLink } from "@/lib/amazon";
-import { amazonImagesOn, amazonLinksFor, amazonTagFor, amazonWishlistOn, resolveAmazonLink, type ShopRow } from "@/lib/amazon-server";
+import { canonicalAmazonUrl, cleanPrice, parseAmazonLink } from "@/lib/amazon";
+import { amazonImagesOn, amazonLinksFor, resolveAmazonLink, siteAmazonTag, type ShopRow } from "@/lib/amazon-server";
 import { sendJoinRequestNotice, sendQuestionNotice } from "@/lib/messaging/gift-sends";
 import { isUuid } from "@/lib/validation";
 import { isSchemaOutdated } from "@/lib/db-error";
@@ -204,28 +204,26 @@ export async function revealMatch(token: string): Promise<GuestResult<SecretSant
   if (error) return { data: null, error: guestError(error) };
   if (!data) return { data: null, error: "Your match isn't ready yet. Check back after names are drawn." };
   const match = data as SecretSantaMatch;
-  // v6.8: the host's Amazon tag and typed prices (migration 011; skipped on an older database).
-  let hostTag: string | null = null;
-  if (amazonWishlistOn()) {
+  // v6.8: typed prices (migration 011; skipped on an older database). v6.9: the site's own tag.
+  const tag = siteAmazonTag();
+  if (tag) {
     const shop = await supabase.rpc("get_invite_shop", { p_token: token });
     if (!shop.error && shop.data) {
       const row = shop.data as ShopRow;
-      hostTag = cleanTag(row.amazon_tag);
-      const { tag, earner } = amazonTagFor(row.amazon_tag);
       const list = Array.isArray(match.wishlist) ? match.wishlist : [];
       const links = amazonLinksFor(list.map((w) => w.url), tag);
-      if (Object.keys(links).length) match.amazon = { links, prices: row.match_prices ?? {}, tagged: Boolean(tag), earner: tag ? earner : null, images: amazonImagesOn() };
+      match.amazon = { links, prices: row.match_prices ?? {}, tagged: true, images: amazonImagesOn(), tag };
     }
   }
   // v6.7: shopping links for the giver only, and only with AFFILIATE_ENABLED=true.
   if (affiliateOn()) {
     const list = Array.isArray(match.wishlist) ? match.wishlist : [];
-    const shop = list.map((w) => (w.kind === "idea" || w.idea_id ? partnerLink(w.idea_id, hostTag) : null));
+    const shop = list.map((w) => (w.kind === "idea" || w.idea_id ? partnerLink(w.idea_id) : null));
     if (shop.some(Boolean)) match.shop = shop;
     if (list.length === 0) {
       const suggestions = ideasFor(match.budget)
         .flatMap((idea) => {
-          const link = partnerLink(idea.id, hostTag);
+          const link = partnerLink(idea.id);
           return link ? [{ label: idea.label, link }] : [];
         })
         .slice(0, 4);
@@ -344,4 +342,26 @@ export async function eraseMyDetails(token: string): Promise<GuestResult<boolean
   revalidatePath(`/optout/${token}`);
   revalidatePath(`/invite/${token}`);
   return { data: true, error: null };
+}
+
+/** v6.9: the one or two moments this guest will drop in for (empty clears them). */
+export async function saveMomentPicks(token: string, keys: string[]): Promise<GuestResult<string[]>> {
+  if (badToken(token) || !Array.isArray(keys)) return { data: null, error: "Invite not found." };
+  const clean = [...new Set(keys.filter((k) => typeof k === "string" && /^(toast|gifts|kids|hi|c[1-9])$/.test(k)))];
+  if (clean.length > 2) return { data: null, error: "Pick up to two moments." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("save_moment_picks", { p_token: token, p_keys: clean });
+  if (error) return { data: null, error: guestError(error) };
+  revalidatePath(`/invite/${token}`);
+  return { data: clean, error: null };
+}
+
+/** v6.9: grab bag "I've got my gift" (the host sees who's ready, nothing else). */
+export async function markGrabBag(token: string, on: boolean): Promise<GuestResult<boolean>> {
+  if (badToken(token)) return { data: null, error: "Invite not found." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("grab_bag_mark", { p_token: token, p_on: on === true });
+  if (error) return { data: null, error: guestError(error) };
+  revalidatePath(`/invite/${token}`);
+  return { data: on === true, error: null };
 }
