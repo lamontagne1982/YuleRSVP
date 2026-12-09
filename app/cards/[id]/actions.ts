@@ -302,3 +302,28 @@ export async function sendGuestText(cardId: string, invitationId: string, kind: 
   revalidatePath(`/cards/${cardId}`);
   return outcome.ok ? ok(outcome.message) : fail(outcome.error);
 }
+
+/**
+ * v6.8: text the invitation to several opted-in guests in one go. The loop runs
+ * on the server (so leaving the page doesn't stop it halfway); each send still
+ * goes through sms_host_claim (opt-in, STOP and limits) one guest at a time.
+ */
+export async function sendGuestTexts(cardId: string, invitationIds: string[], kind: HostSmsKind): Promise<ActionResult> {
+  if (!isUuid(cardId) || !Array.isArray(invitationIds)) return fail("That card could not be found.");
+  if (!HOST_SMS_KINDS.includes(kind)) return fail("Unknown text.");
+  const ids = [...new Set(invitationIds.filter(isUuid))].slice(0, 200);
+  if (ids.length === 0) return fail("Nobody to text.");
+  const { supabase, userId, email, signupName } = await requireUser();
+  if ((await loadHostName(supabase, { userId, email, signupName })).neutral) return fail(NAME_FIRST);
+  let sent = 0;
+  let lastError: string | null = null;
+  for (const id of ids) {
+    const outcome = await hostSendSms({ supabase }, id, kind);
+    if (outcome.ok) sent += 1;
+    else lastError = outcome.error;
+  }
+  revalidatePath(`/cards/${cardId}`);
+  if (sent === 0) return fail(lastError ?? "Nothing was sent.");
+  if (lastError) return { ok: false, message: null, error: `Texted ${sent} of ${ids.length} guests. Some didn't send: ${lastError}` };
+  return ok(`Texted the invitation to ${sent} ${sent === 1 ? "guest" : "guests"}.`);
+}

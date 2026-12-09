@@ -1,6 +1,7 @@
 import { CopyButton } from "@/components/copy-button";
 import { Icon } from "@/components/icons";
-import { inviteShareBody, smsHref } from "@/lib/share";
+import { GuestTextLink } from "@/components/guest-text-link";
+import { inviteShareBody } from "@/lib/share";
 
 const segment =
   "inline-flex flex-1 items-center justify-center gap-1.5 lg:flex-none whitespace-nowrap px-3 py-1.5 text-xs font-semibold text-pine transition hover:bg-cream-50 hover:text-berry focus-visible:relative focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-gold";
@@ -10,6 +11,8 @@ const segment =
  * There is deliberately no mailto: segment: email goes out only through the
  * "Send invite" button (Resend), never through the host's own mail app.
  * Text opens Messages with a prefilled note. Nothing is sent automatically.
+ * v6.8: for a guest who opted in to YuleRSVP texts, Text sends the registered
+ * invitation text from YuleRSVP instead (after a confirm).
  */
 export function GuestShareLinks({
   url,
@@ -18,8 +21,11 @@ export function GuestShareLinks({
   when,
   phone,
   locked = false,
+  twilio = null,
 }: {
   locked?: boolean;
+  /** Set when this guest opted in to YuleRSVP texts and texting is set up. */
+  twilio?: { cardId: string; invitationId: string } | null;
   url: string;
   recipientName: string;
   cardTitle: string;
@@ -46,12 +52,7 @@ export function GuestShareLinks({
         <Icon name="external" className="h-3.5 w-3.5 max-[400px]:hidden" />
         Open
       </a>
-      {phone && !locked && (
-        <a href={smsHref(phone, body)} className={segment} title={`Text ${phone} from your own phone (opens Messages)`}>
-          <Icon name="message" className="h-3.5 w-3.5 max-[400px]:hidden" />
-          Text
-        </a>
-      )}
+      {(phone || twilio) && !locked && <GuestTextLink className={segment} phone={phone} body={body} name={recipientName} twilio={twilio} />}
     </div>
   );
 }

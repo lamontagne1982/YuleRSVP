@@ -11,8 +11,8 @@ export type ContactGroup = {
 
 export const JOINING_DEFAULT_LABEL: Record<JoiningDefault, string> = {
   in_person: "In person",
-  online: "Online",
-  either: "Either",
+  online: "Online only",
+  either: "In person, online as backup",
 };
 
 export const GROUP_NAME_MAX = 40;

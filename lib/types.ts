@@ -157,6 +157,8 @@ export type WishlistItem = {
   idea_id?: string | null;
   /** A size or color ("size M"). */
   note?: string | null;
+  /** v6.8 (migration 011): a price the guest typed for a linked wish, like "$24". */
+  price?: string | null;
 };
 
 /** Gift exchange v2 extras for one guest (public.get_invite_gift_v2). */
@@ -270,6 +272,8 @@ export type SecretSantaMatch = {
   shop?: (ShopLink | null)[];
   /** v6.7: ideas with shopping links when the list is empty (AFFILIATE_ENABLED only). */
   suggestions?: { label: string; link: ShopLink }[];
+  /** v6.8 Amazon wishes: product links (with the host's tag when set) and typed prices, by stored url. */
+  amazon?: { links: Record<string, string>; prices: Record<string, string>; tagged: boolean; earner: "host" | "site" | null; images: boolean };
 };
 
 /** Result of public.get_live_access(p_token), used by the live token route. */

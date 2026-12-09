@@ -39,11 +39,21 @@ export function encodeLinkText(value: string): string {
 }
 
 /**
- * SMS link for iOS and macOS Messages: `sms:NUMBER&body=...`.
- * iOS/macOS use an ampersand, not the `?body=` form from RFC 5724 / Android.
- * Digits are kept, plus a leading "+" for international numbers.
+ * SMS link that opens Messages with the note filled in, on iPhone, iPad, Mac and
+ * Android: `sms:+15551234567?&body=...`.
+ * v6.8 fix: the old `sms:NUMBER&body=` form only worked on Apple devices; on
+ * Android the "&body=…" became part of the phone number. "?&body=" works on both.
+ * US/Canada numbers saved as "(555) 123-4567" become +15551234567.
  */
 export function smsHref(phone: string, body: string): string {
-  const number = phone.trim().replace(/[^\d+]/g, "");
-  return `sms:${number}&body=${encodeLinkText(body)}`;
+  const trimmed = phone.trim();
+  const digits = trimmed.replace(/\D/g, "");
+  const number = trimmed.startsWith("+")
+    ? `+${digits}`
+    : digits.length === 10
+      ? `+1${digits}`
+      : digits.length === 11 && digits.startsWith("1")
+        ? `+${digits}`
+        : digits;
+  return `sms:${number}?&body=${encodeLinkText(body)}`;
 }

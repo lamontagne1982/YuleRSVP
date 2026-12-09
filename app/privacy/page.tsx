@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { LegalPage, LegalSection } from "@/components/legal-page";
 import { affiliateOn } from "@/lib/affiliate";
+import { amazonWishlistOn } from "@/lib/amazon-server";
 import { LEGAL } from "@/lib/legal";
 import { MAX_MESSAGES_PER_EVENT } from "@/lib/messaging/sms-copy";
 
@@ -69,6 +70,15 @@ export default function PrivacyPage() {
             Gift idea shopping links go to a store&apos;s search page for the idea (for example &ldquo;Cozy socks&rdquo;). We
             don&apos;t send stores your name, email, phone, invitation or anything about you or your match. We count clicks
             per store and idea only, with no personal information.
+          </p>
+        </LegalSection>
+      )}
+      {amazonWishlistOn() && (
+        <LegalSection title="Amazon gift links">
+          <p>
+            Amazon gift links carry only the product and, if the host added one, the host&apos;s Amazon tracking ID. We
+            don&apos;t send Amazon your name, email, phone, invitation or anything about you or your match. We count clicks with
+            no personal information. Once you&apos;re on Amazon, Amazon&apos;s privacy notice applies.
           </p>
         </LegalSection>
       )}

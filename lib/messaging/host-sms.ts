@@ -3,6 +3,7 @@ import type { ServerClient } from "@/lib/auth";
 import { isSchemaOutdated } from "@/lib/db-error";
 import { sendSms, smsConfigured } from "@/lib/messaging/providers";
 import { invitationSms, reminderSms, santaSms, smsTime } from "@/lib/messaging/sms-copy";
+import { friendlyTextError } from "@/lib/messaging/sms-errors";
 
 /**
  * Host-triggered texts (v6.3, the registered A2P 10DLC campaign). Only to
@@ -23,9 +24,9 @@ export type HostSmsOutcome = { ok: true; message: string } | { ok: false; error:
 type Claim = { send_id: string; to_phone: string; token: string; party_time: string | null };
 
 const SUCCESS: Record<HostSmsKind, string> = {
-  invitation: "Invitation text sent.",
-  reminder: "Party-day reminder sent.",
-  santa: "Secret Santa text sent.",
+  invitation: "Invitation text sent",
+  reminder: "Party-day reminder sent",
+  santa: "Secret Santa text sent",
 };
 
 const last4 = (phone: string) => `•••${phone.slice(-4)}`;
@@ -62,7 +63,7 @@ export async function hostSendSms(host: Host, invitationId: string, kind: HostSm
 
   if (!sent.ok) {
     console.error("hostSendSms", kind, sent.error);
-    return { ok: false, error: `The text to ${last4(claim.to_phone)} didn't go through. Try again later or email them instead.` };
+    return { ok: false, error: `The text to ${last4(claim.to_phone)} didn't go through. ${friendlyTextError(sent.error)}` };
   }
-  return { ok: true, message: SUCCESS[kind] };
+  return { ok: true, message: `${SUCCESS[kind]} to ${last4(claim.to_phone)}.` };
 }

@@ -7,16 +7,17 @@ import type { InviteType, JoinKey } from "@/lib/types";
  */
 export const JOIN_KEYS: JoinKey[] = ["in_person", "online", "either"];
 
+/** v6.8: plainer names for the host (stored names stay "In person" / "Online" / "Either"). */
 export const JOIN_LABEL: Record<JoinKey, string> = {
   in_person: "In person",
-  online: "Online",
-  either: "Either",
+  online: "Online only",
+  either: "In person, online as backup",
 };
 
 export const JOIN_HINT: Record<JoinKey, string> = {
-  in_person: "Comes to the party. Sees the address.",
-  online: "Joins by video. Never sees the address.",
-  either: "Can come in person or join online. Sees the address.",
+  in_person: "Comes to the party. Sees the address. Can join the grab bag and Secret Santa.",
+  online: "Joins by video and never sees the address. Can do Secret Santa from afar, but not the in-person grab bag.",
+  either: "Plans to come in person and sees the address. The video room is there if plans change. Can join the grab bag and Secret Santa.",
 };
 
 /** The guest-facing sentence under the greeting (spec 3.8). */

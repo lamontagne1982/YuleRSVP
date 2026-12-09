@@ -1,7 +1,8 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
-import { sendGuestText } from "@/app/cards/[id]/actions";
+import { sendGuestText, sendGuestTexts } from "@/app/cards/[id]/actions";
+import { friendlyTextError } from "@/lib/messaging/sms-errors";
 import { Avatar } from "@/components/avatar";
 import { Icon } from "@/components/icons";
 import { LocalTime } from "@/components/local-time";
@@ -76,6 +77,12 @@ function useSend(cardId: string) {
       let lastError: string | null = null;
       let lastMessage: string | null = null;
       try {
+        if (jobs.length > 1) {
+          // v6.8: one request; the server texts each guest in turn.
+          const result = await sendGuestTexts(cardId, jobs.map((j) => j.invitationId), jobs[0].kind);
+          toast(result.error ?? result.message ?? "Sent.", result.error ? "error" : "success");
+          return;
+        }
         for (const j of jobs) {
           const result = await sendGuestText(cardId, j.invitationId, j.kind);
           if (result.error) lastError = result.error;
@@ -341,8 +348,8 @@ export function GuestTextsPanel({
                     )}
                   </div>
                   {r.lastError && r.status === "opted_in" && (
-                    <p className="mt-2 flex items-center gap-1.5 text-[11px] text-berry">
-                      <Icon name="alert" className="h-3 w-3" /> Last text didn&apos;t go through.
+                    <p className="mt-2 flex items-start gap-1.5 text-[11px] leading-snug text-berry" data-testid="text-last-error">
+                      <Icon name="alert" className="mt-px h-3 w-3 shrink-0" /> Last text didn&apos;t go through. {friendlyTextError(r.lastError)}
                     </p>
                   )}
                 </div>

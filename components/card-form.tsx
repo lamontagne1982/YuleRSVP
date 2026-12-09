@@ -772,7 +772,7 @@ export function CardForm({
                     className="input"
                     placeholder="Park on Maple Street. Ring the side door."
                   />
-                  {virtual && <span className="mt-1 block text-xs font-normal text-muted">Shown to In person and Either guests.</span>}
+                  {virtual && <span className="mt-1 block text-xs font-normal text-muted">Shown to guests coming in person, including those with online as a backup.</span>}
                 </label>
               )}
               {virtual && (

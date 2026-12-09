@@ -37,6 +37,15 @@ export function normalizeInvite(raw: Partial<PublicInvite> & Record<string, unkn
     shipping_address: rawGift.shipping_address ?? null,
   };
   const address = typeof raw.party_address === "string" && raw.party_address.trim() ? raw.party_address : null;
+  // v6.8: the grab bag is an in-person swap. A guest who can only join online can
+  // still do Secret Santa, but never sees the grab bag (migration 011 enforces this
+  // in the database too; this keeps older databases right).
+  const canComeInPerson = (raw.invite_type?.in_person ?? inPerson) === true;
+  if (!canComeInPerson) {
+    gift.grab_bag = false;
+    if (gift.mode === "grab_bag") gift.mode = "none";
+  }
+  const inviteType = raw.invite_type ? { ...raw.invite_type, grab_bag: raw.invite_type.grab_bag && canComeInPerson } : null;
   return {
     ...(raw as PublicInvite),
     // Guests never see an email address where the host's name belongs.
@@ -50,7 +59,7 @@ export function normalizeInvite(raw: Partial<PublicInvite> & Record<string, unkn
     honoree_age: typeof raw.honoree_age === "number" ? raw.honoree_age : null,
     party_address: address,
     party_in_person: raw.party_in_person ?? inPerson,
-    invite_type: raw.invite_type ?? {
+    invite_type: inviteType ?? {
       name: null,
       note: null,
       in_person: inPerson,

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { LegalPage, LegalSection } from "@/components/legal-page";
 import { affiliateOn } from "@/lib/affiliate";
+import { amazonWishlistOn } from "@/lib/amazon-server";
 import { AMAZON_DISCLOSURE } from "@/lib/affiliate-shared";
 import { LEGAL } from "@/lib/legal";
 import { MAX_MESSAGES_PER_EVENT } from "@/lib/messaging/sms-copy";
@@ -61,6 +62,17 @@ export default function TermsPage() {
             When a guest views their match&apos;s wish list, some gift ideas may link to a store&apos;s search page. We may earn a
             small commission if you buy through those links. It never changes your price. {AMAZON_DISCLOSURE} Shopping
             links are never put in emails or text messages.
+          </p>
+        </LegalSection>
+      )}
+      {amazonWishlistOn() && (
+        <LegalSection title="Amazon gift links">
+          <p>
+            Hosts can suggest Amazon products on a party, and guests can add Amazon links to their wish lists. These links open
+            Amazon, where Amazon&apos;s own terms apply. If a host added their Amazon Associates tracking ID, the links carry it
+            and the host may earn a small commission from qualifying purchases; it never changes your price. Prices shown on{" "}
+            {LEGAL.brand} were typed by the person who added the gift and may have changed; Amazon shows the current price.
+            Amazon links are never put in emails or text messages.
           </p>
         </LegalSection>
       )}

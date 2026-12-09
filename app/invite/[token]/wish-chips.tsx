@@ -3,9 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/icons";
 import { formatBudget, normalizeWishUrl } from "@/lib/gift";
+import { AmazonProductCard } from "@/components/amazon-product-card";
+import { amazonProductHref, asinFromStoredUrl, canonicalAmazonUrl, cleanPrice, looksLikeAmazon, type AmazonPick, type InviteShop } from "@/lib/amazon";
+import { AmazonIdeas } from "./amazon-ideas";
 import { IDEA_CATEGORIES, ideasFor, MAX_WISHES, type IdeaCategory } from "@/lib/gift-ideas";
 import type { WishlistItem } from "@/lib/types";
-import { saveWishlist } from "./actions";
+import { lookupAmazonLink, saveWishlist } from "./actions";
 
 type Status = "idle" | "saving" | "saved" | "error";
 
@@ -21,20 +24,30 @@ export function WishChips({
   currency,
   category,
   giftWord,
+  shop = null,
+  hostFirst = null,
 }: {
   token: string;
   initial: WishlistItem[];
+  /** v6.8 Amazon gift ideas and links (null: off, or migration 011 not run yet). */
+  shop?: InviteShop | null;
+  hostFirst?: string | null;
   budget: number | string | null;
   currency: string;
   category: string;
   giftWord: string;
 }) {
-  const [picks, setPicks] = useState<WishlistItem[]>(initial);
+  // Typed prices come back separately (migration 011), so they survive the next autosave.
+  const [picks, setPicks] = useState<WishlistItem[]>(() =>
+    initial.map((w) => (w.url && !w.price && shop?.myPrices[w.url] ? { ...w, price: shop.myPrices[w.url] } : w)),
+  );
   const [status, setStatus] = useState<Status>("idle");
   const [filter, setFilter] = useState<IdeaCategory | "all">("all");
   const [other, setOther] = useState("");
   const [link, setLink] = useState("");
   const [note, setNote] = useState("");
+  const [price, setPrice] = useState("");
+  const [looking, setLooking] = useState(false);
   const [showLink, setShowLink] = useState(false);
   const [showNote, setShowNote] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -48,6 +61,8 @@ export function WishChips({
   const cats = IDEA_CATEGORIES.filter((c) => ideas.some((i) => i.category === c.id));
   const limit = formatBudget(budget, currency);
   const pickedIds = new Set(picks.map((p) => p.idea_id).filter(Boolean));
+  const pickedAsins = new Set(picks.map((p) => asinFromStoredUrl(p.url)).filter((a): a is string => Boolean(a)));
+  const amazonLink = shop !== null && looksLikeAmazon(link || (/^(https?:\/\/|www\.)\S+$/i.test(other.trim()) ? other : ""));
 
   async function save(list: WishlistItem[]) {
     setStatus("saving");
@@ -87,44 +102,86 @@ export function WishChips({
     });
   }
 
-  function addOther(event: React.FormEvent) {
-    event.preventDefault();
+  function toggleAmazon(pick: AmazonPick) {
     setError(null);
-    let label = other.trim();
-    let url = link.trim();
-    // Pasting a link into the main field moves it to the link field.
-    if (!url && /^(https?:\/\/|www\.)\S+$/i.test(label)) {
-      setLink(label);
-      setOther("");
-      setShowLink(true);
-      setError("What is it? Add a few words, like “blue scarf”.");
+    const url = canonicalAmazonUrl(pick.asin);
+    if (picks.some((p) => p.url === url)) {
+      setPicks((list) => list.filter((p) => p.url !== url));
       return;
-    }
-    if (!label) return;
-    if (label.length > 200) label = label.slice(0, 200);
-    let clean: string | null = null;
-    if (url) {
-      clean = normalizeWishUrl(url);
-      if (!clean) {
-        setError("That link doesn't look right.");
-        return;
-      }
-      url = clean;
     }
     if (picks.length >= MAX_WISHES) {
       setError(`Your list holds ${MAX_WISHES} items.`);
       return;
     }
-    setPicks((list) => [...list, { label, url: clean, kind: "custom", note: note.trim() || null }]);
+    setPicks((list) => [...list, { label: pick.title, url, kind: "custom", price: pick.price }]);
+  }
+
+  async function addOther(event: React.FormEvent) {
+    event.preventDefault();
+    if (looking) return;
+    setError(null);
+    let label = other.trim();
+    let url = link.trim();
+    // Pasting a link into the main field moves it to the link field (an Amazon link is read right away).
+    if (!url && /^(https?:\/\/|www\.)\S+$/i.test(label)) {
+      url = label;
+      label = "";
+      if (!(shop && looksLikeAmazon(url))) {
+        setLink(url);
+        setOther("");
+        setShowLink(true);
+        setError("What is it? Add a few words, like “blue scarf”.");
+        return;
+      }
+    }
+    if (picks.length >= MAX_WISHES) {
+      setError(`Your list holds ${MAX_WISHES} items.`);
+      return;
+    }
+    let clean: string | null = null;
+    if (url && shop && looksLikeAmazon(url)) {
+      // v6.8: Amazon links are stored as the plain product page, so they link the same way for everyone.
+      setLooking(true);
+      const found = await lookupAmazonLink(token, url);
+      setLooking(false);
+      if (found.error || !found.data) {
+        setLink(url);
+        setShowLink(true);
+        setError(found.error ?? "We couldn't read that Amazon link.");
+        return;
+      }
+      clean = found.data.url;
+      if (!label && found.data.titleHint) label = found.data.titleHint;
+      if (!label) {
+        setLink(clean);
+        setOther("");
+        setShowLink(true);
+        setError("Got the Amazon link. What is it? Add a few words, like “cozy throw blanket”.");
+        return;
+      }
+    } else if (url) {
+      clean = normalizeWishUrl(url);
+      if (!clean) {
+        setError("That link doesn't look right.");
+        return;
+      }
+    }
+    if (!label) return;
+    if (label.length > 200) label = label.slice(0, 200);
+    const typedPrice = clean ? cleanPrice(price) : null;
+    setPicks((list) => [...list, { label, url: clean, kind: "custom", note: note.trim() || null, ...(typedPrice ? { price: typedPrice } : {}) }]);
     setOther("");
     setLink("");
     setNote("");
+    setPrice("");
   }
 
   return (
     <div className="mt-5" data-testid="wish-chips">
       <p className="font-display text-lg font-semibold text-pine">Help your {giftWord} shop</p>
       <p className="text-sm text-muted">Tap a few ideas you&apos;d love, or add your own. Only your {giftWord} will see this.</p>
+
+      {shop && <AmazonIdeas shop={shop} hostFirst={hostFirst} onToggle={toggleAmazon} added={pickedAsins} forList />}
 
       <div className="mt-3 flex items-center gap-2 overflow-x-auto pb-1 text-xs" role="group" aria-label="Idea categories">
         <span className="shrink-0 font-semibold text-muted">{limit ? `Ideas up to ${limit}` : "Ideas"}</span>
@@ -166,7 +223,26 @@ export function WishChips({
           <p className="mt-1 text-sm text-muted">Nothing yet. Tap an idea above.</p>
         ) : (
           <ul className="mt-2 divide-y divide-line/50 rounded-2xl bg-white ring-1 ring-line/60">
-            {picks.map((p, i) => (
+            {picks.map((p, i) => {
+              const asin = shop ? asinFromStoredUrl(p.url) : null;
+              if (asin && shop) {
+                return (
+                  <li key={`a-${asin}-${i}`} className="px-2 py-2">
+                    <AmazonProductCard asin={asin} title={p.label} price={p.price ?? null} note={p.note ?? null} href={amazonProductHref(asin, shop.tag)} tagged={shop.tagged} images={shop.images} compact>
+                      <button
+                        type="button"
+                        onClick={() => setPicks((list) => list.filter((_, j) => j !== i))}
+                        className="inline-flex min-h-9 items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold text-muted ring-1 ring-line/70 hover:bg-berry/10 hover:text-berry"
+                        aria-label={`Remove ${p.label}`}
+                      >
+                        <Icon name="x" className="h-3 w-3" />
+                        Remove
+                      </button>
+                    </AmazonProductCard>
+                  </li>
+                );
+              }
+              return (
               <li key={`${p.idea_id ?? "c"}-${i}`} className="flex items-center gap-3 px-4 py-2.5">
                 <span className="min-w-0 flex-1 text-sm">
                   <span className="text-pine">{p.kind === "custom" ? <>Something else: &ldquo;{p.label}&rdquo;</> : p.label}</span>
@@ -182,7 +258,8 @@ export function WishChips({
                   <Icon name="x" className="h-4 w-4" />
                 </button>
               </li>
-            ))}
+              );
+            })}
           </ul>
         )}
         {picks.length >= 8 && <p className="mt-1.5 text-xs text-muted">A handful of ideas is plenty.</p>}
@@ -192,10 +269,10 @@ export function WishChips({
         <div className="flex gap-2">
           <label className="min-w-0 flex-1">
             <span className="sr-only">Something else</span>
-            <input value={other} onChange={(e) => setOther(e.target.value)} maxLength={200} placeholder="Something else" className="input" />
+            <input value={other} onChange={(e) => setOther(e.target.value)} maxLength={shop ? 2000 : 200} placeholder={shop ? "Something else, or paste an Amazon link" : "Something else"} className="input" />
           </label>
-          <button type="submit" className="btn btn-outline" disabled={!other.trim()}>
-            Add
+          <button type="submit" className="btn btn-outline" disabled={looking || (!other.trim() && !(shop && link.trim() && looksLikeAmazon(link)))}>
+            {looking ? "Reading…" : "Add"}
           </button>
         </div>
         <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
@@ -214,6 +291,13 @@ export function WishChips({
           <label className="field-label mt-2">
             Link <span className="font-normal text-muted">(optional)</span>
             <input value={link} onChange={(e) => setLink(e.target.value)} inputMode="url" maxLength={500} placeholder="https://" className="input" />
+          </label>
+        )}
+        {amazonLink && (
+          <label className="field-label mt-2">
+            Price you saw <span className="font-normal text-muted">(optional)</span>
+            <input value={price} onChange={(e) => setPrice(e.target.value)} inputMode="decimal" maxLength={12} placeholder="$24" className="input" />
+            <span className="mt-1 block text-xs font-normal text-muted">Amazon prices change. Your {giftWord} sees today&apos;s price on Amazon.</span>
           </label>
         )}
         {showNote && (

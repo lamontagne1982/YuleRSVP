@@ -20,6 +20,9 @@ import type { SharedItem } from "@/lib/shared-items";
 import { GuestTips, InviteSummary } from "./invite-summary";
 import { RsvpForm } from "./rsvp-form";
 import { SmsOptIn } from "./sms-opt-in";
+import { AmazonIdeas } from "./amazon-ideas";
+import { hostFirstName } from "@/lib/host-name";
+import type { InviteShop } from "@/lib/amazon";
 
 /**
  * The invitation itself. Everything shown here comes from get_public_invite,
@@ -31,8 +34,11 @@ export function InviteCard({
   token,
   shared = [],
   giftV2 = null,
+  shop = null,
 }: {
   invite: PublicInvite;
+  /** v6.8 Amazon gift ideas (null when off, before migration 011, or no gift exchange). */
+  shop?: InviteShop | null;
   token: string;
   shared?: SharedItem[];
   /** v6.6 gift exchange extras (null when GIFT_V2 is off or the card has no join-by date). */
@@ -254,10 +260,18 @@ export function InviteCard({
                 v2={giftV2}
                 category={invite.category}
                 partyDate={invite.party_date}
+                shop={shop}
                 rsvpStatus={invite.rsvp_status}
                 hostName={invite.host_name}
                 remote={invite.rsvp_status !== "declined" && (!invite.in_person || invite.rsvp_mode === "virtual")}
               />
+            </div>
+          )}
+
+          {/* v6.8: grab bag guests (no Secret Santa) still get the host's gift ideas. */}
+          {!gift.secret_santa && gift.grab_bag && shop && invite.rsvp_status !== "declined" && (
+            <div className="mt-6">
+              <AmazonIdeas shop={shop} hostFirst={hostFirstName(invite.host_name)} />
             </div>
           )}
 

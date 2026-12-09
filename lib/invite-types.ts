@@ -118,7 +118,8 @@ export function effective(t: Pick<InviteTypeDraft, "can_attend_in_person" | "can
     in_person: t.can_attend_in_person && card.in_person,
     virtual: t.can_join_virtually && card.virtual,
     sees_address: t.sees_address && card.in_person,
-    grab_bag: t.gift_grab_bag && card.grab_bag,
+    // v6.8: the grab bag is an in-person swap, so it needs someone who can come in person.
+    grab_bag: t.gift_grab_bag && card.grab_bag && t.can_attend_in_person && card.in_person,
     secret_santa: t.gift_secret_santa && card.secret_santa,
   };
 }

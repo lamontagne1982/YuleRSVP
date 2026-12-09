@@ -11,6 +11,8 @@ import { createClient } from "@/lib/supabase/server";
 import { normalizeWishUrl } from "@/lib/gift";
 import { ideaById, ideasFor, MAX_WISHES } from "@/lib/gift-ideas";
 import { affiliateOn, partnerLink } from "@/lib/affiliate";
+import { canonicalAmazonUrl, cleanPrice, cleanTag, parseAmazonLink } from "@/lib/amazon";
+import { amazonImagesOn, amazonLinksFor, amazonTagFor, amazonWishlistOn, resolveAmazonLink, type ShopRow } from "@/lib/amazon-server";
 import { sendJoinRequestNotice, sendQuestionNotice } from "@/lib/messaging/gift-sends";
 import { isUuid } from "@/lib/validation";
 import { isSchemaOutdated } from "@/lib/db-error";
@@ -111,12 +113,16 @@ export async function saveWishlist(token: string, items: WishlistItem[]): Promis
     const rawUrl = typeof item?.url === "string" ? item.url : "";
     if (!label) continue;
     if (label.length > 200) return { data: null, error: "Each wish can be up to 200 characters." };
-    const url = rawUrl.trim() ? normalizeWishUrl(rawUrl) : null;
+    let url = rawUrl.trim() ? normalizeWishUrl(rawUrl) : null;
     if (rawUrl.trim() && !url) return { data: null, error: `That link for "${label}" doesn't look right.` };
+    // v6.8: Amazon product links are stored plain (no one else's tag, no tracking): https://www.amazon.com/dp/ASIN
+    const amazon = url ? parseAmazonLink(url) : null;
+    if (amazon?.kind === "product") url = canonicalAmazonUrl(amazon.asin);
+    const price = url ? cleanPrice(item?.price) : null;
     // v6.6: idea chips carry their catalog id; a short size/color note is optional.
     const idea = typeof item?.idea_id === "string" && ideaById(item.idea_id) ? item.idea_id : null;
     const note = typeof item?.note === "string" ? item.note.trim().slice(0, 120) : "";
-    cleaned.push({ label, url, ...(idea ? { kind: "idea" as const, idea_id: idea } : { kind: "custom" as const }), ...(note ? { note } : {}) });
+    cleaned.push({ label, url, ...(idea ? { kind: "idea" as const, idea_id: idea } : { kind: "custom" as const }), ...(note ? { note } : {}), ...(price ? { price } : {}) });
   }
 
   const supabase = await createClient();
@@ -124,6 +130,19 @@ export async function saveWishlist(token: string, items: WishlistItem[]): Promis
   if (error) return { data: null, error: guestError(error) };
   revalidatePath(`/invite/${token}`);
   return { data: (data ?? []) as WishlistItem[], error: null };
+}
+
+/**
+ * v6.8: read an Amazon link the guest pasted (a full amazon.com link, or a share
+ * link from the Amazon app). Returns the plain product link and a suggested name
+ * taken from the link's own words. Nothing is read from Amazon's pages.
+ */
+export async function lookupAmazonLink(token: string, link: string): Promise<GuestResult<{ url: string; asin: string; titleHint: string | null }>> {
+  if (badToken(token)) return { data: null, error: "Invite not found." };
+  if (typeof link !== "string" || !link.trim() || link.length > 2000) return { data: null, error: "Paste an Amazon link first." };
+  const found = await resolveAmazonLink(link);
+  if ("error" in found) return { data: null, error: found.error };
+  return { data: { url: canonicalAmazonUrl(found.asin), asin: found.asin, titleHint: found.titleHint }, error: null };
 }
 
 /* v6.6 gift exchange: "I've got my gift" / "It arrived", and anonymous questions. */
@@ -185,15 +204,28 @@ export async function revealMatch(token: string): Promise<GuestResult<SecretSant
   if (error) return { data: null, error: guestError(error) };
   if (!data) return { data: null, error: "Your match isn't ready yet. Check back after names are drawn." };
   const match = data as SecretSantaMatch;
+  // v6.8: the host's Amazon tag and typed prices (migration 011; skipped on an older database).
+  let hostTag: string | null = null;
+  if (amazonWishlistOn()) {
+    const shop = await supabase.rpc("get_invite_shop", { p_token: token });
+    if (!shop.error && shop.data) {
+      const row = shop.data as ShopRow;
+      hostTag = cleanTag(row.amazon_tag);
+      const { tag, earner } = amazonTagFor(row.amazon_tag);
+      const list = Array.isArray(match.wishlist) ? match.wishlist : [];
+      const links = amazonLinksFor(list.map((w) => w.url), tag);
+      if (Object.keys(links).length) match.amazon = { links, prices: row.match_prices ?? {}, tagged: Boolean(tag), earner: tag ? earner : null, images: amazonImagesOn() };
+    }
+  }
   // v6.7: shopping links for the giver only, and only with AFFILIATE_ENABLED=true.
   if (affiliateOn()) {
     const list = Array.isArray(match.wishlist) ? match.wishlist : [];
-    const shop = list.map((w) => (w.kind === "idea" || w.idea_id ? partnerLink(w.idea_id) : null));
+    const shop = list.map((w) => (w.kind === "idea" || w.idea_id ? partnerLink(w.idea_id, hostTag) : null));
     if (shop.some(Boolean)) match.shop = shop;
     if (list.length === 0) {
       const suggestions = ideasFor(match.budget)
         .flatMap((idea) => {
-          const link = partnerLink(idea.id);
+          const link = partnerLink(idea.id, hostTag);
           return link ? [{ label: idea.label, link }] : [];
         })
         .slice(0, 4);

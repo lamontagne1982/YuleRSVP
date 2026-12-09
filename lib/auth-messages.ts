@@ -13,7 +13,15 @@ export function authErrorMessage(error: { code?: string; message?: string; statu
   if (text.includes("user_already_exists") || text.includes("already registered")) {
     return "There's already an account with this email. Sign in, or reset your password.";
   }
-  if (text.includes("weak_password") || text.includes("password should")) {
+  if (text.includes("weak_password") || text.includes("password should") || text.includes("password is known")) {
+    // v6.8 fix: Supabase also turns down passwords for missing character types or for
+    // appearing in a known data leak; "at least 8 characters" was wrong for those.
+    if (text.includes("known to be weak") || text.includes("easy to guess") || text.includes("pwned")) {
+      return "That password has shown up in data leaks on other sites, so it isn't safe. Please choose a different one.";
+    }
+    if (text.includes("should contain") || text.includes("character of each")) {
+      return "Please make your password stronger: mix lowercase and capital letters, numbers and a symbol.";
+    }
     return "Please choose a stronger password (at least 8 characters).";
   }
   if (text.includes("same_password")) return "That's your current password. Choose a new one.";

@@ -32,7 +32,8 @@ const TEMPLATE_ENV: Record<Exclude<AffiliatePartner, "amazon" | "bookshop">, str
   target: "TARGET_LINK_TEMPLATE",
 };
 
-function amazonTag(): string | null {
+/** The site-wide Amazon tag (AMAZON_ASSOCIATE_TAG), or null. v6.8: hosts can also save their own. */
+export function amazonTag(): string | null {
   const tag = (process.env.AMAZON_ASSOCIATE_TAG ?? "").trim();
   return /^[A-Za-z0-9-]{3,40}$/.test(tag) ? tag : null;
 }
@@ -48,22 +49,22 @@ function bookshopId(): string | null {
 }
 
 /** Is this partner set up (flag on and its env present)? */
-export function partnerReady(partner: AffiliatePartner): boolean {
+export function partnerReady(partner: AffiliatePartner, hostAmazonTag?: string | null): boolean {
   if (!affiliateOn()) return false;
-  if (partner === "amazon") return amazonTag() !== null;
+  if (partner === "amazon") return (hostAmazonTag || amazonTag()) !== null;
   if (partner === "bookshop") return bookshopId() !== null;
   return template(partner) !== null;
 }
 
 /** The best set-up partner for an idea (a fit first, Amazon as the general fallback). */
-export function partnerFor(idea: GiftIdea): AffiliatePartner | null {
+export function partnerFor(idea: GiftIdea, hostAmazonTag?: string | null): AffiliatePartner | null {
   const wanted: AffiliatePartner[] =
     idea.id === "regional-treat" ? ["goldbelly", "amazon"]
     : idea.id === "paperback" ? ["bookshop", "amazon"]
     : idea.id === "mug" || idea.id === "journal" ? ["etsy", "uncommon_goods", "amazon"]
     : idea.category === "home" ? ["uncommon_goods", "target", "amazon"]
     : ["amazon", "target"];
-  return wanted.find(partnerReady) ?? null;
+  return wanted.find((p) => partnerReady(p, hostAmazonTag)) ?? null;
 }
 
 /** Where /go/<partner>/<ideaId> sends the click (null = not allowed). */
@@ -77,17 +78,20 @@ export function partnerDestination(partner: AffiliatePartner, ideaId: string): s
   return t.replaceAll("{url}", encodeURIComponent(SEARCH[partner](q))).replaceAll("{subid}", "wishlist");
 }
 
-/** A shopping link for one idea, or null (flag off, unknown idea, nothing set up). */
-export function partnerLink(ideaId: string | null | undefined): ShopLink | null {
+/**
+ * A shopping link for one idea, or null (flag off, unknown idea, nothing set up).
+ * v6.8: `hostAmazonTag` (the host's own Amazon tracking ID) wins over the site-wide tag.
+ */
+export function partnerLink(ideaId: string | null | undefined, hostAmazonTag?: string | null): ShopLink | null {
   if (!affiliateOn() || !ideaId) return null;
   const idea = ideaById(ideaId);
   if (!idea) return null;
-  const partner = partnerFor(idea);
+  const partner = partnerFor(idea, hostAmazonTag);
   if (!partner) return null;
   const rel = "sponsored nofollow noopener";
   const label = `Find it on ${PARTNER_LABEL[partner]}`;
   if (partner === "amazon") {
-    const href = `https://www.amazon.com/s?k=${encodeURIComponent(idea.label)}&tag=${encodeURIComponent(amazonTag() as string)}`;
+    const href = `https://www.amazon.com/s?k=${encodeURIComponent(idea.label)}&tag=${encodeURIComponent((hostAmazonTag || amazonTag()) as string)}`;
     return { href, rel, partner, label, beacon: true, ideaId: idea.id };
   }
   return { href: `/go/${partner}/${idea.id}`, rel, partner, label, beacon: false, ideaId: idea.id };

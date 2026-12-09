@@ -151,7 +151,14 @@ export function InviteTypesEditor({
                 />
               )}
               {offers.grab_bag && (
-                <Switch checked={t.gift_grab_bag} onChange={(v) => update(i, { gift_grab_bag: v })} label="Grab bag" icon="gift" />
+                <Switch
+                  checked={t.gift_grab_bag && t.can_attend_in_person && offers.in_person}
+                  onChange={(v) => update(i, { gift_grab_bag: v })}
+                  label="Grab bag"
+                  icon="gift"
+                  disabled={!t.can_attend_in_person || !offers.in_person}
+                  hint={t.can_attend_in_person && offers.in_person ? undefined : "The grab bag is swapped in person. Guests joining by video can do Secret Santa instead."}
+                />
               )}
               {offers.secret_santa && (
                 <Switch

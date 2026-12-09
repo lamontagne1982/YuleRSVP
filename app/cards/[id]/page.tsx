@@ -11,6 +11,8 @@ import { FlashToast } from "@/components/flash-toast";
 import { GiftHostPanel, type GiftPairing, type GiftSendRow } from "@/components/gift-host-panel";
 import { GiftHostPanelV2, type GiftV2Group, type GiftV2Progress } from "@/components/gift-host-panel-v2";
 import { GiftExcludeButton } from "@/components/gift-exclude-button";
+import { AmazonPicksPanel, type HostPick } from "@/components/amazon-picks-panel";
+import { amazonImagesOn, amazonWishlistOn } from "@/lib/amazon-server";
 import { JoiningPanel, JoiningSwitchOffer } from "@/components/joining-panel";
 import { NextStepBar } from "@/components/next-step-bar";
 import { HostTodayCard } from "@/components/today-card";
@@ -243,7 +245,9 @@ async function CardDetail({ params, searchParams }: PageProps) {
     loadJoiningUndo(supabase, id),
   ]);
   // v6.7 (migration 010): each read ignores errors so an older database still loads the page.
-  const [joinRequests, householdCount, tipsSeen, giftEvents, contactGroups, lastParty, breakouts, morningRes] = await Promise.all([
+  // v6.8 (migration 011): Amazon gift ideas show when the card has a gift exchange.
+  const amazonOn = amazonWishlistOn() && Boolean(card.gift_grab_bag || card.gift_secret_santa || card.gift_mode === "grab_bag" || card.gift_mode === "secret_santa");
+  const [joinRequests, householdCount, tipsSeen, giftEvents, contactGroups, lastParty, breakouts, morningRes, picksRes, shopRes] = await Promise.all([
     giftV2 ? loadGiftJoinRequests(supabase, id) : Promise.resolve([]),
     giftV2 ? countHouseholdGroups(supabase) : Promise.resolve(0),
     loadTipsSeen(supabase, userId),
@@ -254,7 +258,12 @@ async function CardDetail({ params, searchParams }: PageProps) {
     card.live_room_enabled
       ? supabase.from("gift_sends").select("id", { count: "exact", head: true }).eq("card_id", id).eq("kind", "party_morning").eq("status", "sent")
       : Promise.resolve({ count: 0, error: null }),
+    amazonOn ? supabase.rpc("card_gift_picks_for_host", { p_card_id: id }) : Promise.resolve({ data: null, error: { message: "off" } }),
+    amazonOn ? supabase.rpc("host_shop_get") : Promise.resolve({ data: null, error: { message: "off" } }),
   ]);
+  const amazonReady = amazonOn && !picksRes.error && !shopRes.error;
+  const hostPicks = (amazonReady ? ((picksRes.data ?? []) as HostPick[]) : []);
+  const hostAmazonTag = amazonReady ? ((shopRes.data as { amazon_tag: string | null } | null)?.amazon_tag ?? null) : null;
   const excludedIds = new Set((giftFlagsRes.data ?? []).filter((r) => r.gift_excluded).map((r) => r.id));
   const giftGroups: GiftV2Group[] = ((groupsRes.data ?? []) as { id: string; name: string | null; gift_group_members: { invitation_id: string }[] | null }[]).map(
     (g) => ({ id: g.id, name: g.name, members: (g.gift_group_members ?? []).map((m) => m.invitation_id) }),
@@ -299,6 +308,8 @@ async function CardDetail({ params, searchParams }: PageProps) {
     return smsById.get(g.id)?.status ?? "not_opted_in";
   };
   const { now: nowMs, today: todayInZone } = partyClock(card.timezone);
+  // v6.8: the guest-row Text button sends from YuleRSVP for opted-in guests.
+  const textingReady = smsSchemaReady && smsConfigured() && todayInZone <= card.party_date;
   const textRows: GuestTextRow[] = guests.map((g) => {
     const o = smsById.get(g.id);
     return {
@@ -732,6 +743,12 @@ async function CardDetail({ params, searchParams }: PageProps) {
         )}
       </div>
 
+      {amazonReady && (
+        <div className="mt-6">
+          <AmazonPicksPanel cardId={card.id} picks={hostPicks} tag={hostAmazonTag} images={amazonImagesOn()} secretSanta={offers.secret_santa} />
+        </div>
+      )}
+
       {/* v6.5: guests always see who's inviting them, so sharing waits for the host's name */}
       {hostInfo.neutral && (
         <div id="your-name" className="mt-8 scroll-mt-24">
@@ -761,9 +778,9 @@ async function CardDetail({ params, searchParams }: PageProps) {
             <p className="mt-1 max-w-2xl text-sm text-muted">
               Each guest has a private link. <strong className="font-semibold text-pine">Send invite</strong> emails a
               polished invitation from {viaDisplayName(hostInfo)} with replies coming to you. <strong className="font-semibold text-pine">Copy</strong>{" "}
-              and <strong className="font-semibold text-pine">Text</strong> (from your own phone) let you share a link yourself. Guests marked{" "}
-              <strong className="font-semibold text-pine">Opted in</strong> chose YuleRSVP texts, so you can text them the invitation from{" "}
-              <a href="#texts" className="font-semibold text-berry hover:underline">Texts</a> below instead of emailing. Everyone else gets it by email, with an optional text sign-up on their invitation page. Nothing goes out until you click.
+              and <strong className="font-semibold text-pine">Text</strong> let you share a link yourself (Text opens Messages on your phone). Guests marked{" "}
+              <strong className="font-semibold text-pine">Opted in</strong> chose YuleRSVP texts, so for them Text sends the invitation from YuleRSVP instead of emailing. More text options are in{" "}
+              <a href="#texts" className="font-semibold text-berry hover:underline">Texts</a> below. Everyone else gets it by email, with an optional text sign-up on their invitation page. Nothing goes out until you click.
             </p>
           </div>
         </div>
@@ -962,6 +979,7 @@ async function CardDetail({ params, searchParams }: PageProps) {
                           when={whenLabel}
                           phone={contact?.phone ?? null}
                           locked={hostInfo.neutral}
+                          twilio={textingReady && textStatusOf(guest) === "opted_in" ? { cardId: card.id, invitationId: guest.id } : null}
                         />
                       </div>
                       <form action={removeInvitation}>

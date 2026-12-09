@@ -429,4 +429,5 @@ cards and a new tour. Before 010 runs, these parts hide themselves.
 
 Shopping links on the gift reveal are built but **off**: they only appear with
 `AFFILIATE_ENABLED=true` plus a partner setting. See `UPDATE-6.7.md` for the settings,
+(v6.8 Amazon gift ideas on cards and wish lists use each host's own tracking ID; see `UPDATE-6.8.md`.)
 the disclosure wording and what is not built yet.

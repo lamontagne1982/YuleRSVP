@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { checkUsernameAction } from "@/app/login/actions";
 import { Icon } from "@/components/icons";
 import { normalizeUsername, usernameProblem } from "@/lib/username";
@@ -53,6 +53,16 @@ export function UsernameField({
       update(result.available ? "available" : "taken", result.available ? "Available" : result.message);
     }, 350);
   }
+
+  // v6.8 fix: a username filled in for the person (the suggestion made from their name on
+  // the sign-up form) was never checked, so a taken one only failed after pressing
+  // "Create account". Check any value that didn't come from typing here.
+  useEffect(() => {
+    if (value === latest.current) return;
+    const t = setTimeout(() => handle(value), 0);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value]);
 
   const tone =
     state === "available" ? "text-pine" : state === "taken" || state === "invalid" ? "text-berry" : "text-muted";

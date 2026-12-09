@@ -15,6 +15,7 @@ import { categoryOf, isEffect, isIntensity, isLightPage, occasionHeadline } from
 import { EnvelopeReveal } from "./envelope-reveal";
 import { StaticReveal } from "./static-reveal";
 import { InviteCard } from "./invite-card";
+import { loadInviteShop } from "@/lib/amazon-server";
 
 export const metadata: Metadata = {
   title: "You're invited",
@@ -112,7 +113,9 @@ async function PublicInviteView({ params }: { params: Promise<{ token: string }>
     const asked = await supabase.rpc("gift_my_join_request", { p_token: token });
     giftV2 = { ...giftV2, join_request: asked.error ? undefined : ((asked.data as string | null) ?? null) };
   }
-  const card = <InviteCard invite={invite} token={token} shared={shared?.ok ? shared.items : []} giftV2={giftV2} />;
+  // v6.8 Amazon gift ideas (migration 011; nothing changes on an older database).
+  const shop = invite.gift.grab_bag || invite.gift.secret_santa ? await loadInviteShop(supabase, token, invite.gift.wishlist.map((w) => w.url)) : null;
+  const card = <InviteCard invite={invite} token={token} shared={shared?.ok ? shared.items : []} giftV2={giftV2} shop={shop} />;
   const effect = isEffect(invite.effect) ? invite.effect : "none";
   const intensity = isIntensity(invite.effect_intensity) ? invite.effect_intensity : "medium";
 

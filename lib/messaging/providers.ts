@@ -18,17 +18,25 @@ import { isRegisteredSms } from "@/lib/messaging/sms-copy";
  */
 export function smsConfigured(): boolean {
   return Boolean(
-    process.env.TWILIO_ACCOUNT_SID &&
-      process.env.TWILIO_AUTH_TOKEN &&
-      (process.env.TWILIO_MESSAGING_SERVICE_SID || process.env.TWILIO_FROM_NUMBER),
+    envValue("TWILIO_ACCOUNT_SID") &&
+      envValue("TWILIO_AUTH_TOKEN") &&
+      (envValue("TWILIO_MESSAGING_SERVICE_SID") || envValue("TWILIO_FROM_NUMBER")),
   );
 }
 
-/** The sender parameter for the Messages API. */
+/** An env value without stray spaces or quotes (a common paste mistake in Vercel). */
+function envValue(name: string): string {
+  return (process.env[name] ?? "").trim().replace(/^["']+|["']+$/g, "").trim();
+}
+
+/**
+ * The sender parameter for the Messages API. The Messaging Service SID (MG…) always
+ * wins, so texts go out through the service registered for A2P 10DLC.
+ */
 function senderParam(): [string, string] {
-  const service = process.env.TWILIO_MESSAGING_SERVICE_SID?.trim();
+  const service = envValue("TWILIO_MESSAGING_SERVICE_SID");
   if (service) return ["MessagingServiceSid", service];
-  const from = process.env.TWILIO_FROM_NUMBER!.trim();
+  const from = envValue("TWILIO_FROM_NUMBER");
   if (from.startsWith("MG")) return ["MessagingServiceSid", from];
   // "(888) 555-0142" or "1-888-555-0142" in the env var still works.
   return ["From", toE164(from) ?? from];
@@ -53,8 +61,9 @@ export function validTwilioSignature(authToken: string, url: string, params: Rec
 async function readError(res: Response): Promise<string> {
   const text = await res.text().catch(() => "");
   try {
-    const body = JSON.parse(text) as { message?: string; error?: string };
-    return `${res.status} ${body.message ?? body.error ?? text}`.slice(0, 300);
+    const body = JSON.parse(text) as { message?: string; error?: string; code?: number | string };
+    // v6.8: keep Twilio's error code ("[21610]") so the host can be told why in plain words.
+    return `${res.status}${body.code ? ` [${body.code}]` : ""} ${body.message ?? body.error ?? text}`.slice(0, 300);
   } catch {
     return `${res.status} ${text}`.slice(0, 300);
   }
@@ -67,7 +76,7 @@ export async function sendSms(msg: { to: string; body: string }): Promise<SendRe
     return { ok: false, error: "Not a registered message" };
   }
   if (!canText(msg.to)) return { ok: false, error: "Texts go only to US and Canadian numbers (+1)" };
-  const sid = process.env.TWILIO_ACCOUNT_SID!;
+  const sid = envValue("TWILIO_ACCOUNT_SID");
   const base = process.env.TWILIO_API_BASE ?? "https://api.twilio.com";
   const params = new URLSearchParams({ To: msg.to, Body: msg.body });
   // A Messaging Service SID (MG...) or a plain number (toll-free or local) both work.
@@ -77,7 +86,7 @@ export async function sendSms(msg: { to: string; body: string }): Promise<SendRe
     const res = await fetch(`${base}/2010-04-01/Accounts/${encodeURIComponent(sid)}/Messages.json`, {
       method: "POST",
       headers: {
-        Authorization: `Basic ${Buffer.from(`${sid}:${process.env.TWILIO_AUTH_TOKEN}`).toString("base64")}`,
+        Authorization: `Basic ${Buffer.from(`${sid}:${envValue("TWILIO_AUTH_TOKEN")}`).toString("base64")}`,
         "Content-Type": "application/x-www-form-urlencoded",
       },
       body: params.toString(),

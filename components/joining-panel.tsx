@@ -49,7 +49,7 @@ export function JoiningPanel({
         </Link>
       </div>
       <p className="mt-1 text-sm text-muted">
-        Each guest has one choice. Change it next to their name in the guest list. Online guests never see the address.
+        Each guest has one choice. Change it next to their name in the guest list. Guests marked Online only never see the address, and can do Secret Santa but not the in-person grab bag.
       </p>
       <ul className="mt-4 divide-y divide-line/40 rounded-2xl ring-1 ring-line/60">
         {rows.map((r) => (
