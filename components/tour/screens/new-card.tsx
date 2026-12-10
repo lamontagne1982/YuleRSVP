@@ -34,6 +34,7 @@ export function NewCardScreen({ data, update, act }: ScreenProps) {
     gift_secret_santa: data.secretSanta,
     gift_budget: data.budget,
     ss_join_by: data.joinBy,
+    reply_by: data.joinBy || data.date,
     ss_handoff:
       data.inPerson && data.virtual ? "mixed" : data.virtual ? "mail" : "party",
     ss_auto_draw: true,

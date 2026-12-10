@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { ShowMeHow } from "@/components/show-me-how";
 import { Suspense } from "react";
 import { CardForm } from "@/components/card-form";
 import { HostShell } from "@/components/host-shell";
@@ -47,9 +48,12 @@ async function NewCard({ searchParams }: Props) {
       title="Design your invitation"
       subtitle="Your guests see exactly what's in the preview."
       actions={
-        <Link href="/cards" className="btn btn-outline">
-          Cancel
-        </Link>
+        <span className="flex items-center gap-3">
+          <ShowMeHow part="create-card" />
+          <Link href="/cards" className="btn btn-outline">
+            Cancel
+          </Link>
+        </span>
       }
     >
       <CardForm

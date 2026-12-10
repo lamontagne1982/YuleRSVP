@@ -16,7 +16,7 @@ import { amazonImagesOn, amazonLinksFor, resolveAmazonLink, siteAmazonTag, type 
 import { runGiftSends, sendJoinRequestNotice, sendQuestionNotice } from "@/lib/messaging/gift-sends";
 import { isUuid } from "@/lib/validation";
 import { isSchemaOutdated } from "@/lib/db-error";
-import type { PublicRsvpResult, RsvpPick, SecretSantaMatch, WishlistItem } from "@/lib/types";
+import type { GiftAddress, PublicRsvpResult, RsvpPick, SecretSantaMatch, WishlistItem } from "@/lib/types";
 
 const PICKS: readonly RsvpPick[] = ["in_person", "virtual", "declined"];
 
@@ -209,6 +209,8 @@ export async function revealMatch(token: string): Promise<GuestResult<SecretSant
   if (error) return { data: null, error: guestError(error) };
   if (!data) return { data: null, error: "Your match isn't ready yet. Check back after names are drawn." };
   const match = data as SecretSantaMatch;
+  // v6.11: referral links in the shopping view use the site's tag.
+  match.tag = siteAmazonTag();
   // v6.8: typed prices (migration 011; skipped on an older database). v6.9: the site's own tag.
   const tag = siteAmazonTag();
   if (tag) {
@@ -236,6 +238,40 @@ export async function revealMatch(token: string): Promise<GuestResult<SecretSant
     }
   }
   return { data: match, error: null };
+}
+
+/** v6.11: "I bought the gift" (or undo), with an optional note only the giver sees. */
+export async function giftMarkBought(token: string, on: boolean, note: string | null = null): Promise<GuestResult<{ bought: boolean; bought_note: string | null }>> {
+  if (badToken(token)) return { data: null, error: "Invite not found." };
+  const clean = typeof note === "string" ? note.trim().slice(0, 200) : null;
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("gift_mark_bought", { p_token: token, p_on: on === true, p_note: clean || null });
+  if (error) return { data: null, error: isSchemaOutdated(error) ? "This needs the site's latest update." : guestError(error) };
+  revalidatePath(`/invite/${token}`);
+  return { data: data as { bought: boolean; bought_note: string | null }, error: null };
+}
+
+/** v6.11: the guest's own mailing address in parts (prefilled from an earlier party with the same host). */
+export async function loadGiftAddress(token: string): Promise<GuestResult<GiftAddress>> {
+  if (badToken(token)) return { data: null, error: "Invite not found." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("get_my_gift_address", { p_token: token });
+  if (error) return { data: null, error: guestError(error) };
+  return { data: (data as GiftAddress | null) ?? { source: null, asked: false }, error: null };
+}
+
+const ADDRESS_KEYS = ["full_name", "street", "unit", "city", "region", "postal"] as const;
+
+/** v6.11: confirm (or change) the mailing address. Only their Secret Santa sees it; the host never does. */
+export async function saveGiftAddress(token: string, parts: Partial<Record<(typeof ADDRESS_KEYS)[number], string>> | null): Promise<GuestResult<GiftAddress>> {
+  if (badToken(token)) return { data: null, error: "Invite not found." };
+  const clean: Record<string, string> = {};
+  if (parts) for (const k of ADDRESS_KEYS) if (typeof parts[k] === "string") clean[k] = parts[k]!.trim().slice(0, 160);
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("save_gift_address", { p_token: token, p_parts: parts ? clean : null });
+  if (error) return { data: null, error: guestError(error) };
+  revalidatePath(`/invite/${token}`);
+  return { data: data as GiftAddress, error: null };
 }
 
 /** Private mailing address for a far-away Santa (empty clears it). Only their Santa can read it. */

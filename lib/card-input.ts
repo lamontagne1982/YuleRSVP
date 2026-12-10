@@ -41,6 +41,8 @@ export type CardWrite = {
   gift_note: string | null;
   ss_delivery: GiftDelivery;
   ss_send_days_before: number;
+  /** v6.11: replies (and joining the gift exchange) close after this day. */
+  reply_by: string;
 };
 
 /** Gift flags → the legacy single gift_mode (Secret Santa wins). */
@@ -98,6 +100,7 @@ export function readCardForm(formData: FormData): CardFormValues {
     gift_v2: formString(formData, "gift_v2") === "1" ? "1" : "",
     ss_handoff: formString(formData, "ss_handoff"),
     ss_join_by: formString(formData, "ss_join_by").trim(),
+    reply_by: formString(formData, "reply_by").trim(),
     ss_everyone_in: formString(formData, "ss_everyone_in") === "on",
     ss_auto_draw: formString(formData, "ss_auto_draw") === "on",
     ss_hold_for_review: formString(formData, "ss_hold_for_review") === "on",
@@ -135,6 +138,9 @@ export function validateCard(v: CardFormValues): { error: string } | { row: Card
   if (!isIsoDate(v.party_date)) return { error: "Please choose a valid party date." };
   if (v.party_time && !isClockTime(v.party_time)) return { error: "Please choose a valid start time, or leave it blank." };
   if (v.party_end_time && !isClockTime(v.party_end_time)) return { error: "Please choose a valid end time, or leave it blank." };
+  const replyBy = v.reply_by || v.party_date;
+  if (!isIsoDate(replyBy)) return { error: "Please choose a valid reply-by date." };
+  if (replyBy > v.party_date) return { error: "The reply-by date can't be after the party." };
   if (!isValidTimeZone(v.timezone)) return { error: "Please choose the party's time zone." };
   if (v.special_instructions.length > 1000) return { error: "The special instructions are too long (1,000 characters max)." };
 
@@ -186,6 +192,7 @@ export function validateCard(v: CardFormValues): { error: string } | { row: Card
       gift_note: giftOn ? v.gift_note || null : null,
       ss_delivery: v.ss_delivery,
       ss_send_days_before: days,
+      reply_by: replyBy,
     },
   };
 }
@@ -213,7 +220,8 @@ export function validateGiftV2(v: CardFormValues, drawn = false, allowEmpty = fa
     : defaultHandoff(v.in_person, v.live_room_enabled);
   let joinBy: string | null = null;
   if (v.gift_secret_santa) {
-    joinBy = v.ss_join_by || null;
+    // v6.11: the gift exchange closes with replies.
+    joinBy = v.reply_by || v.ss_join_by || v.party_date || null;
     if (!joinBy && !allowEmpty) return { error: "Pick a join-by date for the gift exchange." };
     if (joinBy && !drawn) {
       const check = joinByCheck(joinBy, v.party_date, handoff);
@@ -224,9 +232,10 @@ export function validateGiftV2(v: CardFormValues, drawn = false, allowEmpty = fa
     cols: {
       ss_handoff: handoff,
       ss_join_by: joinBy,
-      ss_everyone_in: v.ss_everyone_in === true,
-      ss_auto_draw: v.ss_auto_draw !== false,
-      ss_hold_for_review: v.ss_hold_for_review === true,
+      // v6.11: matching is always automatic and guests join after they reply.
+      ss_everyone_in: false,
+      ss_auto_draw: true,
+      ss_hold_for_review: false,
       ss_wishlists: v.ss_wishlists !== false,
     },
   };
@@ -263,6 +272,7 @@ export function cardToFormValues(card: {
   ss_send_days_before: number;
   ss_handoff?: GiftHandoff | null;
   ss_join_by?: string | null;
+  reply_by?: string | null;
   ss_everyone_in?: boolean | null;
   ss_auto_draw?: boolean | null;
   ss_hold_for_review?: boolean | null;
@@ -303,6 +313,7 @@ export function cardToFormValues(card: {
     new_guest_type: "0",
     ss_handoff: card.ss_handoff ?? "",
     ss_join_by: card.ss_join_by ?? "",
+    reply_by: card.reply_by ?? card.ss_join_by ?? "",
     ss_everyone_in: card.ss_everyone_in === true,
     ss_auto_draw: card.ss_auto_draw !== false,
     ss_hold_for_review: card.ss_hold_for_review === true,

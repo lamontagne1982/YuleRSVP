@@ -31,6 +31,8 @@ export type LivePartyProps = {
   category?: string;
   /** v6.9: today's drop-in moments, the phone line, the laptop tip (shown before joining). */
   notice?: React.ReactNode;
+  /** v6.11: moments the host can start in the room (a small celebration for everyone). */
+  moments?: { key: string; label: string }[];
 };
 
 const WELCOME: Record<string, { hello: string; bye: string }> = {
@@ -159,6 +161,7 @@ export function LiveParty(props: LivePartyProps) {
             breakout={phase.conn.breakout}
             onHop={(target, media) => void hop(target, media)}
             santa={categoryOf(props.category ?? "").santaTracker}
+            moments={props.moments ?? []}
           />
           {moving && (
             <div className="absolute inset-0 z-[80] flex items-center justify-center bg-pine-950/85 backdrop-blur-sm" role="status" data-testid="moving">
@@ -189,6 +192,7 @@ export function LiveParty(props: LivePartyProps) {
               onJoin={join}
               welcome={WELCOME[props.category ?? ""]?.hello ?? "Welcome"}
               notice={props.notice}
+              whoQuery={isHost ? (props.cardId ? "card=" + props.cardId : null) : props.inviteToken ? "token=" + encodeURIComponent(props.inviteToken) : null}
             />
           ) : (
             <div className="mx-auto flex max-w-md flex-1 flex-col items-center justify-center px-6 pb-16 text-center">

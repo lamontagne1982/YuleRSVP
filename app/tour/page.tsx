@@ -56,6 +56,35 @@ export default function ToursPage() {
             </li>
           ))}
         </ul>
+        {TOURS.filter((t) => t.parts?.length).map((t) => (
+          <section key={t.slug} id="refreshers" className="mt-12 scroll-mt-6" data-testid="refreshers">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <h2 className="font-display text-2xl font-semibold">Just show me how to…</h2>
+              <Link href={`/tour/${t.slug}`} className="btn btn-sm btn-gold" data-testid="watch-whole-thing">
+                Watch the whole thing
+                <Icon name="arrowRight" className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+            <p className="mt-1 text-sm text-cream/65">Short refreshers, about a minute each. Each one starts where that part begins.</p>
+            <ul className="mt-4 grid gap-2 sm:grid-cols-2">
+              {t.parts!.map((p) => (
+                <li key={p.id}>
+                  <Link
+                    href={`/tour/${t.slug}?part=${p.id}`}
+                    className="flex items-center justify-between gap-3 rounded-2xl bg-white/[0.06] px-4 py-3 ring-1 ring-white/10 transition hover:bg-white/[0.1] hover:ring-gold/40"
+                    data-testid="refresher-link"
+                  >
+                    <span className="min-w-0">
+                      <span className="block font-semibold text-cream">{p.title}</span>
+                      <span className="block truncate text-xs text-cream/55">{p.kind}</span>
+                    </span>
+                    <Icon name="play" className="h-4 w-4 shrink-0 text-gold-300" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
       </main>
     </div>
   );

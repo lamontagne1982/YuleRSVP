@@ -189,7 +189,15 @@ export function LoginForm() {
     );
   }
 
-  const copy = COPY[mode];
+  // v6.11: a guest keeping their invitations in one place (never pushy, never required).
+  const guest = next.startsWith("/invitations");
+  const copy = guest
+    ? mode === "signup"
+      ? { ...COPY.signup, title: "Keep your invitations in one place", subtitle: "Use the email your invitations came to. Your invitation links keep working either way." }
+      : mode === "signin"
+        ? { ...COPY.signin, subtitle: "Sign in to see all your invitations." }
+        : COPY[mode]
+    : COPY[mode];
 
   return (
     <div className="surface w-full max-w-md p-7 sm:p-9">

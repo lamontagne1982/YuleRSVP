@@ -60,6 +60,9 @@ export function WishChips({
   const [saveError, setSaveError] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latest = useRef(picks);
+  // v6.11: "Saved ✓" on each item the server has confirmed.
+  const keyOf = (w: WishlistItem) => (w.idea_id || w.url || w.label) + "|" + (w.note ?? "");
+  const [savedKeys, setSavedKeys] = useState<Set<string>>(() => new Set(initial.map(keyOf)));
   const first = useRef(true);
 
   const ideas = ideasFor(budget, category);
@@ -79,6 +82,7 @@ export function WishChips({
       return;
     }
     setSaveError(null);
+    setSavedKeys(new Set(list.map(keyOf)));
     if (latest.current === list) setStatus("saved");
   }
 
@@ -293,6 +297,11 @@ export function WishChips({
                 )}
                 <span className="min-w-0 flex-1 text-sm">
                   <span className="text-pine">{p.label}</span>
+                  {savedKeys.has(keyOf(p)) && (
+                    <span className="ml-2 inline-flex items-center gap-0.5 rounded-full bg-pine/10 px-2 py-0.5 align-middle text-[10px] font-semibold text-pine" data-testid="wish-saved">
+                      Saved ✓
+                    </span>
+                  )}
                   {p.note && <span className="block text-xs text-muted">{p.note}</span>}
                   {p.url && <span className="block truncate text-xs text-muted">{p.idea_id?.startsWith("cat-") ? "Amazon search" : p.url}</span>}
                 </span>
@@ -309,6 +318,17 @@ export function WishChips({
             })}
           </ul>
         )}
+        {(() => {
+          const n = picks.filter((p) => savedKeys.has(keyOf(p))).length;
+          if (!n) return null;
+          return (
+            <p className="mt-2 flex items-center gap-1.5 text-sm font-semibold text-pine" data-testid="wish-summary">
+              <Icon name="check" className="h-4 w-4" strokeWidth={2.6} />
+              {n} {n === 1 ? "idea" : "ideas"} saved. Your {giftWord} can see {n === 1 ? "it" : "them"}.
+            </p>
+          );
+        })()}
+        {picks.length > 0 && picks.length < 3 && <p className="mt-1 text-xs text-muted">Two or three ideas give your {giftWord} a nice choice. Totally optional.</p>}
         {picks.length >= 8 && <p className="mt-1.5 text-xs text-muted">A handful of ideas is plenty.</p>}
       </div>
 

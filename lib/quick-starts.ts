@@ -56,7 +56,6 @@ export const QUICK_STARTS: QuickStart[] = [
       gift_mode: "secret_santa",
       gift_budget: "25",
       ss_handoff: "mail",
-      ss_everyone_in: true,
     },
   },
   {

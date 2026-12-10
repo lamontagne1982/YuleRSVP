@@ -28,14 +28,14 @@ type Choice = {
 /** The guest's choices, word for word from the real reply form (app/invite/[token]/rsvp-form.tsx). */
 const IN_PERSON: Choice = {
   pick: "in_person",
-  label: "Coming in person",
+  label: "I'll be there in person",
   hint: "Save me a seat",
   icon: "pin",
   on: "border-pine bg-pine text-cream",
 };
 const VIRTUAL: Choice = {
   pick: "virtual",
-  label: "Joining online",
+  label: "I'll join online",
   hint: "From wherever I am, by video",
   icon: "video",
   on: "border-frost bg-frost text-cream",
@@ -87,6 +87,12 @@ export function GuestInviteScreen({ data, update, act, props }: ScreenProps) {
     () => () => timers.current.forEach((t) => window.clearTimeout(t)),
     [],
   );
+  // v6.11: the tour's fork ("Joe joins online" / "Joe comes in person") picks the reply.
+  const [seenReply, setSeenReply] = useState(data.reply);
+  if (data.reply !== seenReply) {
+    setSeenReply(data.reply);
+    if (data.reply !== "pending" && !message) setPick(data.reply);
+  }
 
   function onEnvelope(e: React.MouseEvent) {
     if (

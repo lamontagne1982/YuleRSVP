@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { ShowMeHow } from "@/components/show-me-how";
 import { sendGiftReminder } from "@/app/cards/[id]/v69-actions";
 import { Icon } from "@/components/icons";
 import { toast } from "@/components/toaster";
@@ -50,8 +51,9 @@ function Group({ title, people, testid }: { title: string; people: Person[]; tes
 
 /**
  * v6.9: who has their gift (Secret Santa givers once names go out, and grab bag
- * players), without showing who is buying for whom, plus one friendly email reminder
- * a day for the people who don't have it yet. Never a text.
+ * players), without showing who is buying for whom, plus one reminder a day for the
+ * people who don't have it yet. v6.11: "Remind people to shop" also texts guests who
+ * opted in to YuleRSVP texts, and a status line ("7 days to go. 4 of 9 still need to buy").
  */
 export function GiftStatusPanel({
   cardId,
@@ -62,7 +64,13 @@ export function GiftStatusPanel({
   emailReady,
   santaWord = "Secret Santa",
   today,
+  partyDate = null,
+  textReady = false,
 }: {
+  /** v6.11: the party date, for "7 days to go". */
+  partyDate?: string | null;
+  /** v6.11: texts are set up (reminders also text guests who opted in). */
+  textReady?: boolean;
   /** Today in the party's time zone (YYYY-MM-DD), from the server. */
   today: string;
   cardId: string;
@@ -78,13 +86,22 @@ export function GiftStatusPanel({
   const waiting = new Set([...santa, ...grab].filter((p) => !p.ready).map((p) => p.id)).size;
   const sentToday = last ? dayIn(last, timeZone) === today : false;
   if (santa.length === 0 && grab.length === 0) return null;
+  const everyone = new Set([...santa, ...grab].map((p) => p.id)).size;
+  const days = partyDate ? Math.round((Date.parse(partyDate + "T12:00:00Z") - Date.parse(today + "T12:00:00Z")) / 86_400_000) : null;
+  const daysText = days === null || days < 0 ? "" : days === 0 ? "Party day. " : days === 1 ? "1 day to go. " : days + " days to go. ";
+  const canSend = emailReady || textReady;
   return (
     <section id="gift-status" className="surface scroll-mt-24 p-5 sm:p-6" data-testid="gift-status">
       <h2 className="flex items-center gap-2 font-display text-xl font-semibold">
         <Icon name="gift" className="h-5 w-5 text-berry" />
-        Who has their gift
+        <span className="flex-1">Who has their gift</span>
+        <ShowMeHow part="check-in" />
       </h2>
-      <p className="mt-1 text-sm text-muted">Guests tap I&apos;ve got my gift on their invitation. You never see who is buying for whom.</p>
+      <p className="mt-2 rounded-xl bg-parchment/70 px-4 py-2.5 font-display text-lg font-semibold text-pine" data-testid="gift-status-line" aria-live="polite">
+        {daysText}
+        {waiting === 0 ? "Everyone has their gift." : waiting + " of " + everyone + " still need to buy a gift."}
+      </p>
+      <p className="mt-1 text-sm text-muted">Guests tap I bought the gift on their invitation. You never see who is buying for whom.</p>
       <Group title={santaWord} people={santa} testid="gift-status-santa" />
       <Group title="Grab bag" people={grab} testid="gift-status-grab" />
 
@@ -94,7 +111,7 @@ export function GiftStatusPanel({
             <button
               type="button"
               className="btn btn-pine"
-              disabled={pending || sentToday || !emailReady}
+              disabled={pending || sentToday || !canSend}
               data-testid="send-gift-reminder"
               onClick={() =>
                 start(async () => {
@@ -109,14 +126,15 @@ export function GiftStatusPanel({
               }
             >
               <Icon name="mail" className="h-4 w-4" />
-              {pending ? "Sending…" : "Send a friendly reminder"}
+              {pending ? "Sending…" : "Remind people to shop"}
             </button>
             <p className="min-w-[12rem] flex-1 text-xs text-muted" data-testid="gift-reminder-note">
-              {!emailReady
+              {!canSend
                 ? "Email isn't set up for this site yet."
                 : sentToday
                   ? "Reminder sent today. You can send another tomorrow."
-                  : (waiting === 1 ? "Emails the 1 person who doesn't have their gift yet." : "Emails the " + waiting + " people who don't have their gift yet.") + " Once a day at most."}
+                  : (waiting === 1 ? "Reminds the 1 person who still needs to buy a gift" : "Reminds the " + waiting + " people who still need to buy a gift") +
+                    (textReady ? " by email, and by text where they opted in." : " by email.") + " Once a day at most."}
               {last ? <span className="block">Last reminder sent {whenText(last, timeZone)}.</span> : null}
             </p>
           </>

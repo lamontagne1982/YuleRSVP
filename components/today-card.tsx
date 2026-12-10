@@ -1,11 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { ShowMeHow } from "@/components/show-me-how";
 import { useMemo, useSyncExternalStore } from "react";
 import { Icon } from "@/components/icons";
 import { ShareDialogButton } from "@/components/share-in-room";
 import { useNow } from "@/components/use-now";
 import { formatZonedTime, timeZoneAbbreviation } from "@/lib/party-time";
+import { MomentCountdown, PartyLights, PartySnow, WhosIn, nextMoment, useWhosIn } from "@/components/party-day";
+import type { Moment } from "@/lib/moments";
 
 function inWords(ms: number): string {
   const mins = Math.max(1, Math.round(ms / 60_000));
@@ -56,7 +59,13 @@ export function HostTodayCard({
   sharedCount = 0,
   morningEmail = null,
   santaMoment = false,
+  moments = [],
+  startTime = null,
 }: {
+  /** v6.11: the card's moments ("Gift exchange in 25 minutes"). */
+  moments?: Moment[];
+  /** v6.11: the party's start time ("19:00"). */
+  startTime?: string | null;
   cardId: string;
   startsAt: number;
   endsAt: number;
@@ -107,6 +116,9 @@ export function HostTodayCard({
   const evening = new Intl.DateTimeFormat("en-US", { hour: "numeric", hourCycle: "h23", timeZone }).format(startsAt);
   const when = Number(evening) >= 17 ? "tonight" : "today";
   const checkHref = `/check?from=${encodeURIComponent(`/cards/${cardId}`)}`;
+  const next = now === null || ended ? null : nextMoment(moments, startsAt, startTime, now);
+  const people = useWhosIn(hasRoom && !ended ? "card=" + cardId : null, now !== null && opensAt - now < 60 * 60_000);
+  const glow = open && Boolean(next && (next.live || next.inMs <= 15 * 60_000));
 
   const counts = [
     inPerson ? `${comingInPerson} coming in person` : null,
@@ -139,8 +151,27 @@ export function HostTodayCard({
     <section
       aria-labelledby="today-heading"
       data-testid="today-card"
-      className="mb-6 rounded-3xl border-2 border-gold/60 bg-white p-5 shadow-card sm:p-6"
+      data-party-day="1"
+      className="mb-6 overflow-hidden rounded-3xl border-2 border-gold/60 bg-white shadow-card"
     >
+      {!ended && (
+        <div className="pd-panel bg-pine px-5 pt-9 pb-5 text-cream sm:px-6" data-testid="host-party-now">
+          <PartyLights />
+          <PartySnow count={8} />
+          <p className="relative text-[11px] font-semibold tracking-[0.3em] text-gold-300 uppercase">It&apos;s party day!</p>
+          <div className="relative mt-2 flex flex-wrap items-center gap-3">
+            {next ? <MomentCountdown next={next} /> : <span className="text-sm text-cream/80">{open ? "The room is open." : `Starts ${when} at ${startLabel}`}</span>}
+          </div>
+          {hasRoom && people && <div className="relative mt-3"><WhosIn people={people} /></div>}
+          {hasRoom && (
+            <Link href={`/cards/${cardId}/live`} className={"btn btn-gold btn-lg relative mt-4 w-full" + (glow ? " join-glow" : "")} data-testid="host-join">
+              <Icon name="video" className="h-5 w-5" />
+              {open ? "Join the party" : "Open the room now"}
+            </Link>
+          )}
+        </div>
+      )}
+      <div className="p-5 sm:p-6">
       <div className="flex items-start justify-between gap-3">
         <p className="text-[11px] font-semibold tracking-[0.24em] text-berry uppercase">Today</p>
         <span className="chip border-berry/20 bg-berry/10 text-berry">Party day</span>
@@ -156,11 +187,7 @@ export function HostTodayCard({
       </p>
       {hasRoom && !ended && (
         <>
-          <Link href={`/cards/${cardId}/live`} className="btn btn-pine btn-lg mt-5 w-full">
-            <Icon name="video" className="h-5 w-5" />
-            {open ? "Go to the room" : "Open the room now"}
-          </Link>
-          {!open && <p className="mt-2 text-center text-xs text-muted">Open it early so online guests can say hello as they arrive.</p>}
+          {!open && <p className="mt-3 text-xs text-muted">Open the room early so online guests can say hello as they arrive.</p>}
           <div className="mt-3 grid gap-2 sm:grid-cols-2" data-testid="today-share-row">
             <ShareDialogButton cardId={cardId} label="Share a recipe, photo or slides" className="btn btn-outline w-full" />
             <Link href={checkHref} className="btn btn-outline w-full">
@@ -211,6 +238,7 @@ export function HostTodayCard({
           })}
         </ul>
       )}
+      </div>
     </section>
   );
 }
@@ -229,7 +257,16 @@ export function GuestTodayHero({
   checkHref,
   address,
   canSwitchOnline,
+  moments = [],
+  startTime = null,
+  whoQuery = null,
 }: {
+  /** v6.11: the card's moments, for "Gift exchange in 25 minutes". */
+  moments?: Moment[];
+  /** v6.11: the party's start time ("19:00"), to place timed moments. */
+  startTime?: string | null;
+  /** v6.11: "token=…" to show who's already in the video party. */
+  whoQuery?: string | null;
   kind: "online" | "in_person" | "pending";
   startsAt: number;
   endsAt: number;
@@ -244,6 +281,7 @@ export function GuestTodayHero({
   const opensAt = startsAt - opensMinutes * 60_000;
   const open = now !== null && now >= opensAt && now < endsAt;
   const ended = now !== null && now >= endsAt;
+  const people = useWhosIn(kind === "online" && !ended ? whoQuery : null, open || (now !== null && opensAt - now < 30 * 60_000));
   if (ended) return null;
   // Show times in the guest's own zone (their browser), like the rest of the invite.
   const localFmt = (ms: number) => new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" }).format(ms);
@@ -251,17 +289,32 @@ export function GuestTodayHero({
   const opensLabel = now === null ? formatZonedTime(opensAt, timeZone, startsAt) : localFmt(opensAt);
   const hour = Number(new Intl.DateTimeFormat("en-US", { hour: "numeric", hourCycle: "h23", timeZone }).format(startsAt));
   const when = hour >= 17 ? "tonight" : "today";
+  const next = now === null ? null : nextMoment(moments, startsAt, startTime, now);
+  // The Join button glows when the room is open and a moment is near (15 min) or live.
+  const glow = open && (next ? next.live || next.inMs <= 15 * 60_000 : (people?.length ?? 0) > 0);
 
   return (
     <section
       aria-labelledby="guest-today"
       data-testid="guest-today"
-      className="mb-6 rounded-3xl bg-pine p-6 text-cream ring-1 ring-gold/40 sm:p-7"
+      data-party-day="1"
+      className="pd-panel mb-6 rounded-3xl bg-pine p-6 pt-9 text-cream ring-1 ring-gold/40 sm:p-7 sm:pt-10"
     >
-      <p className="text-[11px] font-semibold tracking-[0.3em] text-gold-300 uppercase">Today</p>
-      <h2 id="guest-today" className="mt-2 font-display text-3xl leading-tight font-semibold">
+      <PartyLights />
+      <PartySnow />
+      <p className="relative flex items-center justify-between gap-2 text-[11px] font-semibold tracking-[0.3em] text-gold-300 uppercase">
+        It&apos;s party day!
+        {kind === "online" && <ShowMeHow part="video-party" tone="dark" className="tracking-normal normal-case" />}
+      </p>
+      <h2 id="guest-today" className="relative mt-2 font-display text-3xl leading-tight font-semibold">
         {kind === "pending" ? "Today! Will you join us?" : open && kind === "online" ? "The party is on." : `The party is ${when} at ${startLabel}`}
       </h2>
+      {next && kind !== "pending" && (
+        <div className="relative mt-3">
+          <MomentCountdown next={next} />
+        </div>
+      )}
+      {kind === "online" && people && <div className="relative mt-4"><WhosIn people={people} /></div>}
       {kind === "online" && liveHref && (
         <>
           <p className="mt-2 text-cream/75">
@@ -270,8 +323,8 @@ export function GuestTodayHero({
               : `The video room opens at ${opensLabel}. You said you're joining online, so this is where you'll join.`}
           </p>
           {open ? (
-            <Link href={liveHref} className="btn btn-gold btn-lg mt-5 w-full">
-              Join the video room
+            <Link href={liveHref} className={"btn btn-gold btn-lg relative mt-5 w-full" + (glow ? " join-glow" : "")} data-testid="join-party" data-glow={glow ? "1" : "0"}>
+              Join the party
             </Link>
           ) : (
             <span aria-disabled="true" className="btn btn-gold btn-lg mt-5 w-full cursor-default opacity-80">

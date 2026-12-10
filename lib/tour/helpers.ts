@@ -32,7 +32,8 @@ export function chosenGuests(data: TourData): TourContact[] {
  */
 export function featuredGuest(data: TourData): TourContact | null {
   const guests = chosenGuests(data);
-  const want = data.path === "link" ? data.friendId : "linda";
+  // v6.11: the story follows Uncle Joe on both paths (email and the group chat).
+  const want = data.friendId;
   return (
     guests.find((g) => g.id === want) ??
     guests.find((g) => g.id === "linda") ??

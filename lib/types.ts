@@ -88,6 +88,8 @@ export type Card = {
   gift_secret_santa?: boolean;
   /** Migration 009 (gift exchange v2; used when GIFT_V2=true). */
   ss_join_by?: string | null;
+  /** v6.11 (migration 014): replies and joining close after this day. */
+  reply_by?: string | null;
   ss_handoff?: GiftHandoff | null;
   ss_auto_draw?: boolean;
   ss_hold_for_review?: boolean;
@@ -182,6 +184,33 @@ export type InviteGiftV2 = {
   with_santa: GiftQuestion[];
   /** v6.7 "Ask to join" status (pending / approved / dismissed), null when never asked. */
   join_request?: string | null;
+  /* v6.11 (migration 014) */
+  v611?: boolean;
+  reply_by?: string | null;
+  is_host?: boolean;
+  /** People still needed before the circle starts (0 once it has). */
+  need?: number;
+  /** This guest has their person. */
+  matched?: boolean;
+  revealed?: boolean;
+  bought_note?: string | null;
+};
+
+/** v6.11 the guest's own mailing address, in parts (get_my_gift_address / save_gift_address). */
+export type GiftAddress = {
+  full_name?: string | null;
+  street?: string | null;
+  unit?: string | null;
+  city?: string | null;
+  region?: string | null;
+  postal?: string | null;
+  address?: string | null;
+  confirmed_at?: string | null;
+  updated_at?: string | null;
+  /** saved = their own for this party; earlier = from an earlier party with the same host (to confirm). */
+  source: "saved" | "earlier" | null;
+  /** They're asked for one (joining from afar or a mail exchange). */
+  asked: boolean;
 };
 
 export type PublicGift = {
@@ -277,6 +306,15 @@ export type SecretSantaMatch = {
   suggestions?: { label: string; link: ShopLink }[];
   /** v6.8 Amazon wishes: product links (with the host's tag when set) and typed prices, by stored url. */
   amazon?: { links: Record<string, string>; prices: Record<string, string>; tagged: boolean; images: boolean; tag: string | null };
+  /* v6.11 (migration 014) */
+  ship?: { full_name: string | null; street: string | null; unit: string | null; city: string | null; region: string | null; postal: string | null; updated_at: string | null } | null;
+  bought?: boolean;
+  bought_at?: string | null;
+  bought_note?: string | null;
+  party_date?: string;
+  last_year?: { title: string | null; party_date: string; items: (WishlistItem & { price?: string | null })[] } | null;
+  /** The site's Amazon tag (for referral links in the shopping view). */
+  tag?: string | null;
 };
 
 /** Result of public.get_live_access(p_token), used by the live token route. */

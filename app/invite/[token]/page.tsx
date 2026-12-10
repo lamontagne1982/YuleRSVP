@@ -122,7 +122,10 @@ async function PublicInviteView({ params }: { params: Promise<{ token: string }>
     loadInviteExtras(supabase, token),
   ]);
   const dialin = dialinFor(extras?.dialin_code);
-  const card = <InviteCard invite={invite} token={token} shared={shared?.ok ? shared.items : []} giftV2={giftV2} shop={shop} extras={extras} dialin={dialin} />;
+  // v6.11 (migration 014): the reply-by date. Null on an older database.
+  const v611Res = await supabase.rpc("get_invite_v611", { p_token: token });
+  const v611 = v611Res.error ? null : ((v611Res.data ?? null) as { reply_by: string | null; replies_closed: boolean; is_host: boolean } | null);
+  const card = <InviteCard invite={invite} token={token} shared={shared?.ok ? shared.items : []} giftV2={giftV2} shop={shop} extras={extras} dialin={dialin} replyBy={v611?.reply_by ?? null} repliesClosed={v611?.replies_closed ?? false} isHost={v611?.is_host ?? false} />;
   const effect = isEffect(invite.effect) ? invite.effect : "none";
   const intensity = isIntensity(invite.effect_intensity) ? invite.effect_intensity : "medium";
 

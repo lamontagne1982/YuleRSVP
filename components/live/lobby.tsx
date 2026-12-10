@@ -1,6 +1,7 @@
 "use client";
 
 import { useMediaDevices, usePreviewTracks } from "@livekit/components-react";
+import { WhosIn, useWhosIn } from "@/components/party-day";
 import { Track, type LocalAudioTrack, type LocalVideoTrack } from "livekit-client";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Avatar } from "@/components/avatar";
@@ -224,7 +225,10 @@ export function Lobby({
   onJoin,
   welcome = "Welcome",
   notice = null,
+  whoQuery = null,
 }: {
+  /** v6.11: "token=…" or "card=…" to show who's already in, warmly. */
+  whoQuery?: string | null;
   /** v6.9: today's drop-in moments, the phone line, the leave-a-laptop-open tip. */
   notice?: React.ReactNode;
   /** "Merry Christmas" / "Happy birthday" / "Welcome". */
@@ -265,6 +269,7 @@ export function Lobby({
           {isHost ? "Bring everyone together" : `${welcome}, ${firstName(displayName)}`}
         </h1>
         <p className="mt-2 text-sm text-cream/65">{subtitle}</p>
+        <LobbyWhosIn query={whoQuery} />
         {notice}
 
         {isHost && (
@@ -346,6 +351,18 @@ export function Lobby({
 const noSubscribe = () => () => {};
 
 /** A clock time in the visitor's zone; blank on the server so hydration matches. */
+/** v6.11 a warm arrival: who's already there, so the lobby never feels empty. */
+function LobbyWhosIn({ query }: { query: string | null }) {
+  const people = useWhosIn(query);
+  if (!query || !people) return null;
+  return (
+    <div className="mt-4 rounded-2xl bg-white/[0.06] px-4 py-3 ring-1 ring-gold/25" data-testid="lobby-whos-in">
+      <WhosIn people={people} />
+      {people.length > 0 && <p className="mt-1.5 text-xs text-cream/60">They&apos;ll see you the moment you join.</p>}
+    </div>
+  );
+}
+
 function ClockTime({ ms }: { ms: number }) {
   const text = useSyncExternalStore(
     noSubscribe,

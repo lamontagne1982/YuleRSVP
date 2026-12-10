@@ -10,7 +10,7 @@ export type Moment = { key: string; label: string; at: string | null; custom: bo
 
 export const PRESET_MOMENTS: { key: string; label: string; hint: string }[] = [
   { key: "toast", label: "The toast", hint: "Raise a glass with everyone" },
-  { key: "gifts", label: "Gift opening", hint: "Watch the gifts get opened" },
+  { key: "gifts", label: "Gift exchange", hint: "Watch the gifts get opened" },
   { key: "kids", label: "Time with the kids", hint: "Say hi to the little ones" },
   { key: "hi", label: "Just to say hi", hint: "Pop in for a few minutes" },
 ];

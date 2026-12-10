@@ -66,13 +66,15 @@ export type TourScreen = {
   id: string;
   /** Extra settings for that screen component (each screen documents its own). */
   props?: Record<string, unknown>;
-  /** Defaults to "host". */
-  side?: TourSide;
+  /** Defaults to "host". v6.11: may depend on the story's path (Joe online or in person). */
+  side?: TourSide | ((data: TourData) => TourSide);
   /**
    * Where this screen is, shown in the top bar: a web address ("yulersvp.com/dashboard")
    * or "mail" for the guest's inbox.
    */
   place?: string;
+  /** v6.11: whose screen this is when it isn't the featured guest (e.g. "Grandma Rose"). */
+  person?: string;
 };
 
 /**
@@ -129,6 +131,35 @@ export type TourStep = {
    * A function can use what the visitor typed.
    */
   arrivedVia?: string | ((data: TourData) => string);
+  /** v6.11: the chapter this step starts or belongs to ("Secret Santa"). Shown in the subtitle bar and the chapter menu. */
+  chapter?: string;
+  /** v6.11: the background music lifts for a celebration as this step opens. */
+  music?: "lift";
+};
+
+/**
+ * v6.11 a refresher: one short part of the tour with its own address (/tour/<slug>?part=<id>).
+ * It reuses the main story's steps and screens (from..to), starts from a ready-made state,
+ * opens with a scene-setter, and ends with "Watch the whole walkthrough" and "Back to the list".
+ * A part can bring its own steps instead (the online cooking party).
+ */
+export type TourPart = {
+  id: string;
+  /** "Just show me how to…" label, e.g. "Send invitations (email or a group-chat link)". */
+  title: string;
+  /** Which kind of party it shows, said in its intro. */
+  kind: string;
+  /** The scene-setter caption it opens with ("Uncle Joe tapped the link in the family group text"). */
+  intro: string | ((data: TourData) => string);
+  /** Whose screen the scene-setter introduces. */
+  introSide?: TourSide;
+  from?: string;
+  to?: string;
+  steps?: TourStep[];
+  /** The ready-made state it starts from. */
+  data: (base: TourData) => Partial<TourData>;
+  /** Shown in TOUR.md: what got merged in here. */
+  note?: string;
 };
 
 /** A person in the example contact list. */
@@ -187,6 +218,16 @@ export type TourData = {
   recipientAddress: string;
   /** Gift ideas our guest put on their own wish list (catalog ids). */
   wishIds: string[];
+  /** v6.11: Uncle Joe joins online (the main story) or comes in person (the fork). */
+  joeOnline: boolean;
+  /** v6.11: the guest confirmed their mailing address / bought the gift / host sent a reminder. */
+  addressConfirmed: boolean;
+  bought: boolean;
+  reminded: boolean;
+  /** v6.11: fields filled on the sample store's checkout. */
+  storeFilled: string[];
+  /** v6.11: a recipe was added (the online cooking party). */
+  recipeAdded: boolean;
 };
 
 export type TourDefinition = {
@@ -204,6 +245,11 @@ export type TourDefinition = {
   steps: TourStep[];
   /** Optional screen shown after the last step (e.g. the dashboard with the new card on it). */
   epilogue?: TourScreen;
+  /** v6.11: refreshers, listed on /tour under "Just show me how to…". */
+  parts?: TourPart[];
+  /** v6.11: the scene-setter the whole walkthrough opens with, and the kind of party it shows. */
+  intro?: string | ((data: TourData) => string);
+  kind?: string;
 };
 
 /** Resolve a value that may depend on what the visitor typed. */

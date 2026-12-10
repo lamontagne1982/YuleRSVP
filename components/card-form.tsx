@@ -1,5 +1,6 @@
 "use client";
 
+import { ShowMeHow } from "@/components/show-me-how";
 import Link from "next/link";
 import { startTransition, useActionState, useState } from "react";
 import { updateCard } from "@/app/cards/[id]/actions";
@@ -11,7 +12,7 @@ import { Icon, type IconName } from "@/components/icons";
 import { TimezoneSelect } from "@/components/timezone-select";
 import { InviteTypesEditor } from "@/components/invite-types-editor";
 import { GiftV2Settings } from "@/components/gift-v2-settings";
-import { giftName } from "@/lib/gift-v2";
+import { giftName, longDay } from "@/lib/gift-v2";
 import { JOIN_HINT, JOIN_KEYS, JOIN_LABEL } from "@/lib/joining";
 import { OpeningEffect, playOpeningSound } from "@/components/opening-effect";
 import { WhenText } from "@/components/when-text";
@@ -70,6 +71,7 @@ function FormatToggle({
   title,
   hint,
   children,
+  hideSwitch = false,
 }: {
   name: string;
   checked: boolean;
@@ -78,7 +80,25 @@ function FormatToggle({
   title: string;
   hint: string;
   children?: React.ReactNode;
+  /** v6.11: the party format chooser decides; this just holds the details. */
+  hideSwitch?: boolean;
 }) {
+  if (hideSwitch) {
+    return (
+      <>
+        {checked && <input type="hidden" name={name} value="on" />}
+        {checked && children && (
+          <div className="rounded-2xl border border-line/70 bg-white p-4">
+            <p className="mb-3 flex items-center gap-2 text-sm font-semibold">
+              <Icon name={icon} className="h-4 w-4 text-berry" />
+              {title}
+            </p>
+            {children}
+          </div>
+        )}
+      </>
+    );
+  }
   return (
     <div
       className={`rounded-2xl border-2 p-4 transition ${
@@ -259,6 +279,7 @@ export function CardForm({
   const [newGuestType, setNewGuestType] = useState(v.new_guest_type);
   const [details, setDetails] = useState({
     party_date: v.party_date,
+    reply_by: v.reply_by ?? "",
     party_time: v.party_time,
     party_address: v.party_address,
     gift_budget: v.gift_budget,
@@ -305,6 +326,7 @@ export function CardForm({
     };
     setDetails({
       party_date: read("party_date"),
+      reply_by: read("reply_by"),
       party_time: read("party_time"),
       party_address: read("party_address"),
       gift_budget: read("gift_budget"),
@@ -514,21 +536,78 @@ export function CardForm({
               <input name="party_end_time" type="time" defaultValue={v.party_end_time} className="input" />
             </label>
           </div>
+          <label className="field-label max-w-xs">
+            Reply by <span className="font-normal text-muted">(optional)</span>
+            <input
+              name="reply_by"
+              type="date"
+              defaultValue={v.reply_by ?? ""}
+              max={details.party_date || undefined}
+              data-testid="reply-by"
+              className="input"
+            />
+            <span className="mt-1 block text-xs font-normal text-muted">
+              {details.reply_by && details.party_date && details.reply_by < details.party_date
+                ? `Replies${secretSanta ? " and joining the gift exchange" : ""} close after ${longDay(details.reply_by)}.`
+                : `Leave empty and replies${secretSanta ? " (and joining the gift exchange)" : ""} stay open until the party.`}
+            </span>
+          </label>
           <label className="field-label">
             Time zone
             <TimezoneSelect defaultValue={v.timezone} />
             <span className="mt-1 block text-xs font-normal text-muted">Guests in other time zones also see the time in their own.</span>
           </label>
           <fieldset>
-            <legend className="field-label">How will everyone gather?</legend>
-            <p className="mt-0.5 text-xs text-muted">Pick one or both. Invite types below decide who gets which.</p>
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <legend className="field-label flex w-full items-center justify-between gap-2">
+              What kind of party?
+              <ShowMeHow part="online-cooking-party" />
+            </legend>
+            <div className="mt-2 grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Party format" data-testid="party-format">
+              {([
+                { id: "hybrid", label: "In person, with a video call for family far away", hint: "Guests come over. Anyone far away joins the call for the moments you pick.", icon: "pin" as IconName, on: inPerson && virtual },
+                { id: "online", label: "Online only", hint: "Everyone joins by video at one start time. Great for a cooking party.", icon: "video" as IconName, on: !inPerson && virtual },
+              ]).map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={f.on}
+                  data-format={f.id}
+                  onClick={() => (f.id === "hybrid" ? setFormats(true, true) : setFormats(false, true))}
+                  className={`flex items-start gap-3 rounded-2xl border-2 p-4 text-left transition ${f.on ? "border-pine bg-white shadow-card" : "border-line/70 bg-cream-50 hover:border-pine/40"}`}
+                >
+                  <span className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${f.on ? "bg-pine text-cream" : "bg-parchment text-berry"}`}>
+                    <Icon name={f.icon} className="h-4 w-4" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-semibold text-pine">{f.label}</span>
+                    <span className="mt-0.5 block text-xs leading-relaxed text-muted">{f.hint}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+            <p className="mt-2 text-xs text-muted">
+              {inPerson && !virtual ? (
+                <>
+                  In person only, no video call.{" "}
+                  <button type="button" className="font-semibold text-berry hover:underline" onClick={() => setFormats(true, true)}>
+                    Add the call back
+                  </button>
+                </>
+              ) : (
+                <button type="button" className="font-semibold text-muted hover:text-berry hover:underline" onClick={() => setFormats(true, false)} data-format="in_person_only">
+                  No video call? In person only
+                </button>
+              )}
+            </p>
+            <div className="mt-3 grid gap-3">
               <FormatToggle
+                hideSwitch
                 name="in_person"
                 checked={inPerson}
                 onChange={(next) => setFormats(next, virtual)}
                 icon="pin"
-                title="In person"
+                title="Where"
                 hint="At your home or a venue."
               >
                 <label className="field-label">
@@ -549,11 +628,12 @@ export function CardForm({
                 </label>
               </FormatToggle>
               <FormatToggle
+                hideSwitch
                 name="live_room_enabled"
                 checked={virtual}
                 onChange={(next) => setFormats(inPerson, next)}
                 icon="video"
-                title="Add a virtual gathering"
+                title={inPerson ? "The video call" : "The video party"}
                 hint="A cozy private video room for family who can't be there. It closes when the party ends."
               >
                 <label className="field-label">
@@ -626,7 +706,7 @@ export function CardForm({
               title="Secret Santa"
               hint={
                 giftV2
-                  ? "People join by a date you pick, then names are drawn for you. Works in person or by mail."
+                  ? "Guests join after they reply. As soon as 3 people are in, everyone sees their person. Works in person or by mail."
                   : category === "christmas"
                     ? "Guests opt in, you draw names. Far-away guests can share a mailing address."
                     : "A secret gift swap: guests opt in, you draw names."
@@ -684,6 +764,7 @@ export function CardForm({
               <GiftV2Settings
                 giftWord={giftName(category, true)}
                 partyDate={details.party_date}
+                replyBy={details.reply_by || details.party_date}
                 timeZone={v.timezone}
                 inPerson={inPerson}
                 online={virtual}

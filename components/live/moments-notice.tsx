@@ -53,7 +53,7 @@ export function MomentsNotice({
         <p className="flex items-start gap-2 text-sm text-cream/80" data-testid="dialin-line">
           <Icon name="phone" className="mt-0.5 h-4 w-4 shrink-0 text-gold-300" />
           <span>
-            Prefer the phone? Call <a className="font-semibold text-gold-300 underline" href={"tel:" + phone.number}>{phone.display}</a> and enter{" "}
+            {host ? "Hosting from your phone too? Call " : "Prefer the phone? Call "}<a className="font-semibold text-gold-300 underline" href={"tel:" + phone.number}>{phone.display}</a> and enter{" "}
             <strong className="font-semibold">{phone.code}</strong>.
           </span>
         </p>

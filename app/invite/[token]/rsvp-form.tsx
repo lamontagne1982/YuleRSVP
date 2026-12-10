@@ -12,14 +12,14 @@ type Choice = { pick: RsvpPick; label: string; hint: string; icon: IconName; on:
 
 const IN_PERSON: Choice = {
   pick: "in_person",
-  label: "Coming in person",
+  label: "I'll be there in person",
   hint: "Save me a seat",
   icon: "pin",
   on: "border-pine bg-pine text-cream",
 };
 const VIRTUAL: Choice = {
   pick: "virtual",
-  label: "Joining online",
+  label: "I'll join online",
   hint: "From wherever I am, by video",
   icon: "video",
   on: "border-frost bg-frost text-cream",
@@ -46,7 +46,13 @@ export function RsvpForm({
   inPerson,
   virtual,
   partyInPerson = inPerson,
+  replyBy = null,
+  closed = false,
 }: {
+  /** v6.11: "Please reply by December 18". */
+  replyBy?: string | null;
+  /** v6.11: past the reply-by date; the guest can't change their reply (the host still can). */
+  closed?: boolean;
   token: string;
   initialStatus: RsvpStatus;
   initialMode: AttendMode | null;
@@ -63,7 +69,7 @@ export function RsvpForm({
   const virtualChoice: Choice = inPerson
     ? VIRTUAL
     : partyInPerson
-      ? { ...VIRTUAL, label: "Joining online", hint: "See you on screen" }
+      ? { ...VIRTUAL, label: "I'll join online", hint: "On the video call" }
       : { ...VIRTUAL, label: "I'll be there", hint: "Joining by video" };
   const choices = [inPerson && IN_PERSON, virtual && virtualChoice, DECLINED].filter(Boolean) as Choice[];
   const alreadyResponded = initialStatus !== "pending";
@@ -103,6 +109,21 @@ export function RsvpForm({
       toast(wasUpdate ? "Reply updated" : "Reply sent to your host");
       router.refresh();
     });
+  }
+
+  const byDay = replyBy ? new Date(replyBy + "T12:00:00").toLocaleDateString("en-US", { month: "long", day: "numeric" }) : null;
+  if (closed) {
+    return (
+      <div className="space-y-3" data-testid="replies-closed">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-display text-2xl font-semibold text-pine">Your reply</h2>
+          {alreadyResponded && <StatusBadge status={initialStatus} mode={initialMode} />}
+        </div>
+        <p className="rounded-xl bg-parchment/70 px-4 py-3 text-sm text-muted">
+          Replies closed on {byDay}. {alreadyResponded ? "Need to change yours? Just ask your host." : "Want to come? Just ask your host."}
+        </p>
+      </div>
+    );
   }
 
   return (
@@ -148,7 +169,9 @@ export function RsvpForm({
         })}
       </div>
 
-      <p className="-mt-2 text-center text-xs text-muted">You can change this any time, even on the day.</p>
+      <p className="-mt-2 text-center text-xs text-muted">
+        {byDay ? `Please reply by ${byDay}. You can change it until then.` : "You can change this any time, even on the day."}
+      </p>
 
       <label className="field-label">
         Note for your host <span className="font-normal text-muted">(optional)</span>

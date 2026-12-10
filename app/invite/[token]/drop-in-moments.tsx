@@ -40,7 +40,10 @@ export function DropInMoments({
   initial,
   hostFirst,
   dialin,
+  online = false,
 }: {
+  /** v6.11: the guest replied "I'll join online" to an in-person party with a call. */
+  online?: boolean;
   token: string;
   moments: Moment[];
   initial: string[];
@@ -77,10 +80,12 @@ export function DropInMoments({
     <section id="moments" className="mt-6 scroll-mt-6 rounded-2xl bg-frost/10 px-5 py-5 ring-1 ring-frost/25" aria-labelledby="moments-heading" data-testid="drop-in-moments">
       <h2 id="moments-heading" className="flex items-center gap-2 font-display text-xl font-semibold text-pine">
         <Icon name="video" className="h-5 w-5 text-frost" />
-        Can&apos;t stay for the whole party?
+        {online ? "Which moments will you join?" : "Can't stay for the whole party?"}
       </h2>
       <p className="mt-1 text-sm text-muted">
-        Drop in online for a moment or two. Pick up to two and {host} will know to look out for you. No app or account.
+        {online
+          ? `Pick up to two and ${host} will know to look out for you on the call. Times may shift a little.`
+          : `Drop in online for a moment or two. Pick up to two and ${host} will know to look out for you. No app or account. Times may shift a little.`}
       </p>
       <ul className="mt-4 grid gap-2">
         {moments.map((m) => {

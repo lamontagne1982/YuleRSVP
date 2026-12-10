@@ -9,6 +9,7 @@ import { Snowfall } from "@/components/snowfall";
 import { HighlightLayer } from "@/components/tour/highlight-layer";
 import { SCREEN_BG, SCREENS } from "@/components/tour/screens";
 import { useNarrator } from "@/components/tour/use-narrator";
+import { savedTrack, TourMusic, TRACKS, type TrackId } from "@/components/tour/music";
 import { featuredGuest } from "@/lib/tour/helpers";
 import { tourBySlug } from "@/lib/tour/tours";
 import {
@@ -18,6 +19,7 @@ import {
   triggerMatches,
   type TourAction,
   type TourData,
+  type TourPart,
   type TourScreen,
   type TourStep,
 } from "@/lib/tour/types";
@@ -37,6 +39,7 @@ type Trans =
       stage: "cover" | "caption" | "reveal";
       caption: string;
       who: { name: string; label: string };
+      kicker?: string;
     }
   | {
       kind: "window";
@@ -64,11 +67,13 @@ function reduceMotion() {
  * scrolls, taps or explores. Only Back, Skip ahead, Start over, the sound switch and
  * the next step's line stop it.
  */
-export function TourPlayer({ slug }: { slug: string }) {
+export function TourPlayer({ slug, part: partId = null }: { slug: string; part?: string | null }) {
   const found = tourBySlug(slug);
   if (!found) throw new Error(`Unknown tour: ${slug}`);
   const tour = found;
-  const steps = tour.steps;
+  // v6.11: a refresher (?part=) plays a slice of the main story, or its own steps.
+  const part: TourPart | null = (partId && tour.parts?.find((p) => p.id === partId)) || null;
+  const steps = partSteps(tour.steps, part);
 
   const [phase, setPhase] = useState<Phase>("intro");
   const [index, setIndex] = useState(0);
@@ -82,6 +87,16 @@ export function TourPlayer({ slug }: { slug: string }) {
   const [trans, setTrans] = useState<Trans | null>(null);
   const [coachH, setCoachH] = useState(140);
   const { speak, stop } = useNarrator(muted);
+  // v6.11 background music (Web Audio), independent of the voice.
+  const music = useRef<TourMusic | null>(null);
+  const [track, setTrack] = useState<TrackId>("fireside");
+  useEffect(() => () => music.current?.stop(), []);
+  const introPending = useRef(true);
+  function chooseTrack(t: TrackId) {
+    setTrack(t);
+    if (!music.current) music.current = new TourMusic();
+    music.current.setTrack(t);
+  }
 
   const live = useRef({ index, beat, phase });
   const dataRef = useRef<TourData | null>(null);
@@ -132,7 +147,10 @@ export function TourPlayer({ slug }: { slug: string }) {
     const d = dataRef.current;
     if (!d) return;
     setCaptionOn(true);
+    if (s.music === "lift") music.current?.lift();
+    if (!muted) music.current?.duck(true);
     void speak(narrationOf(s, d), s.audioSrc).then(() => {
+      music.current?.duck(false);
       // "auto" steps move on by themselves once the line ends.
       if (s.advanceOn.on !== "auto") return;
       const wait = s.advanceOn.afterMs ?? 600;
@@ -187,21 +205,28 @@ export function TourPlayer({ slug }: { slug: string }) {
     else while (target > 0 && !active(target)) target--;
     const s: TourStep | undefined = steps[target];
     const d = dataRef.current;
+    // v6.11: every run opens with a scene-setter (the tour's or the refresher's intro).
+    const opening = introPending.current && direction === "fwd" && target === firstActive();
+    if (opening) introPending.current = false;
+    const introCaption = opening && d ? resolve(part ? part.intro : (tour.intro ?? ""), d) : "";
     const kind =
-      direction === "fwd" && s && d ? (s.transition?.kind ?? "page") : "page";
+      introCaption ? "person" : direction === "fwd" && s && d ? (s.transition?.kind ?? "page") : "page";
     const quick = reduceMotion();
 
-    if (kind === "person" && s && d && s.transition?.kind === "person") {
-      const guestSide = (s.screen.side ?? "host") === "guest";
+    if (kind === "person" && s && d && (introCaption || s.transition?.kind === "person")) {
+      const guestSide = resolve(s.screen.side ?? "host", d) === "guest";
       const g = featuredGuest(d);
-      const who = guestSide
-        ? { name: g?.name ?? "Your guest", label: "Your guest" }
-        : { name: d.hostName, label: "You, the organizer" };
+      const who = s.screen.person
+        ? { name: s.screen.person, label: guestSide ? "A guest" : "The organizer" }
+        : guestSide
+          ? { name: g?.name ?? "Your guest", label: "Your guest" }
+          : { name: d.hostName, label: "You, the organizer" };
       setTrans({
         kind: "person",
         stage: "cover",
-        caption: resolve(s.transition.caption, d),
+        caption: introCaption || (s.transition?.kind === "person" ? resolve(s.transition.caption, d) : ""),
         who,
+        kicker: introCaption ? (part ? part.kind : tour.kind) : undefined,
       });
       const cover = quick ? 150 : 550;
       const hold = quick ? 1500 : 2100;
@@ -293,18 +318,54 @@ export function TourPlayer({ slug }: { slug: string }) {
     setData(dataRef.current);
   }
 
+  function freshData(): TourData {
+    const base = tour.initialData(new Date());
+    return part ? { ...base, ...part.data(base) } : base;
+  }
+
+  function firstActive(): number {
+    let k = 0;
+    while (k < steps.length && !active(k)) k++;
+    return k;
+  }
+
   function start(withSound: boolean) {
     setMuted(!withSound);
-    dataRef.current = tour.initialData(new Date());
+    // The first tap starts the music too (browsers allow sound only after one).
+    chooseTrack(savedTrack());
+    dataRef.current = freshData();
     setData(dataRef.current);
+    introPending.current = true;
     goTo(0, "fwd");
   }
 
   function restart() {
-    dataRef.current = tour.initialData(new Date());
+    dataRef.current = freshData();
     setData(dataRef.current);
-    goTo(0, "back");
+    introPending.current = true;
+    goTo(0, "fwd");
   }
+
+  /** v6.11 chapters: jump to a chapter's first step, from the ready-made state a refresher there would use. */
+  function jumpTo(stepId: string) {
+    const k = steps.findIndex((st) => st.id === stepId);
+    if (k < 0) return;
+    const at = tour.parts?.find((p) => p.from === stepId && !p.steps);
+    if (at && dataRef.current) {
+      const base = tour.initialData(new Date());
+      dataRef.current = { ...base, ...at.data(base) };
+      setData(dataRef.current);
+    }
+    goTo(k, "back");
+  }
+  const chapters = steps
+    .filter((st) => st.chapter)
+    .map((st) => ({ id: st.id, title: st.chapter as string }))
+    .filter((c, i, all) => all.findIndex((x) => x.title === c.title) === i);
+  const chapterOf = (k: number) => {
+    for (let j = Math.min(k, steps.length - 1); j >= 0; j--) if (steps[j].chapter) return steps[j].chapter as string;
+    return null;
+  };
 
   // Muting mid-line stops the voice right away.
   useEffect(() => {
@@ -325,7 +386,7 @@ export function TourPlayer({ slug }: { slug: string }) {
   // "Step 9 of 17": counts only the steps on the path being played.
   // Before the fork is chosen, count the first path.
   const countData =
-    data && !data.path ? { ...data, path: "email" as const } : data;
+    data && !data.path ? { ...data, path: "link" as const } : data;
   const activeIdx = steps
     .map((_, k) => k)
     .filter((k) => !steps[k].when || !countData || steps[k].when!(countData));
@@ -336,11 +397,15 @@ export function TourPlayer({ slug }: { slug: string }) {
     ? (activeBeat.prompt ?? step?.prompt)
     : step?.prompt;
   const screen: TourScreen | null =
-    phase === "done" ? (tour.epilogue ?? null) : (step?.screen ?? null);
+    phase === "done"
+      ? part
+        ? (steps[steps.length - 1]?.screen ?? null)
+        : (tour.epilogue ?? null)
+      : (step?.screen ?? null);
   const arrived =
     step && data && step.arrivedVia
       ? resolve(step.arrivedVia, data)
-      : phase === "done"
+      : phase === "done" && !part
         ? "You went back to your dashboard"
         : null;
   const busy = trans !== null;
@@ -373,16 +438,16 @@ export function TourPlayer({ slug }: { slug: string }) {
           </Link>
         </header>
         <Intro
-          title={tour.title}
-          summary={tour.summary}
-          length={tour.length}
+          title={part ? "Just show me how to " + part.title.charAt(0).toLowerCase() + part.title.slice(1) : tour.title}
+          summary={part ? "This refresher shows " + part.kind.charAt(0).toLowerCase() + part.kind.slice(1) + ". " + (part.steps ? part.steps.length : steps.length) + " short steps." : tour.summary}
+          length={part ? "About a minute" : tour.length}
           onStart={start}
         />
       </div>
     );
   }
 
-  const side = screen?.side ?? "host";
+  const side = data && screen?.side ? resolve(screen.side, data) : "host";
   const guest = data ? featuredGuest(data) : null;
   const windowTo = trans?.kind === "window" ? steps[trans.to] : null;
 
@@ -411,6 +476,11 @@ export function TourPlayer({ slug }: { slug: string }) {
         }
         onRestart={restart}
         onMute={() => setMuted((m) => !m)}
+        track={track}
+        onTrack={chooseTrack}
+        chapters={part ? [] : chapters}
+        chapter={phase === "running" ? chapterOf(index) : null}
+        onChapter={jumpTo}
       />
 
       {/* The page itself */}
@@ -489,6 +559,11 @@ export function TourPlayer({ slug }: { slug: string }) {
             <p className="mt-3 text-[11px] font-semibold tracking-[0.24em] text-gold-300 uppercase">
               {trans.who.label}
             </p>
+            {trans.kicker && (
+              <p className="mt-1 text-xs text-cream/70" data-testid="tour-kicker">
+                {trans.kicker}
+              </p>
+            )}
             <p className="mt-4 max-w-xl font-display text-3xl leading-snug text-cream italic sm:text-4xl">
               {trans.caption}
             </p>
@@ -505,6 +580,8 @@ export function TourPlayer({ slug }: { slug: string }) {
         <div
           ref={coachRef}
           className="yt-coach"
+          data-step={phase === "done" ? "done" : (step?.id ?? "")}
+          data-busy={busy ? "1" : "0"}
           aria-label="Tour guide"
           role="region"
         >
@@ -528,6 +605,9 @@ export function TourPlayer({ slug }: { slug: string }) {
                   {phase === "done"
                     ? "Tour finished"
                     : `Step ${stepNo} of ${stepCount}`}
+                  {step && chapterOf(index) && !part && (
+                    <span className="text-gold-300/90"> · {chapterOf(index)}</span>
+                  )}
                   {step && (
                     <span className="text-cream/90"> · {step.title}</span>
                   )}
@@ -550,15 +630,47 @@ export function TourPlayer({ slug }: { slug: string }) {
             )}
           </div>
 
-          {phase === "done" ? (
+          {phase === "done" && part ? (
+            <div className="mt-2" data-testid="part-done">
+              <p className="font-display text-xl leading-snug text-cream sm:text-2xl">
+                That&apos;s how to {part.title.charAt(0).toLowerCase() + part.title.slice(1)}.
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Link href={`/tour/${tour.slug}`} className="btn btn-gold btn-sm" data-testid="watch-whole" data-tour-exit="">
+                  Watch the whole walkthrough
+                  <Icon name="arrowRight" className="h-3.5 w-3.5" />
+                </Link>
+                <Link href="/tour#refreshers" className="btn btn-sm btn-outline-light" data-testid="back-to-list" data-tour-exit="">
+                  Back to the list
+                </Link>
+                <button type="button" onClick={restart} className="btn btn-sm btn-ghost-light">
+                  Watch again
+                </button>
+              </div>
+            </div>
+          ) : phase === "done" ? (
             <div className="mt-2">
               <p className="font-display text-xl leading-snug text-cream sm:text-2xl">
-                Your new card is on your dashboard.
+                That&apos;s the whole party, start to finish.
               </p>
               <p className="mt-1 text-sm text-cream/70">
                 That&apos;s exactly how it works for real. Nothing here was sent
                 to anyone.
               </p>
+              {tour.parts && tour.parts.length > 0 && (
+                <div className="mt-3" data-testid="want-to-see">
+                  <p className="text-xs font-semibold tracking-[0.18em] text-gold-300 uppercase">Want to see…</p>
+                  <ul className="mt-1.5 flex flex-wrap gap-1.5">
+                    {tour.parts.map((p) => (
+                      <li key={p.id}>
+                        <a href={`/tour/${tour.slug}?part=${p.id}`} data-tour-exit="" className="inline-flex rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-cream ring-1 ring-white/15 hover:bg-white/20">
+                          {p.title}
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               <div className="mt-3 flex flex-wrap gap-2">
                 <Link href="/login" className="btn btn-gold btn-sm">
                   Try it for real
@@ -677,7 +789,17 @@ function TourBar({
   onBack,
   onRestart,
   onMute,
+  track,
+  onTrack,
+  chapters,
+  chapter,
+  onChapter,
 }: {
+  track: TrackId;
+  onTrack: (t: TrackId) => void;
+  chapters: { id: string; title: string }[];
+  chapter: string | null;
+  onChapter: (stepId: string) => void;
   side: "host" | "guest";
   name: string;
   place: string | null;
@@ -718,6 +840,40 @@ function TourBar({
         </span>
       )}
       <div className="ml-auto flex shrink-0 items-center gap-0.5">
+        {chapters.length > 0 && (
+          <label className="hidden items-center sm:flex">
+            <span className="sr-only">Chapter</span>
+            <select
+              value={chapters.find((c) => c.title === chapter)?.id ?? ""}
+              onChange={(e) => e.target.value && onChapter(e.target.value)}
+              className="max-w-[10rem] truncate rounded-full bg-white/10 px-2.5 py-1 text-xs text-cream ring-1 ring-white/15 [&>option]:text-pine"
+              data-testid="tour-chapters"
+            >
+              <option value="">Chapters</option>
+              {chapters.map((c, i) => (
+                <option key={c.id} value={c.id}>
+                  {i + 1}. {c.title}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <label className="flex items-center">
+          <span className="sr-only">Music</span>
+          <select
+            value={track}
+            onChange={(e) => onTrack(e.target.value as TrackId)}
+            className="max-w-[7.5rem] truncate rounded-full bg-white/10 px-2.5 py-1 text-xs text-cream ring-1 ring-white/15 [&>option]:text-pine"
+            data-testid="tour-music"
+            aria-label="Background music"
+          >
+            {TRACKS.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.id === "off" ? t.label : "♪ " + t.label}
+              </option>
+            ))}
+          </select>
+        </label>
         <button
           type="button"
           onClick={onBack}
@@ -805,4 +961,14 @@ function Intro({
       </div>
     </main>
   );
+}
+
+/** v6.11 the steps a refresher plays: its own, or the main story's from..to. */
+function partSteps(all: TourStep[], part: TourPart | null): TourStep[] {
+  if (!part) return all;
+  if (part.steps) return part.steps;
+  const a = Math.max(0, all.findIndex((s) => s.id === part.from));
+  const bRaw = all.findIndex((s) => s.id === part.to);
+  const b = bRaw < 0 ? all.length - 1 : bRaw;
+  return all.slice(a, b + 1);
 }

@@ -2,7 +2,7 @@ import "server-only";
 import type { ServerClient } from "@/lib/auth";
 import { isSchemaOutdated } from "@/lib/db-error";
 import { sendSms, smsConfigured } from "@/lib/messaging/providers";
-import { invitationSms, reminderSms, santaSms, smsTime } from "@/lib/messaging/sms-copy";
+import { invitationSms, reminderSms, santaSms, shopSms, smsTime } from "@/lib/messaging/sms-copy";
 import { friendlyTextError } from "@/lib/messaging/sms-errors";
 
 /**
@@ -12,11 +12,12 @@ import { friendlyTextError } from "@/lib/messaging/sms-errors";
  *   invitation  "You’re invited to a party. Details: … Reply STOP to opt out."
  *   reminder    "Reminder: The party is today at 7pm. Details: … " (party day, card has a time)
  *   santa       "Your Secret Santa match is ready! View details: …" (guest has a match)
+ *   shop        "Reminder: your party gift. Gift ideas and details: …" (v6.11, still needs to buy)
  * Every send is claimed first with sms_host_claim, which checks ownership,
  * site-wide opt-in, STOP, the party date and rate limits in the database.
  */
-export type HostSmsKind = "invitation" | "reminder" | "santa";
-export const HOST_SMS_KINDS: readonly HostSmsKind[] = ["invitation", "reminder", "santa"];
+export type HostSmsKind = "invitation" | "reminder" | "santa" | "shop";
+export const HOST_SMS_KINDS: readonly HostSmsKind[] = ["invitation", "reminder", "santa", "shop"];
 
 type Host = { supabase: ServerClient };
 export type HostSmsOutcome = { ok: true; message: string } | { ok: false; error: string };
@@ -27,6 +28,7 @@ const SUCCESS: Record<HostSmsKind, string> = {
   invitation: "Invitation text sent",
   reminder: "Party-day reminder sent",
   santa: "Secret Santa text sent",
+  shop: "Shopping reminder sent",
 };
 
 const last4 = (phone: string) => `•••${phone.slice(-4)}`;
@@ -47,6 +49,7 @@ export async function hostSendSms(host: Host, invitationId: string, kind: HostSm
   let body = "";
   if (kind === "invitation") body = invitationSms(claim.token);
   else if (kind === "santa") body = santaSms(claim.token);
+  else if (kind === "shop") body = shopSms(claim.token);
   else {
     const time = smsTime(claim.party_time);
     if (time) body = reminderSms(time, claim.token);

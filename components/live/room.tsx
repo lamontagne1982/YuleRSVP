@@ -1,5 +1,6 @@
 "use client";
 
+import { MomentCelebration } from "@/components/party-day";
 import {
   RoomAudioRenderer,
   VideoTrack,
@@ -129,7 +130,10 @@ export function PartyRoom({
   breakout = null,
   onHop,
   santa = false,
+  moments = [],
 }: {
+  /** v6.11: moments the host can start ("Gift exchange"): everyone sees a small celebration. */
+  moments?: { key: string; label: string }[];
   title: string;
   isHost: boolean;
   cardId?: string;
@@ -210,6 +214,38 @@ export function PartyRoom({
 
   /* ---- spotlight: the host's own attribute, so late joiners see it too ---- */
   const spotlight = participants.find((p) => isHostIdentity(p.identity) && attr(p, ATTR.spotlight))?.attributes?.[ATTR.spotlight] ?? null;
+
+  /* ---- v6.11: arrivals ("Uncle Joe just arrived") and moment celebrations ---- */
+  useEffect(() => {
+    const onArrive = (p: RemoteParticipant) => {
+      const phone = Number((p as unknown as { kind?: number }).kind) === 3;
+      const first = (p.name || "").trim().split(/\s+/)[0] || (phone ? "A caller" : "Someone");
+      if (first === "Party") return;
+      toast(phone ? `${first} just joined by phone` : `${first} just arrived`, "info");
+    };
+    room.on(RoomEvent.ParticipantConnected, onArrive);
+    return () => {
+      room.off(RoomEvent.ParticipantConnected, onArrive);
+    };
+  }, [room]);
+  const [celebrate, setCelebrate] = useState<{ label: string; at: number } | null>(null);
+  const celebN = useRef(0);
+  const { send: sendMoment } = useDataChannel("moment", (msg) => {
+    if (!isHostIdentity(msg.from?.identity)) return;
+    const label = new TextDecoder().decode(msg.payload).slice(0, 60);
+    if (label) setCelebrate({ label, at: ++celebN.current });
+  });
+  useEffect(() => {
+    if (!celebrate) return;
+    const t = window.setTimeout(() => setCelebrate(null), 4200);
+    return () => window.clearTimeout(t);
+  }, [celebrate]);
+  const [momentMenu, setMomentMenu] = useState(false);
+  function startMoment(label: string) {
+    setMomentMenu(false);
+    setCelebrate({ label, at: ++celebN.current });
+    void sendMoment(new TextEncoder().encode(label), { reliable: true }).catch(() => toast("Couldn't reach the room", "error"));
+  }
 
   /* ---- raised hands over a reliable data topic ---- */
   const { send: sendHand } = useDataChannel("hand", (msg) => {
@@ -742,6 +778,25 @@ export function PartyRoom({
           }}
         />
       )}
+      {celebrate && <MomentCelebration key={celebrate.at} label={celebrate.label} />}
+      {isHost && moments.length > 0 && !partyCam && (
+        <div className="absolute top-16 right-3 z-40">
+          <button type="button" className="btn btn-sm btn-gold shadow-lift" onClick={() => setMomentMenu((v) => !v)} aria-expanded={momentMenu} data-testid="start-moment">
+            🎉 Start a moment
+          </button>
+          {momentMenu && (
+            <ul className="mt-2 w-56 overflow-hidden rounded-2xl bg-cream text-pine shadow-lift ring-1 ring-gold/40">
+              {moments.map((m) => (
+                <li key={m.key}>
+                  <button type="button" className="block w-full px-4 py-2.5 text-left text-sm font-semibold hover:bg-parchment" onClick={() => startMoment(m.label)}>
+                    {m.label}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
       {overlay === "cook" && cookItem && (
         <CookPanel
           key={cookItem.id}
@@ -836,3 +891,4 @@ export function PartyRoom({
     </div>
   );
 }
+

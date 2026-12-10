@@ -581,3 +581,34 @@ body:has([data-live-shell]) [data-toaster] {
 @media (prefers-reduced-motion: reduce) {
   .gb-in, .gb-pop { animation: none; }
 }
+
+/* v6.11 party day: string lights, soft snow, glowing Join, arrival toasts, moment celebration */
+.pd-panel { position: relative; overflow: hidden; }
+.pd-lights { position: absolute; inset: 0 0 auto 0; height: 30px; color: rgb(255 255 255 / 0.35); pointer-events: none; }
+.pd-wire { position: absolute; inset: 0; width: 100%; height: 30px; }
+.pd-bulb { position: absolute; width: 8px; height: 11px; margin-left: -4px; border-radius: 50% 50% 45% 45%; animation: pd-twinkle 2.8s ease-in-out infinite; animation-delay: calc(var(--i) * -0.37s); }
+.pd-c0 { background: #f4c95d; box-shadow: 0 0 10px 2px rgb(244 201 93 / 0.7); }
+.pd-c1 { background: #e2665b; box-shadow: 0 0 10px 2px rgb(226 102 91 / 0.65); }
+.pd-c2 { background: #8fd3b6; box-shadow: 0 0 10px 2px rgb(143 211 182 / 0.6); }
+.pd-c3 { background: #fff4d6; box-shadow: 0 0 10px 2px rgb(255 244 214 / 0.7); }
+@keyframes pd-twinkle { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+.pd-snow { position: absolute; inset: 0; pointer-events: none; }
+.pd-snow span { position: absolute; top: -10px; width: 5px; height: 5px; border-radius: 9999px; background: rgb(255 255 255 / 0.75); transform: scale(var(--s)); animation: pd-fall 9s linear infinite; animation-delay: calc(var(--i) * -0.8s); }
+@keyframes pd-fall { to { transform: translate(14px, 420px) scale(var(--s)); opacity: 0.2; } }
+.pd-next { display: inline-flex; align-items: center; gap: 0.5rem; border-radius: 9999px; background: rgb(255 255 255 / 0.12); padding: 0.4rem 0.9rem; font-size: 0.9rem; font-weight: 600; }
+.pd-dot { width: 8px; height: 8px; border-radius: 9999px; background: #f4c95d; }
+.pd-dot.is-live { background: #e2665b; animation: pd-pulse 1.4s ease-out infinite; }
+@keyframes pd-pulse { 0% { box-shadow: 0 0 0 0 rgb(226 102 91 / 0.6); } 100% { box-shadow: 0 0 0 10px rgb(226 102 91 / 0); } }
+.join-glow { position: relative; box-shadow: 0 0 0 0 rgb(244 201 93 / 0.7); animation: join-glow 2.2s ease-in-out infinite; }
+@keyframes join-glow { 0%, 100% { box-shadow: 0 0 0 0 rgb(244 201 93 / 0.55), 0 8px 24px -8px rgb(244 201 93 / 0.6); } 50% { box-shadow: 0 0 0 8px rgb(244 201 93 / 0), 0 8px 34px -6px rgb(244 201 93 / 0.9); } }
+.pd-avatar { animation: gb-pop 0.35s ease-out backwards; animation-delay: calc(var(--i) * 60ms); }
+.arrive-toast { animation: arrive-in 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes arrive-in { from { opacity: 0; transform: translateY(10px) scale(0.98); } to { opacity: 1; transform: none; } }
+.moment-burst { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.moment-burst span { position: absolute; left: 50%; top: 45%; width: 8px; height: 12px; border-radius: 2px; opacity: 0; animation: moment-burst 1.6s ease-out forwards; animation-delay: calc(var(--i) * 18ms); }
+@keyframes moment-burst { 0% { opacity: 1; transform: translate(-50%, -50%) rotate(0); } 100% { opacity: 0; transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y))) rotate(var(--r)); } }
+@media (prefers-reduced-motion: reduce) {
+  .pd-bulb, .pd-dot.is-live, .join-glow, .pd-avatar, .arrive-toast { animation: none; }
+  .pd-snow, .moment-burst { display: none; }
+  .join-glow { box-shadow: 0 0 0 3px rgb(244 201 93 / 0.6); }
+}

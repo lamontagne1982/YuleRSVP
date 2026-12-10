@@ -18,6 +18,7 @@ const HANDOFF_HINT: Record<GiftHandoff, string> = {
 export function GiftV2Settings({
   giftWord,
   partyDate,
+  replyBy,
   timeZone,
   inPerson,
   online,
@@ -27,6 +28,8 @@ export function GiftV2Settings({
 }: {
   giftWord: string;
   partyDate: string;
+  /** v6.11: the card's reply-by date (the party date when empty). Joining closes with it. */
+  replyBy: string;
   timeZone: string;
   inPerson: boolean;
   online: boolean;
@@ -37,29 +40,30 @@ export function GiftV2Settings({
   initial: {
     handoff: string;
     joinBy: string;
-    everyoneIn: boolean;
-    autoDraw: boolean;
-    hold: boolean;
+    everyoneIn?: boolean;
+    autoDraw?: boolean;
+    hold?: boolean;
     wishlists: boolean;
   };
 }) {
   const validDate = /^\d{4}-\d{2}-\d{2}$/.test(partyDate);
-  // Until the host picks, the handoff follows the card's Where setting and the
-  // join-by date follows the party date.
   const [pickedHandoff, setHandoff] = useState<GiftHandoff | null>(
     (["party", "mail", "mixed"] as const).find((h) => h === initial.handoff) ?? null,
   );
   const handoff = pickedHandoff ?? defaultHandoff(inPerson, online);
-  const [pickedDate, setJoinBy] = useState<string | null>(initial.joinBy || null);
-  const joinBy = pickedDate ?? (requireJoinBy && validDate ? defaultJoinBy(partyDate, handoff, todayIn(timeZone)) : "");
-  const [autoDraw, setAutoDraw] = useState(initial.autoDraw);
-
+  // v6.11: one date. Joining the gift exchange closes with replies.
+  const joinBy = drawn && initial.joinBy ? initial.joinBy : /^\d{4}-\d{2}-\d{2}$/.test(replyBy) ? replyBy : requireJoinBy && validDate ? partyDate : "";
   const check = joinBy && validDate && !drawn ? joinByCheck(joinBy, partyDate, handoff) : {};
+  void timeZone;
+  void todayIn;
+  void defaultJoinBy;
 
   return (
     <div className="space-y-5 rounded-2xl border border-line/60 bg-cream-50/70 p-4">
       <input type="hidden" name="gift_v2" value="1" />
       <input type="hidden" name="ss_handoff" value={handoff} />
+      <input type="hidden" name="ss_join_by" value={joinBy} />
+      <input type="hidden" name="ss_auto_draw" value="on" />
 
       <fieldset>
         <legend className="text-sm font-semibold">How will gifts change hands?</legend>
@@ -83,30 +87,13 @@ export function GiftV2Settings({
         </div>
       </fieldset>
 
-      <div>
-        <label className="field-label max-w-xs">
-          Join by
-          {drawn ? (
-            <>
-              <input type="hidden" name="ss_join_by" value={joinBy} />
-              <span className="mt-1 block text-sm font-normal text-muted">{longDay(joinBy)} (names are drawn, so this stays)</span>
-            </>
-          ) : (
-            <input
-              type="date"
-              name="ss_join_by"
-              value={joinBy}
-              max={validDate ? partyDate : undefined}
-              required={requireJoinBy}
-              onChange={(e) => setJoinBy(e.target.value)}
-              className="input"
-            />
-          )}
-        </label>
-        <p className="mt-1 text-xs text-muted">
-          {joinBy
-            ? `Guests can join the ${giftWord} until the end of ${longDay(joinBy)}. It shows on the invitation, the email and the link preview.`
-            : "Leave empty to draw names yourself, like before."}
+      <div data-testid="gift-how-it-works" className="space-y-1 text-sm">
+        <p>
+          Guests join the {giftWord} on their invitation after they reply. You&rsquo;re in too.
+        </p>
+        <p className="text-xs text-muted">
+          As soon as 3 people are in, everyone sees their person right away. Nobody gets themselves or their household.
+          {joinBy ? ` Joining closes with replies, after ${longDay(joinBy)}.` : ""}
           {joinBy && handoff !== "party" && validDate ? ` Suggested mail-by date: ${longDay(mailByDate(partyDate))}.` : ""}
         </p>
         {check.error && (
@@ -122,56 +109,13 @@ export function GiftV2Settings({
         )}
       </div>
 
-      <fieldset className="space-y-3">
-        <legend className="text-sm font-semibold">Who&rsquo;s in?</legend>
-        <label className="flex cursor-pointer items-start gap-3 text-sm">
-          <input type="radio" name="ss_everyone_in" value="" defaultChecked={!initial.everyoneIn} className="mt-1 h-4 w-4 accent-berry" />
-          <span>
-            <span className="font-semibold">Guests choose to join</span>
-            <span className="block text-xs text-muted">They tap &ldquo;I&rsquo;m in&rdquo; on their invitation. You can also add people yourself.</span>
-          </span>
-        </label>
-        <label className="flex cursor-pointer items-start gap-3 text-sm">
-          <input type="radio" name="ss_everyone_in" value="on" defaultChecked={initial.everyoneIn} className="mt-1 h-4 w-4 accent-berry" />
-          <span>
-            <span className="font-semibold">Everyone who says yes</span>
-            <span className="block text-xs text-muted">Anyone who replies Coming or Maybe is in, unless they opt out.</span>
-          </span>
-        </label>
-      </fieldset>
-
-      <fieldset className="space-y-3">
-        <legend className="text-sm font-semibold">When joining closes</legend>
-        <label className="flex cursor-pointer items-start gap-3 text-sm">
-          <input
-            type="checkbox"
-            name="ss_auto_draw"
-            checked={autoDraw}
-            onChange={(e) => setAutoDraw(e.target.checked)}
-            className="mt-1 h-4 w-4 accent-berry"
-          />
-          <span>
-            <span className="font-semibold">Draw names automatically</span>
-            <span className="block text-xs text-muted">The morning after the join-by date. Nobody draws themselves or their household.</span>
-          </span>
-        </label>
-        {autoDraw && (
-          <label className="ml-7 flex cursor-pointer items-start gap-3 text-sm">
-            <input type="checkbox" name="ss_hold_for_review" defaultChecked={initial.hold} className="mt-1 h-4 w-4 accent-berry" />
-            <span>
-              <span className="font-semibold">Let me look before names go out</span>
-              <span className="block text-xs text-muted">Otherwise everyone gets their match by email right away.</span>
-            </span>
-          </label>
-        )}
-        <label className="flex cursor-pointer items-start gap-3 text-sm">
-          <input type="checkbox" name="ss_wishlists" defaultChecked={initial.wishlists} className="mt-1 h-4 w-4 accent-berry" />
-          <span>
-            <span className="font-semibold">Wish lists</span>
-            <span className="block text-xs text-muted">Each person can tap a few gift ideas, so their Santa knows what they&rsquo;d like.</span>
-          </span>
-        </label>
-      </fieldset>
+      <label className="flex cursor-pointer items-start gap-3 text-sm">
+        <input type="checkbox" name="ss_wishlists" defaultChecked={initial.wishlists} className="mt-1 h-4 w-4 accent-berry" />
+        <span>
+          <span className="font-semibold">Wish lists</span>
+          <span className="block text-xs text-muted">Each person can tap a few gift ideas, so their Santa knows what they&rsquo;d like.</span>
+        </span>
+      </label>
     </div>
   );
 }

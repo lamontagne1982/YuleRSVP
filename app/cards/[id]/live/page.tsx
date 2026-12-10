@@ -78,6 +78,7 @@ async function HostLive({ params }: PageProps) {
       title={card.title}
       subtitle={`Virtual guests can join ${opensText}; you can open the room any time.`}
       notice={<MomentsNotice moments={moments} counts={counts} phone={dialinFor(extras?.dialin_code)} host />}
+      moments={moments.map((m) => ({ key: m.key, label: m.label }))}
       opensAt={win ? win.startsAt - opens * 60_000 : null}
       endsAt={win?.endsAt ?? null}
       locked={card.live_room_locked}

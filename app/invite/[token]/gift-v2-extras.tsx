@@ -15,7 +15,10 @@ export function GiftMarks({
   hasSanta,
   arrived,
   giftWord,
+  hideSent = false,
 }: {
+  /** v6.11: the shopping view has its own "I bought the gift". */
+  hideSent?: boolean;
   token: string;
   mailing: boolean;
   iHaveGift: boolean;
@@ -36,6 +39,7 @@ export function GiftMarks({
     });
   return (
     <div className="mt-5 grid gap-3" data-testid="gift-marks">
+      {!hideSent && (
       <button
         type="button"
         disabled={pending}
@@ -46,6 +50,7 @@ export function GiftMarks({
         <Icon name={iHaveGift ? "check" : "gift"} className="h-5 w-5" />
         {iHaveGift ? (mailing ? "You've mailed your gift" : "You've got your gift") : mailing ? "I've mailed my gift" : "I've got my gift"}
       </button>
+      )}
       {hasSanta && (
         <div className="rounded-2xl bg-white/70 px-4 py-3 text-sm ring-1 ring-line/60">
           {arrived ? (

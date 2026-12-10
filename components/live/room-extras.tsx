@@ -653,6 +653,67 @@ export function CookPanel({
   const clearTimer = () => (isHost && group ? onGroupTimer(null) : setOwnTimer(null));
   const fmt = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor((ms % 60_000) / 1000)).padStart(2, "0")}`;
 
+  /* v6.11: 👍 Ready / ✋ Need a minute, per step, counted for the host. */
+  const [reacts, setReacts] = useState<Record<string, { step: number; kind: "ready" | "wait"; name: string }>>({});
+  const [mine, setMine] = useState<{ step: number; kind: "ready" | "wait" } | null>(null);
+  const { send: sendReady } = useDataChannel("cook-ready", (msg) => {
+    if (!isHost || !msg.from) return;
+    try {
+      const d = JSON.parse(new TextDecoder().decode(msg.payload)) as { step: number; kind: "ready" | "wait" | null; item: string };
+      if (d.item !== item.id) return;
+      const id = msg.from.identity;
+      const name = (msg.from.name || "").trim().split(/\s+/)[0] || "Someone";
+      setReacts((r) => {
+        const next = { ...r };
+        if (d.kind === "ready" || d.kind === "wait") next[id] = { step: d.step, kind: d.kind, name };
+        else delete next[id];
+        return next;
+      });
+    } catch {
+      /* ignore */
+    }
+  });
+  const react = (kind: "ready" | "wait") => {
+    const off = mine?.step === step && mine.kind === kind;
+    setMine(off ? null : { step, kind });
+    void sendReady(new TextEncoder().encode(JSON.stringify({ step, kind: off ? null : kind, item: item.id })), { reliable: true }).catch(() => undefined);
+  };
+  const here = Object.values(reacts).filter((r) => r.step === step);
+  const readyCount = here.filter((r) => r.kind === "ready").length;
+  const waiting = here.filter((r) => r.kind === "wait").map((r) => r.name);
+
+  /* v6.11: bigger text (remembered on this device) and a clean printout. */
+  const [big, setBig] = useState(() => {
+    try {
+      return typeof window !== "undefined" && window.localStorage.getItem("yule-cook-big") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const toggleBig = () => {
+    setBig((b) => {
+      try {
+        window.localStorage.setItem("yule-cook-big", b ? "0" : "1");
+      } catch {
+        /* private mode */
+      }
+      return !b;
+    });
+  };
+  const printRecipe = () => {
+    const w = window.open("", "_blank", "width=720,height=900");
+    if (!w) return toast("Allow pop-ups to print the recipe", "error");
+    const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] as string);
+    w.document.write(
+      `<!doctype html><title>${esc(item.title || "Recipe")}</title><style>body{font:18px/1.5 Georgia,serif;margin:2.5rem;color:#123}h1{font-size:2rem;margin:0 0 1rem}h2{font-size:1.2rem;margin:1.5rem 0 .5rem}li{margin:.3rem 0}</style><h1>${esc(item.title || "Recipe")}</h1>` +
+        (ingredients.length ? `<h2>Ingredients</h2><ul>${ingredients.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : "") +
+        (steps.length ? `<h2>Steps</h2><ol>${steps.map((l) => `<li>${esc(l)}</li>`).join("")}</ol>` : ""),
+    );
+    w.document.close();
+    w.focus();
+    w.print();
+  };
+
   return (
     <aside
       aria-label="Cook together"
@@ -661,6 +722,12 @@ export function CookPanel({
     >
       <div className="flex items-center gap-2 border-b border-line/60 py-2 pr-2 pl-4">
         <h2 className="min-w-0 flex-1 truncate font-display text-lg font-semibold">🍲 {item.title || "Cook together"}</h2>
+        <button type="button" className="rounded-xl px-2 py-1.5 text-sm font-semibold text-muted hover:bg-parchment hover:text-pine" onClick={toggleBig} aria-pressed={big} data-testid="cook-bigger">
+          {big ? "Smaller text" : "Make text bigger"}
+        </button>
+        <button type="button" className="rounded-xl px-2 py-1.5 text-sm font-semibold text-muted hover:bg-parchment hover:text-pine" onClick={printRecipe} data-testid="cook-print">
+          Print recipe
+        </button>
         {isHost && group && (
           <button type="button" className="btn btn-sm btn-outline" onClick={onStopGroup}>
             Stop for everyone
@@ -715,9 +782,29 @@ export function CookPanel({
                 </button>
               ))}
             </div>
-            <p className="mt-3 rounded-3xl bg-white p-5 font-display text-2xl leading-snug ring-1 ring-line/60 sm:text-[1.7rem]" aria-live="polite" data-testid="cook-step">
+            <p
+              className={`mt-3 rounded-3xl bg-white p-5 font-display leading-snug ring-2 transition ${group && (isHost || followGroup) ? "ring-gold shadow-[0_0_0_6px_rgb(244_201_93/0.25)]" : "ring-line/60"} ${big ? "text-[2.1rem] sm:text-[2.4rem]" : "text-2xl sm:text-[1.7rem]"}`}
+              aria-live="polite"
+              data-testid="cook-step"
+            >
               {steps[step]}
             </p>
+            {group && !isHost && followGroup && (
+              <div className="mt-3 grid grid-cols-2 gap-3" data-testid="cook-react">
+                <button type="button" className={`btn min-h-12 text-base ${mine?.step === step && mine.kind === "ready" ? "btn-pine" : "btn-outline"}`} aria-pressed={mine?.step === step && mine.kind === "ready"} onClick={() => react("ready")}>
+                  👍 Ready
+                </button>
+                <button type="button" className={`btn min-h-12 text-base ${mine?.step === step && mine.kind === "wait" ? "btn-pine" : "btn-outline"}`} aria-pressed={mine?.step === step && mine.kind === "wait"} onClick={() => react("wait")}>
+                  ✋ Need a minute
+                </button>
+              </div>
+            )}
+            {isHost && group && (
+              <p className="mt-3 rounded-2xl bg-parchment px-4 py-2.5 text-base font-semibold" data-testid="cook-counts" aria-live="polite">
+                👍 {readyCount} ready · ✋ {waiting.length} need a minute
+                {waiting.length > 0 && <span className="block text-sm font-normal text-muted">Waiting on {waiting.slice(0, 4).join(", ")}{waiting.length > 4 ? ` and ${waiting.length - 4} more` : ""}</span>}
+              </p>
+            )}
             {timer && timer.step === step && left !== null ? (
               <div className="mt-3 flex items-center justify-between gap-3 rounded-2xl bg-pine px-4 py-3 text-cream">
                 <span className="font-display text-3xl font-semibold tabular-nums">{left === 0 ? "Time's up!" : fmt(left)}</span>

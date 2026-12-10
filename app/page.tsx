@@ -505,7 +505,7 @@ function GiftMock() {
 const STORY: { icon: IconName; title: string; body: string }[] = [
   { icon: "send", title: "You send the card", body: "Pick your family group and press Send. Everyone gets their own link by email or text." },
   { icon: "gift", title: "Your sister adds two wishes", body: "She taps a couple of ideas within the spending limit. Only her Secret Santa will see them." },
-  { icon: "users", title: "Uncle Joe has his own party", body: "He can't come, so he taps Gift opening. You can see he'll drop in for that." },
+  { icon: "users", title: "Uncle Joe has his own party", body: "He can't come, so he taps Gift exchange. You can see he'll drop in for that." },
   { icon: "video", title: "A laptop stays open in the room", body: "At gift time, Joe and a cousin pop in together, watch the gifts, say hello, and head back to their own party." },
   { icon: "check", title: "One person still needs to buy", body: "You see who has their gift without seeing who drew whom, and tap Send a friendly reminder." },
 ];

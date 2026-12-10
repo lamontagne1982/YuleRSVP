@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { Icon } from "@/components/icons";
+import { ShowMeHow } from "@/components/show-me-how";
 import { createClient } from "@/lib/supabase/client";
 import { isSlidesFile, LIMITS, onlyLink, parseRecipeText, PDF_MAX_BYTES, PHOTO_MAX_BYTES } from "@/lib/shared-items";
 
@@ -102,6 +103,54 @@ export function ShareComposer({ actor, onShared, onCancel }: { actor: ShareActor
     if (!title.trim() && parsed.title) setTitle(parsed.title);
     setIngredients(parsed.ingredients);
     setSteps(parsed.steps);
+  }
+
+  /** v6.11: read a recipe PDF in the browser (pdf.js) and lay it out as a recipe card. */
+  const [readingPdf, setReadingPdf] = useState(false);
+  async function importRecipePdf(file: File) {
+    setError(null);
+    if (file.type !== "application/pdf" && !/\.pdf$/i.test(file.name)) return setError("Choose a PDF file.");
+    if (file.size > PDF_MAX_BYTES) return setError("That PDF is over 25 MB.");
+    setReadingPdf(true);
+    try {
+      const pdfjs = await import("pdfjs-dist");
+      pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
+      const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), enableXfa: false }).promise;
+      const lines: string[] = [];
+      for (let n = 1; n <= Math.min(doc.numPages, 6); n++) {
+        const page = await doc.getPage(n);
+        const content = await page.getTextContent();
+        let line = "";
+        let lastY: number | null = null;
+        for (const it of content.items as { str?: string; transform?: number[]; hasEOL?: boolean }[]) {
+          const y = it.transform?.[5] ?? null;
+          if (lastY !== null && y !== null && Math.abs(y - lastY) > 2 && line.trim()) {
+            lines.push(line.trim());
+            line = "";
+          }
+          line += (it.str ?? "") + (it.hasEOL ? "\n" : "");
+          lastY = y;
+        }
+        if (line.trim()) lines.push(line.trim());
+      }
+      const text = lines.join("\n");
+      const parsed = parseRecipeText(text);
+      if (parsed) {
+        if (!title.trim()) setTitle(parsed.title || file.name.replace(/\.pdf$/i, ""));
+        setIngredients(parsed.ingredients);
+        setSteps(parsed.steps);
+      } else if (text.trim()) {
+        if (!title.trim()) setTitle(file.name.replace(/\.pdf$/i, "").replace(/[_-]+/g, " ").slice(0, LIMITS.title));
+        setSteps(text.slice(0, LIMITS.steps));
+        setError("We couldn't find Ingredients and Steps headings, so the text is under Steps. Tidy it up before sharing.");
+      } else {
+        setError("That PDF has no text we can read (it may be a scan). Type or paste the recipe instead.");
+      }
+    } catch {
+      setError("Couldn't read that PDF. Paste the recipe text instead.");
+    } finally {
+      setReadingPdf(false);
+    }
   }
 
   async function submit(e: React.FormEvent) {
@@ -207,6 +256,14 @@ export function ShareComposer({ actor, onShared, onCancel }: { actor: ShareActor
 
         {tab === "recipe" && (
           <>
+            <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-white/20 px-3 py-2.5 text-sm font-semibold text-cream/80 hover:border-gold/60 hover:text-cream" data-testid="recipe-pdf">
+              <Icon name="book" className="h-4 w-4" />
+              {readingPdf ? "Reading the recipe…" : "Paste the text below, or upload a recipe PDF"}
+              <input type="file" accept="application/pdf,.pdf" className="sr-only" disabled={readingPdf} onChange={(e) => e.target.files?.[0] && void importRecipePdf(e.target.files[0])} />
+            </label>
+            <p className="-mt-1 text-right">
+              <ShowMeHow part="cook-together" tone="dark" />
+            </p>
             <div>
               <label className={label} htmlFor="share-ingredients">
                 Ingredients <span className="font-normal text-cream/45">· one per line, or paste a whole recipe</span>

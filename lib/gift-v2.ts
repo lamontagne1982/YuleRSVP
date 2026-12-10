@@ -109,12 +109,12 @@ export function defaultJoinBy(partyDate: string, handoff: GiftHandoff, today: st
 /** Edit-page helper for the join-by date. */
 export function joinByCheck(joinBy: string, partyDate: string, handoff: GiftHandoff): { error?: string; warning?: string } {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(joinBy)) return { error: "Pick a join-by date." };
-  if (joinBy >= partyDate) return { error: "The join-by date has to be before the party." };
-  const shop = daysBetween(addDays(joinBy, 1), partyDate);
-  if (shop < 5) {
-    return {
-      warning: `That leaves about ${Math.max(shop, 0)} ${shop === 1 ? "day" : "days"} to shop.${handoff === "party" ? "" : " Mailing a gift takes longer."} Try an earlier date.`,
-    };
+  // v6.11: joining closes with replies (default: the party date). People are matched the
+  // moment they join, so a late date no longer delays anyone else's shopping.
+  if (joinBy > partyDate) return { error: "The reply-by date can't be after the party." };
+  const shop = daysBetween(joinBy, partyDate);
+  if (handoff === "mail" && shop < 5) {
+    return { warning: "Anyone who joins in the last few days may not have time to mail a gift. An earlier reply-by date helps." };
   }
   return {};
 }

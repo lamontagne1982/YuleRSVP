@@ -10,6 +10,8 @@ import type { ActionResult } from "@/lib/form-state";
 import { simpleEmailHtml, simpleEmailText } from "@/lib/messaging/gift-v2-messages";
 import { MOMENT_KEY_RE } from "@/lib/moments";
 import { isUuid } from "@/lib/validation";
+import { hostSendSms } from "@/lib/messaging/host-sms";
+import { smsConfigured } from "@/lib/messaging/providers";
 
 const fail = (error: string): ActionResult => ({ ok: false, message: null, error });
 
@@ -55,8 +57,11 @@ type NudgePerson = { invitation_id: string; name: string; email: string | null; 
  */
 export async function sendGiftReminder(cardId: string): Promise<ActionResult> {
   if (!isUuid(cardId)) return fail("That card could not be found.");
-  if (!emailConfigured()) return fail("Email isn't set up for this site yet, so reminders can't go out.");
-  const site = emailSiteUrl();
+  // v6.11: "Remind people to shop" also texts guests who opted in to YuleRSVP texts.
+  const canEmail = emailConfigured();
+  const canText = smsConfigured();
+  if (!canEmail && !canText) return fail("Email and texts aren't set up for this site yet, so reminders can't go out.");
+  const site = canEmail ? emailSiteUrl() : ({ ok: true, url: "" } as const);
   if (!site.ok) return fail(site.error);
   const { supabase, userId, email, signupName } = await requireUser();
   const [listRes, optRes, cardRes, host] = await Promise.all([
@@ -71,8 +76,7 @@ export async function sendGiftReminder(cardId: string): Promise<ActionResult> {
     (p, i, all) => all.findIndex((q) => q.invitation_id === p.invitation_id) === i,
   );
   if (people.length === 0) return fail("Everyone has their gift. Nothing to send.");
-  const reachable = people.filter((p) => p.email && !optedOut.has(p.invitation_id));
-  if (reachable.length === 0) return fail("Nobody who still needs a gift has an email address we can use.");
+  const reachable = canEmail ? people.filter((p) => p.email && !optedOut.has(p.invitation_id)) : [];
 
   const mark = await supabase.rpc("gift_nudge_mark", { p_card_id: cardId });
   if (mark.error) return fail(mark.error.message.includes("tomorrow") ? mark.error.message : "We couldn't send the reminder. Please try again.");
@@ -96,14 +100,24 @@ export async function sendGiftReminder(cardId: string): Promise<ActionResult> {
       unsubscribeUrl: unsubscribe,
     };
   });
-  const results = await sendEmailBatch(messages, "nudge-" + cardId + "-" + day);
-  const sent = results.filter((r) => r.ok).length;
+  const results = messages.length ? await sendEmailBatch(messages, "nudge-" + cardId + "-" + day) : [];
+  const emailed = new Set(reachable.filter((_, i) => results[i]?.ok).map((p) => p.invitation_id));
+  // Texts: only numbers that opted in (sms_host_claim checks opt-in, STOP and limits).
+  const texted = new Set<string>();
+  if (canText) {
+    for (const p of people) {
+      const r = await hostSendSms({ supabase }, p.invitation_id, "shop");
+      if (r.ok) texted.add(p.invitation_id);
+    }
+  }
   revalidatePath("/cards/" + cardId);
-  if (sent === 0) return fail("The reminder didn't go out. Please try again tomorrow.");
-  const skipped = people.length - reachable.length;
+  const reached = new Set([...emailed, ...texted]).size;
+  if (reached === 0) return fail(reachable.length || canText ? "The reminder didn't go out. Please try again tomorrow." : "Nobody who still needs a gift has an email address or texts turned on.");
+  const skipped = people.length - reached;
+  const how = texted.size && emailed.size ? " (" + emailed.size + " by email, " + texted.size + " by text)" : texted.size ? " by text" : "";
   return {
     ok: true,
-    message: "Reminder sent to " + sent + (sent === 1 ? " person" : " people") + (skipped ? ". " + skipped + " without an email weren't reminded." : ""),
+    message: "Reminder sent to " + reached + (reached === 1 ? " person" : " people") + how + (skipped ? ". " + skipped + " couldn't be reached." : ""),
     error: null,
   };
 }

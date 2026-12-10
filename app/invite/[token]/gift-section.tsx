@@ -8,7 +8,12 @@ import { toast } from "@/components/toaster";
 import { formatBudget, linkHost } from "@/lib/gift";
 import { addDays, giftName, longDay, monthDay, mailByDate } from "@/lib/gift-v2";
 import type { InviteGiftV2, PublicGift, RsvpStatus, SecretSantaMatch } from "@/lib/types";
-import { askToJoinGift, revealMatch, saveShipping, setGiftOptIn } from "./actions";
+import { askToJoinGift, giftMarkBought, loadGiftAddress, revealMatch, saveGiftAddress, saveShipping, setGiftOptIn } from "./actions";
+import { GiftShopView } from "@/components/gift-shop-view";
+import { GiftAddressConfirm } from "@/components/gift-address-confirm";
+import { ShowMeHow } from "@/components/show-me-how";
+import type { GiftAddress } from "@/lib/types";
+import { useEffect } from "react";
 import { GiftMarks, GiftQuestions } from "./gift-v2-extras";
 import { WishChips } from "./wish-chips";
 import { AmazonNote, ShopDisclosure, ShopLinkButton } from "@/components/shop-links";
@@ -64,7 +69,75 @@ function AskToJoin({ token, status, host, word }: { token: string; status: strin
   );
 }
 
-function Reveal({ token }: { token: string }) {
+/** v6.11: the giver's shopping view under the revealed name. */
+function ShopBelow({ token, match, giftWord }: { token: string; match: SecretSantaMatch; giftWord: string }) {
+  const [bought, setBought] = useState(Boolean(match.bought));
+  const [note, setNote] = useState(match.bought_note ?? null);
+  const [pending, start] = useTransition();
+  const limit = Number(match.budget) || null;
+  return (
+    <div className="mt-6" data-testid="shop-below">
+      <GiftShopView
+        name={match.recipient_name}
+        budget={limit}
+        budgetLabel={formatBudget(match.budget, match.currency)}
+        giftWord={giftWord === "Secret Santa" ? "Secret Santa" : "Gift"}
+        wishes={match.wishlist}
+        lastYear={match.last_year ?? null}
+        tag={match.tag ?? null}
+        ship={match.ship ?? null}
+        shipUpdatedAt={match.ship?.updated_at ?? null}
+        bought={bought}
+        boughtNote={note}
+        pending={pending}
+        onBought={(on) =>
+          start(async () => {
+            const r = await giftMarkBought(token, on);
+            if (r.error || !r.data) {
+              toast(r.error ?? "Couldn't save that.", "error");
+              return;
+            }
+            setBought(r.data.bought);
+            setNote(r.data.bought_note);
+            toast(r.data.bought ? "Shopping done. We'll stop reminding you." : "Marked as not bought yet");
+          })
+        }
+      />
+    </div>
+  );
+}
+
+/** v6.11: confirm your own mailing address (loads what we have first). */
+function AddressBlock({ token, santa }: { token: string; santa: string }) {
+  const [addr, setAddr] = useState<GiftAddress | null>(null);
+  useEffect(() => {
+    let live = true;
+    void loadGiftAddress(token).then((r) => {
+      if (live) setAddr(r.data ?? { source: null, asked: false });
+    });
+    return () => {
+      live = false;
+    };
+  }, [token]);
+  if (!addr || !addr.asked) return null;
+  return (
+    <GiftAddressConfirm
+      initial={addr}
+      santaWord={santa}
+      onSave={async (parts) => {
+        const r = await saveGiftAddress(token, parts);
+        if (r.error || !r.data) {
+          toast(r.error ?? "Couldn't save the address.", "error");
+          return null;
+        }
+        toast("Address confirmed");
+        return r.data;
+      }}
+    />
+  );
+}
+
+function Reveal({ token, v611 = false, giftWord = "Secret Santa" }: { token: string; v611?: boolean; giftWord?: string }) {
   const [match, setMatch] = useState<SecretSantaMatch | null>(null);
   const [flipped, setFlipped] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -140,6 +213,11 @@ function Reveal({ token }: { token: string }) {
                   <Icon name="sparkle" className="h-3 w-3" />
                   <span className="h-px w-10 bg-gold/60" />
                 </div>
+                {v611 ? (
+                  <p className="text-sm text-muted" data-testid="shop-hint">
+                    Their list, in your budget, is just below.
+                  </p>
+                ) : (<>
                 {match.ship_to && (
                   <div className="mb-4 rounded-2xl bg-white p-4 text-left text-sm shadow-sm ring-1 ring-gold/50" data-testid="ship-to">
                     <p className="flex items-center gap-1.5 text-[10px] font-semibold tracking-[0.2em] text-berry uppercase">
@@ -244,6 +322,7 @@ function Reveal({ token }: { token: string }) {
                   </>
                 )}
                 <AmazonNote links={[...(match.shop ?? []), ...(match.suggestions ?? []).map((x) => x.link)]} />
+                </>)}
                 <button type="button" onClick={() => setFlipped(false)} className="mt-4 text-xs font-semibold text-muted hover:text-berry">
                   Hide
                 </button>
@@ -253,6 +332,7 @@ function Reveal({ token }: { token: string }) {
         </div>
       </div>
       <p className="mt-3 text-center text-xs text-muted">Shh. Only you can see this.</p>
+      {v611 && match && <ShopBelow token={token} match={match} giftWord={giftWord} />}
     </div>
   );
 }
@@ -375,6 +455,7 @@ export function GiftSection({
           <h2 id="ss-title" className="font-display text-xl font-semibold text-pine">
             {title}
           </h2>
+          {v2?.v611 && <ShowMeHow part={v2.matched ? "shop" : "gift-exchange"} />}
           <p className="text-sm text-muted">
             {budget ? `Gifts up to ${budget}` : "A gift swap"}
             {v2?.handoff === "mail" && partyDate ? ` · mail by ${monthDay(mailByDate(partyDate))}` : ""}
@@ -386,7 +467,7 @@ export function GiftSection({
       {gift.locked ? (
         gift.has_match ? (
           <>
-            <Reveal token={token} />
+            <Reveal token={token} v611={Boolean(v2?.v611)} giftWord={santa} />
             {!v2 && <GiftMarks token={token} mailing={false} iHaveGift={santaReady} hasSanta={false} arrived={false} giftWord={santa} />}
             {shop && (
               <AmazonIdeas
@@ -402,6 +483,7 @@ export function GiftSection({
               <>
                 <GiftMarks
                   token={token}
+                  hideSent={Boolean(v2.v611)}
                   mailing={mailing}
                   iHaveGift={v2.i_have_gift}
                   hasSanta={v2.has_santa}
@@ -419,6 +501,10 @@ export function GiftSection({
               </>
             )}
           </>
+        ) : v2?.v611 && joined ? (
+          <p className="mt-4 rounded-xl bg-white px-4 py-3 text-sm text-pine ring-1 ring-line/60" data-testid="gift-waiting" role="status">
+            <span className="font-semibold">You&apos;re in!</span> We&apos;ll show you your person as soon as 1 more person joins. We&apos;ll let you know by email or text.
+          </p>
         ) : (
           v2?.instant && !v2.closed && eligible && !v2.excluded ? (
             <button
@@ -476,8 +562,12 @@ export function GiftSection({
           >
             <span className="min-w-0 flex-1">
               <span className="block text-[15px] font-semibold text-pine">{joined ? `You're in the ${word}` : `Join the ${word}`}</span>
-              <span className="block text-xs text-muted">
-                {v2
+              <span className="block text-xs text-muted" data-testid="gift-join-status">
+                {v2?.v611
+                  ? joined
+                    ? `${v2.people} ${v2.people === 1 ? "person is" : "people are"} in so far.${v2.added_by_host ? ` ${host === "Your host" ? "Your host" : host} added you. Untick if you'd rather not.` : ""}`
+                    : `You're not in the ${word}. You can join any time before ${v2.join_by ? monthDay(addDays(v2.join_by, 1)) : "the party"}.`
+                  : v2
                   ? `${v2.people} ${v2.people === 1 ? "person is" : "people are"} in so far.${v2.join_by ? ` Join by ${monthDay(v2.join_by)}.` : ""}${joined && v2.added_by_host ? ` ${host === "Your host" ? "Your host" : host} added you. Untick if you'd rather not.` : ""}`
                   : gift.participants > 0
                     ? `${gift.participants} ${gift.participants === 1 ? "person has" : "people have"} joined. ${host} draws names soon.`
@@ -488,7 +578,14 @@ export function GiftSection({
               <span className={`absolute top-0.5 left-0.5 h-6 w-6 rounded-full bg-white shadow transition ${joined ? "translate-x-5" : ""}`} />
             </span>
           </button>
-          {joined && (
+          {joined && v2?.v611 ? (
+            <p className="mt-3 rounded-xl bg-white px-4 py-3 text-sm text-pine ring-1 ring-line/60" data-testid="gift-waiting" role="status">
+              <span className="font-semibold">You&apos;re in!</span>{" "}
+              {(v2.need ?? 0) > 0
+                ? `We'll show you your person as soon as ${v2.need} more ${v2.need === 1 ? "person joins" : "people join"}. We'll let you know by email or text.`
+                : "Finding your person…"}
+            </p>
+          ) : joined && (
             <p className="mt-3 text-xs text-muted">
               {v2
                 ? v2.closed || gift.drawn
@@ -511,7 +608,9 @@ export function GiftSection({
       ) : shop && rsvpStatus !== "declined" && !gift.locked ? (
         <AmazonIdeas shop={shop} hostFirst={hostFirstName(hostName)} budget={gift.budget} currency={gift.currency} />
       ) : null}
-      {joined && askAddress ? <ShippingForm token={token} initial={gift.shipping_address} hint={addressHint} /> : null}
+      {joined && askAddress ? (
+        v2?.v611 ? <AddressBlock token={token} santa={santa} /> : <ShippingForm token={token} initial={gift.shipping_address} hint={addressHint} />
+      ) : null}
     </section>
   );
 }

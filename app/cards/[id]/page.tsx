@@ -53,6 +53,7 @@ import {
   quickGroupsFrom,
 } from "@/lib/v67-server";
 import { ShareLinkPanel } from "@/components/share-link-panel";
+import { ShowMeHow } from "@/components/show-me-how";
 import { HostNameForm } from "@/components/host-name-form";
 import { ShareRequests } from "@/components/share-requests";
 import { loadActivity } from "@/lib/activity";
@@ -115,6 +116,7 @@ type GuestRow = {
 const NOTICES: Record<string, { text: string; tone: "success" | "error" }> = {
   created: { text: "Card created. Now share each guest's link.", tone: "success" },
   saved: { text: "Changes saved", tone: "success" },
+  own_invite_failed: { text: "Your own invitation needs the site's latest update (migration 014).", tone: "error" },
   removed: { text: "Guest removed", tone: "success" },
   types_failed: {
     text: "Card created, but the invite types couldn't be saved. Open Edit to set them up.",
@@ -283,6 +285,10 @@ async function CardDetail({ params, searchParams }: PageProps) {
     (g) => ({ id: g.id, name: g.name, members: (g.gift_group_members ?? []).map((m) => m.invitation_id) }),
   );
   const giftProgress = (progressRes.data ?? null) as GiftV2Progress | null;
+  const smsReadyForCard = smsConfigured();
+  // v6.11 (migration 014): the host's own invitation, if made. Ignored on an older database.
+  const ownRes = await supabase.from("invitations").select("id, gift_opt_in").eq("card_id", id).eq("is_host", true).maybeSingle<{ id: string; gift_opt_in: boolean }>();
+  const ownInvite = ownRes.error ? undefined : (ownRes.data ?? undefined);
   const inPerson = card.in_person ?? true;
   const opens = opensMinutes(card.virtual_opens_minutes);
   const videoReady = isLiveConfigured();
@@ -291,7 +297,8 @@ async function CardDetail({ params, searchParams }: PageProps) {
 
   // Short links use the public site URL (NEXT_PUBLIC_SITE_URL) so copied links never point at a preview host.
   const shareBase = (await shareOrigin()).replace(/\/$/, "");
-  const guests = guestsRes.data ?? [];
+  // v6.11: the host's own invitation reads "Daniel (you)" in the guest list.
+  const guests = (guestsRes.data ?? []).map((g) => (ownInvite && g.id === ownInvite.id ? { ...g, recipient_name: g.recipient_name + " (you)" } : g));
   const invitedContactIds = new Set(guests.map((g) => g.contact_id));
   const availableContacts = contactsRes.contacts.filter(
     (contact) => !invitedContactIds.has(contact.id),
@@ -441,6 +448,26 @@ async function CardDetail({ params, searchParams }: PageProps) {
       {/* On party day the Today card is the next step, so the bar steps aside. */}
       {!(todayInZone === card.party_date && partyWin) && <NextStepBar step={step} />}
 
+      {/* v6.11: the host is a guest at their own party too. */}
+      <section className="mb-6 flex flex-wrap items-center gap-3 rounded-2xl bg-parchment/60 px-4 py-3 ring-1 ring-gold/30" data-testid="own-invitation" aria-label="Your own invitation">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-berry text-cream">
+          <Icon name="envelope" className="h-4 w-4" />
+        </span>
+        <p className="min-w-0 flex-1 text-sm">
+          <span className="block font-semibold text-pine">Your own invitation</span>
+          <span className="text-muted">
+            {ownInvite
+              ? (ownInvite.gift_opt_in ? `You're in the ${giftWord}. ` : "") + "Reply, make a wish and see who you're shopping for, like your guests."
+              : offers.secret_santa
+                ? `You're part of the party and the ${giftWord}. Make a wish and see your person, like your guests.`
+                : "See your party exactly as your guests do, and reply for yourself."}
+          </span>
+        </p>
+        <a href={`/cards/${card.id}/me`} className="btn btn-sm btn-outline" data-testid="open-own-invitation">
+          Open my invitation
+        </a>
+      </section>
+
       {todayInZone === card.party_date && partyWin && (
         <div className="mb-6">
           <HostTodayCard
@@ -460,8 +487,10 @@ async function CardDetail({ params, searchParams }: PageProps) {
             sharedCount={sharedItems.length}
             morningEmail={morningEmail}
             santaMoment={cat.santaTracker === true && (card.party_date ?? "").endsWith("-12-24")}
+            moments={card.live_room_enabled && inPerson ? cardMoments : []}
+            startTime={card.party_time}
           />
-          {extras && card.live_room_enabled && <MomentsToday moments={cardMoments} pickers={pickersByKey} />}
+          {extras && card.live_room_enabled && inPerson && <MomentsToday moments={cardMoments} pickers={pickersByKey} />}
         </div>
       )}
 
@@ -731,8 +760,8 @@ async function CardDetail({ params, searchParams }: PageProps) {
         </div>
       </div>
 
-      {/* v6.9: drop-in moments (migration 012) */}
-      {extras && card.live_room_enabled && (
+      {/* v6.9: drop-in moments (migration 012). v6.11: for an in-person party with a call only. */}
+      {extras && card.live_room_enabled && inPerson && (
         <div className="mt-6">
           <MomentsHostPanel cardId={card.id} rows={extras.moments} pickers={pickersByKey} phone={dialinFor(extras.dialin_code)} />
         </div>
@@ -786,6 +815,8 @@ async function CardDetail({ params, searchParams }: PageProps) {
             emailReady={mailReady}
             santaWord={giftWord}
             today={todayInZone}
+            partyDate={card.party_date}
+            textReady={smsReadyForCard}
           />
         </div>
       )}
@@ -804,6 +835,9 @@ async function CardDetail({ params, searchParams }: PageProps) {
       )}
 
       {/* v6.4: one shareable invite link + "add me" requests */}
+      <p className="-mb-3 text-right">
+        <ShowMeHow part="invite" />
+      </p>
       <ShareLinkPanel
         needsName={hostInfo.neutral}
         cardId={card.id}

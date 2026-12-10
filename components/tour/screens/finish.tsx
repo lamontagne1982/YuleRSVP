@@ -16,10 +16,10 @@ export function FinishScreen({ act }: ScreenProps) {
       <div className="relative motion-safe:animate-rise-in">
         <Logo tone="light" size="xl" />
         <h2 className="mt-8 font-display text-3xl leading-tight font-semibold sm:text-4xl">
-          That&apos;s the whole flow.
+          That&apos;s the whole party.
         </h2>
         <p className="mt-3 text-lg text-cream/75">
-          Easy enough that anyone can do it.
+          About an hour saved, and nobody was left out.
         </p>
         <div className="mt-9 flex flex-col items-center gap-4">
           <Link href="/login" className="btn btn-lg btn-gold" data-tour-exit="">

@@ -74,6 +74,8 @@ export type CardFormValues = {
   gift_v2?: string;
   ss_handoff?: string;
   ss_join_by?: string;
+  /** v6.11 (migration 014): one date that closes replies and joining the gift exchange. Empty = the party date. */
+  reply_by?: string;
   ss_everyone_in?: boolean;
   ss_auto_draw?: boolean;
   ss_hold_for_review?: boolean;

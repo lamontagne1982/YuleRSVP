@@ -39,7 +39,15 @@ export function InviteCard({
   shop = null,
   extras = null,
   dialin = null,
+  replyBy = null,
+  repliesClosed = false,
+  isHost = false,
 }: {
+  /** v6.11: replies close after this day (null: open until the party). */
+  replyBy?: string | null;
+  repliesClosed?: boolean;
+  /** v6.11: this is the host's own invitation. */
+  isHost?: boolean;
   /** v6.9 moments, grab bag status, dial-in (null before migration 012). */
   extras?: InviteExtras | null;
   /** v6.9 phone dial-in line (null unless the site has dial-in set up). */
@@ -60,7 +68,10 @@ export function InviteCard({
   const inPersonGuest = invite.in_person && invite.rsvp_status === "accepted" && invite.rsvp_mode !== "virtual";
   // v6.9: guests not staying for the whole party can drop in for the moments they picked.
   const moments = extras && invite.live_room_enabled ? momentsFor(extras.moments) : [];
-  const offerMoments = moments.length > 0 && !virtualGuest && !inPersonGuest;
+  // v6.11: moments belong to an in-person party with a call. Online guests (and anyone
+  // undecided) pick the moments they'll join; an online-only party has one start time.
+  const hybridParty = invite.party_in_person !== false && invite.live_room_enabled;
+  const offerMoments = moments.length > 0 && hybridParty && !inPersonGuest && invite.rsvp_status !== "declined";
   const dropIn = offerMoments && (extras?.my_moments.length ?? 0) > 0;
   const liveHref = virtualGuest || dropIn ? `/invite/${token}/live` : null;
   const gift = invite.gift;
@@ -129,6 +140,9 @@ export function InviteCard({
               checkHref={`/check?from=${encodeURIComponent(`/invite/${token}`)}`}
               address={address}
               canSwitchOnline={invite.live_room_enabled && invite.in_person}
+              moments={hybridParty ? moments : []}
+              startTime={invite.party_time}
+              whoQuery={liveHref ? "token=" + encodeURIComponent(token) : null}
             />
           )}
           <h1 className="text-center font-display text-3xl leading-snug font-semibold text-pine">{invite.greeting}</h1>
@@ -262,13 +276,22 @@ export function InviteCard({
               inPerson={invite.in_person}
               virtual={invite.live_room_enabled}
               partyInPerson={invite.party_in_person}
+              replyBy={replyBy}
+              closed={repliesClosed && !isHost}
             />
+            {invite.rsvp_status !== "pending" && !isHost && (
+              <p className="mt-3 text-center text-xs text-muted" data-testid="keep-invitations">
+                <a href={"/invitations?from=" + encodeURIComponent(token)} className="underline-offset-2 hover:text-pine hover:underline">
+                  Keep all your invitations in one place
+                </a>
+              </p>
+            )}
             {/* Optional text opt-in, right below the RSVP buttons (v6.3). */}
             <SmsOptIn token={token} initial={invite.sms} />
           </div>
 
           {offerMoments && extras && (
-            <DropInMoments token={token} moments={moments} initial={extras.my_moments} hostFirst={hostFirstName(invite.host_name)} dialin={dialin} />
+            <DropInMoments token={token} moments={moments} initial={extras.my_moments} hostFirst={hostFirstName(invite.host_name)} dialin={dialin} online={virtualGuest} />
           )}
 
           {gift.secret_santa && (

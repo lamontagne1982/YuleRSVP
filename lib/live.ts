@@ -150,3 +150,32 @@ export async function sendRoomMessage(room: string, topic: string, payload: Reco
     if (status !== 404) throw error;
   }
 }
+
+/* v6.11 party day: who's in the room now */
+
+export type RoomPerson = { name: string; phone: boolean; host: boolean; joinedAt: number };
+
+/** First names of everyone in the main room (phone callers marked), oldest first. Empty if nobody is in. */
+export async function roomPeople(room: string, hostPrefix: string): Promise<RoomPerson[]> {
+  try {
+    const list = await roomService().listParticipants(room);
+    return list
+      .map((p) => {
+        const phone = Number(p.kind) === 3; // ParticipantInfo_Kind.SIP
+        const raw = (p.name || "").trim();
+        const first = raw.split(/\s+/)[0]?.slice(0, 24) || "";
+        return {
+          name: phone ? (first && !/^\+?\d/.test(first) && !/phone/i.test(first) ? first : "A caller") : first || "A guest",
+          phone,
+          host: p.identity.startsWith(hostPrefix),
+          joinedAt: Number(p.joinedAt ?? 0) * 1000,
+        };
+      })
+      .filter((p) => p.name !== "Party")
+      .sort((a, b) => a.joinedAt - b.joinedAt);
+  } catch (error) {
+    const status = (error as { status?: number })?.status;
+    if (status === 404) return [];
+    throw error;
+  }
+}

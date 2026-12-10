@@ -10,6 +10,7 @@ import { MessagesScreen } from "@/components/tour/screens/messages";
 import { NewCardScreen } from "@/components/tour/screens/new-card";
 import { ShareConfirmScreen } from "@/components/tour/screens/share-confirm";
 import type { ScreenProps } from "@/components/tour/screens/screen-props";
+import { HostCheckScreen, JoeGiftScreen, LobbyScreen, OwnInviteScreen, PartyDayScreen, RecipeAddScreen, RoomScreen, ShopScreen, StoreScreen } from "@/components/tour/screens/v611";
 
 /**
  * Every screen a tour step can use, by id (TourScreen.id in lib/tour/types.ts).
@@ -26,6 +27,15 @@ export const SCREENS: Record<string, ComponentType<ScreenProps>> = {
   messages: MessagesScreen,
   shareConfirm: ShareConfirmScreen,
   finish: FinishScreen,
+  joeGift: JoeGiftScreen,
+  shop: ShopScreen,
+  store: StoreScreen,
+  hostCheck: HostCheckScreen,
+  ownInvite: OwnInviteScreen,
+  partyDay: PartyDayScreen,
+  lobby: LobbyScreen,
+  room: RoomScreen,
+  recipeAdd: RecipeAddScreen,
 };
 
 /**
@@ -44,4 +54,13 @@ export const SCREEN_BG: Record<string, string> = {
   messages: "bg-[#0e1f19]",
   shareConfirm: "bg-cream",
   finish: "bg-pine-950",
+  joeGift: "bg-pine-950",
+  shop: "bg-pine-950",
+  store: "bg-[#f6f7f9]",
+  hostCheck: "bg-cream-50",
+  ownInvite: "bg-pine-950",
+  partyDay: "bg-pine-950",
+  lobby: "bg-pine-950",
+  room: "bg-pine-950",
+  recipeAdd: "bg-cream-50",
 };

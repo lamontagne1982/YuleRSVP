@@ -51,6 +51,11 @@ export function santaSms(token: string): string {
   return `Your Secret Santa match is ready! View details: ${smsInviteLink(token)} Reply STOP to opt out.`;
 }
 
+/** 5. v6.11: host-triggered "Remind people to shop" (still needs to buy a gift). */
+export function shopSms(token: string): string {
+  return `Reminder: your party gift. Gift ideas and details: ${smsInviteLink(token)} Reply STOP to opt out.`;
+}
+
 /** "19:00" / "19:00:00" -> "7pm", "19:30" -> "7:30pm", "00:15" -> "12:15am". Null if unparseable. */
 export function smsTime(partyTime: string | null | undefined): string | null {
   const m = /^(\d{1,2}):(\d{2})/.exec(partyTime ?? "");
