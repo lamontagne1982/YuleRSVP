@@ -336,3 +336,47 @@ export function FloralsArt({ className }: SceneProps) {
     </Scene>
   );
 }
+
+/** v6.13 Easter: painted eggs in a basket, with a little bunny peeking over. */
+export function EasterEggsArt({ className }: SceneProps) {
+  const eggs = [
+    { x: 64, y: 128, c: "#f4a7b9", s: "#ffffff" },
+    { x: 90, y: 122, c: "#a9d6f5", s: "#f6d77a" },
+    { x: 116, y: 124, c: "#f6d77a", s: "#8a6bb8" },
+    { x: 140, y: 130, c: "#b9e3a8", s: "#ffffff" },
+  ];
+  return (
+    <Scene label="Painted Easter eggs in a basket, with a bunny peeking over" className={className}>
+      <defs>
+        <linearGradient id="dz-ea-bg" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#eef6ff" />
+          <stop offset="1" stopColor="#f3f8e8" />
+        </linearGradient>
+      </defs>
+      <rect width="200" height="200" rx="16" fill="url(#dz-ea-bg)" />
+      <ellipse cx="100" cy="182" rx="96" ry="22" fill="#b9d99a" />
+      {/* bunny */}
+      <ellipse cx="84" cy="52" rx="7" ry="24" fill="#ffffff" stroke="#e7dfe8" />
+      <ellipse cx="84" cy="54" rx="3.5" ry="17" fill="#f7c6d2" />
+      <ellipse cx="114" cy="50" rx="7" ry="24" fill="#ffffff" stroke="#e7dfe8" transform="rotate(12 114 50)" />
+      <ellipse cx="114" cy="52" rx="3.5" ry="17" fill="#f7c6d2" transform="rotate(12 114 52)" />
+      <circle cx="99" cy="92" r="24" fill="#ffffff" stroke="#e7dfe8" />
+      <circle cx="91" cy="88" r="2.6" fill="#3b2b3b" />
+      <circle cx="107" cy="88" r="2.6" fill="#3b2b3b" />
+      <ellipse cx="99" cy="96" rx="3.2" ry="2.4" fill="#f29bb0" />
+      {/* basket */}
+      <path d="M40 120 Q100 70 160 120" stroke="#b9854d" strokeWidth="5" fill="none" />
+      {eggs.map((e, i) => (
+        <g key={i} transform={"rotate(" + (i - 1.5) * 9 + " " + e.x + " " + e.y + ")"}>
+          <ellipse cx={e.x} cy={e.y} rx="13" ry="17" fill={e.c} />
+          <path d={"M" + (e.x - 12) + " " + e.y + " q6 -5 12 0 t12 0"} stroke={e.s} strokeWidth="2.4" fill="none" />
+        </g>
+      ))}
+      <path d="M36 128 H164 L152 170 Q100 180 48 170 Z" fill="#d9a466" stroke="#b9854d" strokeWidth="2" />
+      <path d="M44 142 H156 M48 156 H152" stroke="#b9854d" strokeWidth="2" opacity="0.7" />
+      <text x="100" y="30" textAnchor="middle" fontFamily="Georgia, serif" fontStyle="italic" fontSize="15" fill="#6f8f4e">
+        Happy Easter
+      </text>
+    </Scene>
+  );
+}

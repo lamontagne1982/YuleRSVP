@@ -246,6 +246,10 @@ export type TourData = {
   linkCopied?: boolean;
   /** v6.12: the gift Joe opened at the store (a wish or a catalog idea). */
   pickedIdea?: string;
+  /** v6.13: how Joe gets into the video party: the email link, the registered reminder text's link, or his landline. */
+  joinWay?: "email" | "text" | "phone";
+  /** v6.13: the occasion (picks the holiday tracker: Santa for Christmas, the Easter Bunny for Easter). */
+  occasion?: "christmas" | "easter";
 };
 
 export type TourDefinition = {

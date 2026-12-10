@@ -105,3 +105,13 @@ Next splits everything per route, so nothing ships on other pages.
 
 - Screenshots are in `/workspace/yulersvp/screens-santa/`.
 - Scripts are in `/workspace/yulersvp/santa-shots/`. `rebuild.sh` copies into `verify-santa`, runs type checks and a build, and restarts on :3200. `shoot.js` takes the screenshots, and `interact.js` runs the no-WebGL and interaction checks.
+
+## v6.13: trackers by occasion, and the Easter Bunny
+
+- `lib/occasions.ts`: each category has `tracker: "santa" | "bunny" | null` (`trackerOf(category)`). Christmas has "santa",
+  the new **easter** category has "bunny", and everything else has none, so no tracker tab appears for them.
+- `components/santa/three/bunny.ts`: `buildBunny()` follows the same contract as the sleigh team (a group plus `update(t)`):
+  a low-poly hopping bunny with a basket of painted eggs. `globe-scene.tsx` and `flat-map.tsx` take `figure="santa" | "bunny"`.
+- `room-globe.tsx` takes `tracker`; the bunny says "eggs delivered" and "Filling the egg basket…", and never uses
+  the Christmas Eve live mode (`clockFarSide(..., { noLive: true })`). Position is the same far-side-of-the-Earth rule.
+- In the video room the tracker shares the side panel with the recipe (tabs), at width `var(--side-w)`; tiles move aside.

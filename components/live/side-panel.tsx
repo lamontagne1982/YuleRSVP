@@ -59,7 +59,7 @@ export function SidePanel({
   return (
     <aside
       aria-label={tab === "chat" ? "Chat" : "People"}
-      className="absolute inset-x-0 bottom-0 z-50 flex h-[72dvh] flex-col rounded-t-3xl bg-pine-950/95 text-cream shadow-[0_-20px_60px_-20px_rgb(0_0_0/0.9)] ring-1 ring-white/10 backdrop-blur-xl motion-safe:animate-toast-in sm:inset-y-3 sm:right-3 sm:left-auto sm:h-auto sm:w-[22rem] sm:rounded-3xl"
+      className="absolute inset-x-0 bottom-0 z-50 flex h-[56dvh] flex-col rounded-t-3xl bg-pine-950/95 text-cream shadow-[0_-20px_60px_-20px_rgb(0_0_0/0.9)] ring-1 ring-white/10 backdrop-blur-xl motion-safe:animate-toast-in sm:inset-y-3 sm:right-3 sm:left-auto sm:h-auto sm:w-[22rem] sm:rounded-3xl"
     >
       <div className="flex items-center gap-1 border-b border-white/10 p-2">
         {(["chat", "people"] as const).map((t) => (

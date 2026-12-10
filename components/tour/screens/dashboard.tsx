@@ -32,6 +32,8 @@ export function DashboardScreen({ data, act, props }: ScreenProps) {
   const variant = (props.variant as string) ?? "new";
   const fresh = variant === "new";
   const week = variant === "week";
+  // v6.13: party day: the card says it's today, so the host opens it from here.
+  const today = variant === "party";
   const replies = fresh ? [] : guestReplies(data);
   const overall = tallyOf(replies.map((r) => r.reply));
   const repliedCount = overall.total - overall.pending;
@@ -126,7 +128,7 @@ export function DashboardScreen({ data, act, props }: ScreenProps) {
       active="Dashboard"
       eyebrow="Dashboard"
       title={`Welcome back, ${data.hostName}`}
-      subtitle={week ? "A week to go. Here's how your party is doing." : "Here's how your invitations are doing."}
+      subtitle={today ? "It's party day! Open your card to get everything ready." : week ? "A week to go. Here's how your party is doing." : "Here's how your invitations are doing."}
       actions={
         <a
           href={site("/cards/new")}
@@ -284,6 +286,11 @@ export function DashboardScreen({ data, act, props }: ScreenProps) {
                     />
                     <WhenText date={data.date} time={data.time || null} />
                   </p>
+                  {today && (
+                    <p className="mt-2 inline-flex w-fit items-center gap-1.5 rounded-full bg-gold/25 px-2.5 py-0.5 text-xs font-semibold text-pine" data-tour="card-today-badge">
+                      <Icon name="calendar" className="h-3.5 w-3.5" /> Today · the party starts at {data.time ? (Number(data.time.slice(0, 2)) % 12 || 12) + ":" + data.time.slice(3, 5) + (Number(data.time.slice(0, 2)) < 12 ? " AM" : " PM") : "party time"}
+                    </p>
+                  )}
                   {week && data.secretSanta && (
                     <p className="mt-2 inline-flex w-fit items-center gap-1.5 rounded-full bg-berry/10 px-2.5 py-0.5 text-xs font-semibold text-berry" data-tour="card-gift-badge">
                       <Icon name="gift" className="h-3.5 w-3.5" /> 4 still need a gift

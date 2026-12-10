@@ -18,6 +18,7 @@ import { amountParts, recipeFromHtml, tidySteps } from "@/lib/recipe-import";
 import { RecipePreview } from "@/components/recipe-preview";
 import { featuredGuest, giftRecipient, shortName } from "@/lib/tour/helpers";
 import type { TourData } from "@/lib/tour/types";
+import { TOUR_DIALIN } from "@/lib/tour/dialin";
 import type { ScreenProps } from "@/components/tour/screens/screen-props";
 
 /**
@@ -49,7 +50,7 @@ export const PEOPLE_IN: WhoPerson[] = [
   { name: "Chris" },
 ];
 
-function useToast() {
+export function useToast() {
   const [toast, setToast] = useState<{ m: string; n: number } | null>(null);
   useEffect(() => {
     if (!toast) return;
@@ -67,7 +68,7 @@ function useToast() {
   return { say, node };
 }
 
-function useLater() {
+export function useLater() {
   const timers = useRef<number[]>([]);
   useEffect(() => () => timers.current.forEach((t) => window.clearTimeout(t)), []);
   return (fn: () => void, ms: number) => {
@@ -75,7 +76,7 @@ function useLater() {
   };
 }
 
-function partyDay(d: TourData) {
+export function partyDay(d: TourData) {
   try {
     return new Date(d.date + "T12:00:00").toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
   } catch {
@@ -88,15 +89,15 @@ export const timeLabel = (hhmm: string) => {
   return ((h + 11) % 12) + 1 + ":" + String(m || 0).padStart(2, "0") + (h < 12 ? " AM" : " PM");
 };
 /** The party's start plus some minutes, as "7:00 PM". */
-const plus = (hhmm: string, minutes: number) => {
+export const plus = (hhmm: string, minutes: number) => {
   const [h, m] = hhmm.split(":").map(Number);
   const t = (h || 18) * 60 + (m || 0) + minutes;
   return timeLabel(String(Math.floor(t / 60) % 24).padStart(2, "0") + ":" + String(t % 60).padStart(2, "0"));
 };
 
 /** The invitation page around a section (same backdrop and card as the real invitation). */
-function InviteFrame({ data, children, status }: { data: TourData; children: React.ReactNode; status?: string }) {
-  const g = featuredGuest(data);
+export function InviteFrame({ data, children, status, who }: { data: TourData; children: React.ReactNode; status?: string; who?: string }) {
+  const g = who ? { name: who } : featuredGuest(data);
   return (
     <div className="min-h-[calc(100dvh-52px)] bg-pine-950 px-4 py-8 sm:py-12">
       <div className="mx-auto w-full max-w-xl overflow-hidden rounded-[1.75rem] bg-cream p-1.5 text-pine shadow-[0_40px_80px_-30px_rgb(0_0_0/0.55)] ring-1 ring-gold/50">
@@ -421,7 +422,7 @@ const NEED_BUY = ["Chris", "Sam", "Grandma Rose", "Linda"];
  * v6.12: the host's card page inside the real signed-in frame (nav with the page you're on,
  * "Your cards" above the card title), so every host step shows where you are.
  */
-function HostFrame({ data, children }: { data: TourData; children: React.ReactNode }) {
+export function HostFrame({ data, children }: { data: TourData; children: React.ReactNode }) {
   return (
     <TourHostShell
       hostName={data.hostName}
@@ -512,10 +513,25 @@ export function OwnInviteScreen({ data }: ScreenProps) {
   );
 }
 
+/** v6.13: the invitation's phone line, word for word as the real one (PhoneLine in drop-in-moments.tsx). */
+export function TourPhoneLine({ dark = false }: { dark?: boolean }) {
+  return (
+    <p className={"relative flex items-start gap-2 rounded-2xl px-4 py-3 text-sm ring-1 " + (dark ? "bg-white/[0.08] text-cream ring-white/15" : "bg-white text-pine ring-line/60")} data-tour="dialin-line" data-testid="dialin-line">
+      <Icon name="phone" className={"mt-0.5 h-4 w-4 shrink-0 " + (dark ? "text-gold-300" : "text-frost")} />
+      <span>
+        Prefer the phone? Call <span className={"font-semibold whitespace-nowrap " + (dark ? "text-gold-300" : "text-berry")}>{TOUR_DIALIN.display}</span> and enter{" "}
+        <strong className="font-semibold tracking-wide">{TOUR_DIALIN.code}</strong>.
+      </span>
+    </p>
+  );
+}
+
 export function PartyDayScreen({ data, act, props }: ScreenProps) {
   const host = props.host === true;
+  const who = typeof props.who === "string" ? props.who : undefined;
+  const bunny = data.occasion === "easter";
   const online = props.online === true || !data.inPerson;
-  const joeOnline = data.joeOnline || online;
+  const joeOnline = data.joeOnline || online || Boolean(who);
   const next = online
     ? { label: "The party", at: 0, live: false, inMs: 25 * 60_000 }
     : { label: "Gift exchange", at: 0, live: false, inMs: 25 * 60_000 };
@@ -545,10 +561,10 @@ export function PartyDayScreen({ data, act, props }: ScreenProps) {
           <p className="mt-2 text-xs text-cream/60">Running late or snowed in? You can join on the video call instead.</p>
         </div>
       )}
-      {(host || joeOnline) && !online && <p className="relative mt-3 text-center text-xs text-cream/60">No camera? Call 1-555-0100 and enter 4821 to join by phone.</p>}
+      {(host || joeOnline) && data.virtual && <div className="relative mt-3"><TourPhoneLine dark /></div>}
     </div>
   );
-  if (!host) return <InviteFrame data={data} status={online || joeOnline ? "✓ You're joining online" : "✓ You're coming in person"}>{panel}</InviteFrame>;
+  if (!host) return <InviteFrame data={data} who={who} status={who ? "✓ You're joining online" : online || joeOnline ? "✓ You're joining online" : "✓ You're coming in person"}>{panel}</InviteFrame>;
   const opted = data.smsOptIn ? 2 : 1;
   return (
     <HostFrame data={data}>
@@ -573,9 +589,9 @@ export function PartyDayScreen({ data, act, props }: ScreenProps) {
           <ul className="mt-2 divide-y divide-line/50 text-sm">
             <li className="flex justify-between gap-3 py-2"><span>Hello and welcome, {timeLabel(start)}</span><span className="text-muted">3 · Grandma, Joe, Maya</span></li>
             <li className="flex justify-between gap-3 py-2"><span>Gift exchange, {plus(start, 60)}</span><span className="text-muted">5 · Grandma, Joe, Maya, Linda, Chris</span></li>
-            <li className="flex justify-between gap-3 py-2"><span>Where&apos;s Santa?, {plus(start, 90)}</span><span className="text-muted">2 · Grandma, Joe</span></li>
+            <li className="flex justify-between gap-3 py-2"><span>{bunny ? "Where's the Easter Bunny?" : "Where's Santa?"}, {plus(start, 90)}</span><span className="text-muted">2 · Grandma, Joe</span></li>
           </ul>
-          <p className="mt-2 text-xs text-muted">You can join from your phone too: call 1-555-0100 and enter 4821.</p>
+          <p className="mt-2 text-xs text-muted" data-tour="host-dialin">Phone dial-in for anyone without a camera: call {TOUR_DIALIN.display} and enter {TOUR_DIALIN.code}. It&apos;s on every online guest&apos;s invitation.</p>
         </section>
       )}
     </HostFrame>
@@ -614,7 +630,7 @@ export function LobbyScreen({ data, act }: ScreenProps) {
 
 type Tile = { name: string; phone?: boolean; host?: boolean; you?: boolean };
 
-const RECIPE = {
+export const RECIPE = {
   title: "Grandma's gingerbread",
   ingredients: ["3 cups flour", "1 cup molasses", "2 tsp ginger", "1 tsp cinnamon", "1/2 cup butter", "1 egg"],
   steps: [
@@ -627,31 +643,48 @@ const RECIPE = {
   ],
 };
 
+/**
+ * The room's modes (one RoomScreen stays on screen between steps):
+ * - arrive / moment: arrivals, then the gift-exchange celebration
+ * - cook / cookHost: the baking moment starts and the recipe opens by itself in the side panel
+ * - santa: the same side panel, switched to "Where's Santa?" (v6.13: a toggle, not a second overlay)
+ * - bunny: an Easter party: the panel shows the Easter Bunny (refresher)
+ * - doc / docJoe: "Show my recipe page as-is": the host turns pages and zooms; everyone follows
+ * - phoneArrive: someone calls in from a landline and shows up as a phone tile
+ * The side panel never covers a face: tiles reflow beside it (laptop and desktop) or into a
+ * strip above it (phone), and it ends above the tour's subtitle bar.
+ */
+type RoomMode = "arrive" | "moment" | "santa" | "cook" | "cookHost" | "bunny" | "doc" | "docJoe" | "phoneArrive";
+
 export function RoomScreen({ data, act, props, settled = true }: ScreenProps) {
-  const mode = (props.mode as "arrive" | "moment" | "santa" | "cook" | "cookHost") ?? "arrive";
-  const hostView = mode === "cookHost" || props.host === true || !data.joeOnline;
+  const mode = (props.mode as RoomMode) ?? "arrive";
+  const caller = (props.caller as string) ?? "Grandma Rose";
+  const joePhone = data.joinWay === "phone" && data.joeOnline;
+  const hostView = mode === "cookHost" || mode === "doc" || mode === "phoneArrive" || mode === "bunny" || props.host === true || !data.joeOnline || joePhone;
   const later = useLater();
   const { say, node } = useToast();
   const g = featuredGuest(data);
-  const [arrived, setArrived] = useState(mode !== "arrive");
+  const [arrived, setArrived] = useState(mode !== "arrive" && mode !== "phoneArrive");
   const [celebrate, setCelebrate] = useState<number | null>(null);
-  const [santa, setSanta] = useState(false);
+  const [tab, setTab] = useState<"cook" | "tracker">(mode === "bunny" ? "tracker" : "cook");
   const [ready, setReady] = useState<null | "ready" | "wait">(null);
   const [big, setBig] = useState(false);
   const [step, setStep] = useState(1);
   const [counts, setCounts] = useState({ ready: 3, wait: 1 });
+  const [doc, setDoc] = useState({ page: mode === "docJoe" ? 2 : 1, zoom: mode === "docJoe" ? 1.5 : 1, y: mode === "docJoe" ? 0.12 : 0 });
+  const [panelOpen, setPanelOpen] = useState(mode !== "arrive" && mode !== "moment" && mode !== "phoneArrive" && mode !== "bunny");
   // v6.12: arrivals and the celebration start once the transition card is gone, so they're seen.
   const started = useRef<string | null>(null);
   useEffect(() => {
     if (!settled || started.current === mode) return;
     started.current = mode;
-    if (mode === "arrive") {
+    if (mode === "arrive" || mode === "phoneArrive") {
       later(() => {
         setArrived(true);
-        say("Grandma Rose just joined by phone");
+        say((mode === "phoneArrive" ? caller : joePhone ? "Uncle Joe" : "Grandma Rose") + " just joined by phone");
       }, 1400);
-      later(() => say("Maya just arrived"), 4200);
-      later(() => act({ on: "event", target: "arrived" }), 5600);
+      if (mode === "arrive") later(() => say("Maya just arrived"), 4200);
+      later(() => act({ on: "event", target: "arrived" }), mode === "arrive" ? 5600 : 3400);
     }
     if (mode === "moment") {
       later(() => {
@@ -660,103 +693,250 @@ export function RoomScreen({ data, act, props, settled = true }: ScreenProps) {
       }, 1200);
       later(() => act({ on: "event", target: "celebrated" }), 5600);
     }
+    if (mode === "cook" || mode === "doc") {
+      // The baking moment opens the recipe by itself, in the one side panel.
+      later(() => {
+        setTab("cook");
+        setPanelOpen(true);
+        say(data.hostName + " started the baking moment");
+      }, 0);
+    }
     if (mode === "cookHost") later(() => setCounts({ ready: 4, wait: 1 }), 2200);
+    if (mode === "docJoe") later(() => say("Following " + data.hostName), 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per mode (the room stays on screen between steps)
   }, [mode, settled]);
+  const phoneTile = (name: string) => ({ name, phone: true });
   const tiles: Tile[] = [
     { name: data.hostName + "'s living room", host: true },
-    ...(arrived ? [{ name: "Grandma Rose", phone: true }] : []),
+    ...(arrived || mode === "arrive" ? [] : []),
+    ...(mode === "phoneArrive"
+      ? [...(caller === "Grandma Rose" ? [] : [phoneTile("Grandma Rose")]), ...(arrived ? [phoneTile(caller)] : [])]
+      : arrived
+        ? [phoneTile("Grandma Rose"), ...(joePhone ? [phoneTile("Uncle Joe")] : [])]
+        : []),
     { name: "Aunt Linda" },
     ...(mode !== "arrive" || arrived ? [{ name: "Maya Chen" }] : []),
     { name: "Chris Rivera" },
     hostView ? { name: data.hostName, host: true, you: true } : { name: g?.name ?? "You", you: true },
   ];
-  const cook = mode === "cook" || mode === "cookHost";
+  const phones = tiles.filter((t) => t.phone).length;
+  const bunny = mode === "bunny" || data.occasion === "easter";
+  const isDoc = mode === "doc" || mode === "docJoe";
+  const hasRecipe = mode !== "bunny";
+  const open = panelOpen;
+  const trackerBtn = bunny ? "🐰 Where's the Easter Bunny?" : "🎅 Where's Santa?";
   return (
-    <div className="relative min-h-[calc(100dvh-52px)] overflow-hidden bg-pine-950 text-cream" data-testid="tour-room">
+    <div className="relative min-h-[calc(100dvh-52px)] overflow-hidden bg-pine-950 text-cream" data-testid="tour-room" style={{ "--tp-w": "min(44vw,34rem)" } as React.CSSProperties}>
       {node}
       {/* The celebration belongs to the gift-exchange step only (no banner over later steps). */}
       {celebrate && mode === "moment" && <MomentCelebration key={celebrate} label="Gift exchange" />}
       <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-2.5">
         <p className="truncate font-display text-lg font-semibold">{data.title}</p>
-        <p className="shrink-0 rounded-full bg-white/10 px-3 py-1 text-xs">{tiles.length} here · 1 by phone</p>
+        <p className="shrink-0 rounded-full bg-white/10 px-3 py-1 text-xs">
+          {tiles.length} here{phones ? " · " + phones + " by phone" : ""}
+        </p>
       </div>
-      <div className={"grid gap-2 p-3 " + (cook ? "sm:grid-cols-2 lg:w-[calc(100%-31rem)] lg:grid-cols-2" : "grid-cols-2 sm:grid-cols-3")} data-tour="room-grid">
+      <div
+        className={
+          open
+            ? "flex gap-2 overflow-x-auto p-2 sm:grid sm:w-[calc(100%-var(--tp-w)-1.5rem)] sm:grid-cols-2 sm:gap-2 sm:overflow-visible sm:p-3 lg:grid-cols-3"
+            : "grid grid-cols-2 gap-2 p-3 sm:grid-cols-3"
+        }
+        data-tour="room-grid"
+      >
         {tiles.map((t) => (
-          <div key={t.name} className={"relative flex aspect-video items-center justify-center rounded-2xl ring-1 " + (t.phone ? "bg-[#1c3a2e] ring-gold/40 arrive-toast" : "bg-[radial-gradient(ellipse_at_center,#2d5c45,#0d231a)] ring-white/10")} data-tour={t.phone ? "phone-tile" : undefined}>
+          <div
+            key={t.name}
+            className={
+              "relative flex aspect-video items-center justify-center rounded-2xl ring-1 " +
+              (open ? "w-36 shrink-0 sm:w-auto " : "") +
+              (t.phone ? "bg-[#1c3a2e] ring-gold/40 arrive-toast" : "bg-[radial-gradient(ellipse_at_center,#2d5c45,#0d231a)] ring-white/10")
+            }
+            data-tour={t.phone ? (t.name === "Uncle Joe" || (mode === "phoneArrive" && t.name === caller) ? "phone-tile-new" : "phone-tile") : undefined}
+            data-testid="room-tile"
+          >
             {t.phone ? (
-              <span className="flex flex-col items-center gap-1 text-sm">
-                <span className="text-3xl" aria-hidden="true">☎</span>
-                Grandma Rose · on the phone
+              <span className={"flex flex-col items-center gap-1 " + (open ? "text-[11px]" : "text-sm")}>
+                <span className={open ? "text-xl" : "text-3xl"} aria-hidden="true">☎</span>
+                <span className={open ? "sr-only sm:not-sr-only" : ""}>{t.name} · on the phone</span>
               </span>
             ) : (
-              <Avatar name={t.name} className="h-14 w-14 text-lg" />
+              <Avatar name={t.name} className={open ? "h-9 w-9 text-sm sm:h-12 sm:w-12 sm:text-base" : "h-14 w-14 text-lg"} />
             )}
-            <span className="absolute bottom-2 left-2 rounded-full bg-black/45 px-2 py-0.5 text-xs">
+            <span className="absolute bottom-1.5 left-1.5 max-w-[calc(100%-0.75rem)] truncate rounded-full bg-black/45 px-2 py-0.5 text-[11px] sm:text-xs">
               {t.you ? "You" : t.name}
               {t.host && !t.you ? " · host" : ""}
             </span>
           </div>
         ))}
       </div>
-      {!cook && (
+      {!open && (
         <div className="flex flex-wrap justify-center gap-2 px-3 pb-6">
           <button type="button" className="btn btn-sm btn-outline-light">Mic</button>
           <button type="button" className="btn btn-sm btn-outline-light">Camera</button>
           <button type="button" className="btn btn-sm btn-outline-light">✋ Raise hand</button>
-          {data.secretSanta !== undefined && (
-            <button type="button" className="btn btn-sm btn-gold" onClick={() => { setSanta(true); act({ on: "event", target: "santa-open" }); }} data-tour="santa-open">
-              🎅 Where&apos;s Santa?
+          {(data.secretSanta !== undefined || bunny) && (
+            <button
+              type="button"
+              className="btn btn-sm btn-gold"
+              onClick={() => {
+                setTab("tracker");
+                setPanelOpen(true);
+                act({ on: "event", target: "santa-open" });
+              }}
+              data-tour="santa-open"
+            >
+              {trackerBtn}
             </button>
           )}
         </div>
       )}
-      {santa && !cook && (
-        <TourSantaPanel />
-      )}
-      {cook && (
-        <aside className="absolute inset-x-0 bottom-0 z-20 flex max-h-[70dvh] flex-col rounded-t-3xl bg-cream text-pine shadow-lift sm:inset-y-3 sm:right-3 sm:left-auto sm:max-h-none sm:w-[30rem] sm:rounded-3xl" data-tour="cook-panel">
-          <div className="flex items-center gap-2 border-b border-line/60 py-2 pr-2 pl-4">
-            <h2 className="min-w-0 flex-1 truncate font-display text-lg font-semibold">🍲 {RECIPE.title}</h2>
-            <button type="button" className="rounded-xl px-2 py-1.5 text-sm font-semibold text-muted hover:bg-parchment" onClick={() => { setBig((b) => !b); act({ on: "click", target: "cook-bigger" }); }} data-tour="cook-bigger">
-              {big ? "Smaller text" : "Make text bigger"}
-            </button>
-            <button type="button" className="rounded-xl px-2 py-1.5 text-sm font-semibold text-muted hover:bg-parchment" onClick={() => { say("The print window opens here"); act({ on: "click", target: "cook-print" }); }} data-tour="cook-print">
-              Print recipe
-            </button>
-          </div>
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
-            <span className="rounded-full bg-gold px-3 py-1 text-sm font-bold text-pine-950">
-              Step {step + 1} of {RECIPE.steps.length}
-              {hostView ? ", everyone follows you" : ", following " + data.hostName}
-            </span>
-            <p className={"mt-3 rounded-3xl bg-white p-5 font-display leading-snug ring-2 ring-gold shadow-[0_0_0_6px_rgb(244_201_93/0.25)] transition " + (big ? "text-[2.1rem]" : "text-2xl")} data-tour="cook-step">
-              {amountParts(RECIPE.steps[step]).map((p, i) => (p.amount ? <mark key={i} className="rounded bg-gold/35 px-1 text-pine-950">{p.text}</mark> : <span key={i}>{p.text}</span>))}
-            </p>
-            {hostView ? (
-              <>
-                <p className="mt-3 rounded-2xl bg-parchment px-4 py-2.5 text-base font-semibold" data-tour="cook-counts">
-                  👍 {counts.ready} ready · ✋ {counts.wait} need a minute
-                  <span className="block text-sm font-normal text-muted">Waiting on Grandma</span>
-                </p>
-                <div className="mt-4 grid grid-cols-2 gap-3">
-                  <button type="button" className="btn btn-outline min-h-14 text-lg" onClick={() => setStep((s) => Math.max(0, s - 1))}>Back</button>
-                  <button type="button" className="btn btn-pine min-h-14 text-lg" onClick={() => { setStep((s) => Math.min(RECIPE.steps.length - 1, s + 1)); setCounts({ ready: 0, wait: 0 }); act({ on: "click", target: "cook-next" }); }} data-tour="cook-next">Next</button>
-                </div>
-              </>
-            ) : (
-              <div className="mt-3 grid grid-cols-2 gap-3" data-tour="cook-react">
-                <button type="button" className={"btn min-h-12 text-base " + (ready === "ready" ? "btn-pine" : "btn-outline")} onClick={() => { setReady("ready"); act({ on: "click", target: "cook-ready" }); }} data-tour="cook-ready">👍 Ready</button>
-                <button type="button" className={"btn min-h-12 text-base " + (ready === "wait" ? "btn-pine" : "btn-outline")} onClick={() => { setReady("wait"); act({ on: "click", target: "cook-ready" }); }} data-tour="cook-wait">✋ Need a minute</button>
+      {open && (
+        <aside
+          className={
+            "absolute inset-x-2 top-[9.7rem] bottom-[calc(var(--yt-coach,0px)+1rem)] z-20 flex flex-col overflow-hidden rounded-3xl shadow-lift ring-1 sm:inset-x-auto sm:top-[3.6rem] sm:right-3 sm:bottom-[calc(var(--yt-coach,0px)+1.25rem)] sm:w-[var(--tp-w)] " +
+            (tab === "tracker" ? "bg-[#071a33] text-cream ring-white/10" : "bg-cream text-pine ring-gold/40")
+          }
+          data-tour="side-panel"
+          data-testid="tour-side-panel"
+        >
+          {hasRecipe && (
+            <div className={"flex shrink-0 gap-1 p-1.5 " + (tab === "tracker" ? "bg-black/30" : "bg-parchment")} role="tablist" aria-label="Side panel">
+              <button type="button" role="tab" aria-selected={tab === "cook"} className={"flex-1 rounded-xl px-2 py-1.5 text-sm font-semibold " + (tab === "cook" ? "bg-gold text-pine-950" : "opacity-75 hover:opacity-100")} onClick={() => setTab("cook")} data-tour="tab-cook">
+                🍲 Recipe
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === "tracker"}
+                className={"flex-1 rounded-xl px-2 py-1.5 text-sm font-semibold " + (tab === "tracker" ? "bg-gold text-pine-950" : "opacity-75 hover:opacity-100")}
+                onClick={() => {
+                  setTab("tracker");
+                  act({ on: "event", target: "santa-open" });
+                }}
+                data-tour="tab-santa"
+              >
+                {trackerBtn.replace("🎅 ", "🛷 ")}
+              </button>
+            </div>
+          )}
+          {tab === "tracker" ? (
+            <TourTrackerPanel bunny={bunny} />
+          ) : isDoc ? (
+            <TourDocViewer
+              view={doc}
+              host={mode === "doc"}
+              hostName={data.hostName}
+              onView={(v) => {
+                setDoc(v);
+                act({ on: "click", target: v.zoom !== doc.zoom ? "doc-zoom" : "doc-next" });
+              }}
+            />
+          ) : (
+            <>
+              <div className="flex shrink-0 items-center gap-2 border-b border-line/60 py-1.5 pr-2 pl-4">
+                <h2 className="min-w-0 flex-1 truncate font-display text-base font-semibold sm:text-lg">🍲 {RECIPE.title}</h2>
+                <button type="button" className="rounded-xl px-2 py-1.5 text-xs font-semibold text-muted hover:bg-parchment sm:text-sm" onClick={() => { setBig((b) => !b); act({ on: "click", target: "cook-bigger" }); }} data-tour="cook-bigger">
+                  {big ? "Smaller text" : "Bigger text"}
+                </button>
+                <button type="button" className="rounded-xl px-2 py-1.5 text-xs font-semibold text-muted hover:bg-parchment sm:text-sm" onClick={() => { say("The print window opens here"); act({ on: "click", target: "cook-print" }); }} data-tour="cook-print">
+                  Print
+                </button>
               </div>
-            )}
-            <details className="mt-4 rounded-2xl bg-white ring-1 ring-line/60">
-              <summary className="cursor-pointer px-4 py-3 font-semibold">Ingredients · {RECIPE.ingredients.length}</summary>
-              <ul className="px-4 pb-3 text-sm">{RECIPE.ingredients.map((i) => <li key={i}>{i}</li>)}</ul>
-            </details>
-          </div>
+              <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+                <span className="rounded-full bg-gold px-3 py-1 text-sm font-bold text-pine-950">
+                  Step {step + 1} of {RECIPE.steps.length}
+                  {hostView ? ", everyone follows you" : ", following " + data.hostName}
+                </span>
+                <p className={"mt-3 rounded-3xl bg-white p-4 font-display leading-snug ring-2 ring-gold shadow-[0_0_0_6px_rgb(244_201_93/0.25)] transition sm:p-5 " + (big ? "text-[1.9rem]" : "text-xl sm:text-2xl")} data-tour="cook-step">
+                  {amountParts(RECIPE.steps[step]).map((p, i) => (p.amount ? <mark key={i} className="rounded bg-gold/35 px-1 text-pine-950">{p.text}</mark> : <span key={i}>{p.text}</span>))}
+                </p>
+                {hostView ? (
+                  <>
+                    <p className="mt-3 rounded-2xl bg-parchment px-4 py-2.5 text-base font-semibold" data-tour="cook-counts">
+                      👍 {counts.ready} ready · ✋ {counts.wait} need a minute
+                      <span className="block text-sm font-normal text-muted">Waiting on Grandma</span>
+                    </p>
+                    <div className="mt-3 grid grid-cols-2 gap-3">
+                      <button type="button" className="btn btn-outline min-h-12 text-lg" onClick={() => setStep((s) => Math.max(0, s - 1))}>Back</button>
+                      <button type="button" className="btn btn-pine min-h-12 text-lg" onClick={() => { setStep((s) => Math.min(RECIPE.steps.length - 1, s + 1)); setCounts({ ready: 0, wait: 0 }); act({ on: "click", target: "cook-next" }); }} data-tour="cook-next">Next</button>
+                    </div>
+                  </>
+                ) : (
+                  <div className="mt-3 grid grid-cols-2 gap-3" data-tour="cook-react">
+                    <button type="button" className={"btn min-h-12 text-base " + (ready === "ready" ? "btn-pine" : "btn-outline")} onClick={() => { setReady("ready"); act({ on: "click", target: "cook-ready" }); }} data-tour="cook-ready">👍 Ready</button>
+                    <button type="button" className={"btn min-h-12 text-base " + (ready === "wait" ? "btn-pine" : "btn-outline")} onClick={() => { setReady("wait"); act({ on: "click", target: "cook-ready" }); }} data-tour="cook-wait">✋ Need a minute</button>
+                  </div>
+                )}
+                <details className="mt-4 rounded-2xl bg-white ring-1 ring-line/60">
+                  <summary className="cursor-pointer px-4 py-3 font-semibold">Ingredients · {RECIPE.ingredients.length}</summary>
+                  <ul className="px-4 pb-3 text-sm">{RECIPE.ingredients.map((i) => <li key={i}>{i}</li>)}</ul>
+                </details>
+              </div>
+            </>
+          )}
         </aside>
       )}
+    </div>
+  );
+}
+
+/** v6.13 "Show my recipe page as-is" in the room: page flip, zoom and scroll; the host leads, everyone follows. */
+export function TourDocViewer({ view, host, hostName, onView }: { view: { page: number; zoom: number; y: number }; host: boolean; hostName: string; onView: (v: { page: number; zoom: number; y: number }) => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const id = window.requestAnimationFrame(() => el.scrollTo({ top: view.y * Math.max(0, el.scrollHeight - el.clientHeight), behavior: "smooth" }));
+    return () => window.cancelAnimationFrame(id);
+  }, [view]);
+  const zooms = [1, 1.5, 2];
+  const btn = "flex h-9 w-9 items-center justify-center rounded-full bg-pine/10 text-pine hover:bg-pine/15 disabled:opacity-30";
+  return (
+    <div className="flex min-h-0 flex-1 flex-col" data-tour="doc-viewer">
+      <div className="flex shrink-0 items-center gap-2 border-b border-line/60 py-1.5 pr-2 pl-4">
+        <h2 className="min-w-0 flex-1 truncate font-display text-base font-semibold sm:text-lg">📄 Grandma&apos;s recipe card</h2>
+        <span className="rounded-full bg-parchment px-2.5 py-1 text-xs font-semibold" data-tour="doc-follow">{host ? "Everyone sees what you see" : "Following " + hostName}</span>
+      </div>
+      <div ref={box} className="min-h-0 flex-1 overflow-auto bg-[#e9e2d2] p-3" data-testid="doc-scroll">
+        <div className="mx-auto origin-top transition-[width] duration-500" style={{ width: Math.round(view.zoom * 100) + "%" }}>
+          <ScannedPage page={view.page} />
+        </div>
+      </div>
+      <div className="flex shrink-0 items-center justify-between gap-2 border-t border-line/60 px-3 py-2" data-tour="doc-controls">
+        {host ? (
+          <>
+            <button type="button" className={btn} disabled={view.page <= 1} onClick={() => onView({ ...view, page: view.page - 1, y: 0 })} aria-label="Previous page">‹</button>
+            <span className="flex items-center gap-1" data-tour="doc-zoom">
+              <button type="button" className={btn} disabled={view.zoom <= 1} onClick={() => onView({ ...view, zoom: zooms[Math.max(0, zooms.indexOf(view.zoom) - 1)] })} aria-label="Zoom out">−</button>
+              <span className="w-12 text-center text-xs font-semibold">{view.zoom === 1 ? "Fit" : Math.round(view.zoom * 100) + "%"}</span>
+              <button type="button" className={btn} disabled={view.zoom >= 2} onClick={() => onView({ ...view, zoom: zooms[Math.min(zooms.length - 1, zooms.indexOf(view.zoom) + 1)], y: 0.12 })} aria-label="Zoom in" data-tour="doc-zoom-in">+</button>
+            </span>
+            <span className="text-xs text-muted">Page {view.page} of 2</span>
+            <button type="button" className={btn} disabled={view.page >= 2} onClick={() => onView({ ...view, page: view.page + 1, y: 0 })} aria-label="Next page" data-tour="doc-next">›</button>
+          </>
+        ) : (
+          <p className="w-full text-center text-xs text-muted">
+            Page {view.page} of 2 · {view.zoom === 1 ? "Fit" : Math.round(view.zoom * 100) + "%"} · {hostName} turns the pages
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** A photographed recipe card (two pages), drawn so it looks like a scan. */
+function ScannedPage({ page }: { page: number }) {
+  const lines = page === 1 ? RECIPE.ingredients : RECIPE.steps;
+  return (
+    <div className="aspect-[3/4] w-full rotate-[-0.6deg] rounded-sm bg-[#fdf9ef] p-[7%] font-serif text-[#3b3226] shadow-[0_8px_20px_-8px_rgb(0_0_0/0.45)] ring-1 ring-black/10" style={{ backgroundImage: "repeating-linear-gradient(transparent 0 23px, rgb(120 150 200 / 0.25) 23px 24px)" }} data-testid="scanned-page">
+      <p className="text-[clamp(14px,2.4cqw,24px)] italic">{page === 1 ? "Grandma's gingerbread" : "Method"}</p>
+      <ol className={"mt-3 space-y-1.5 text-[13px] leading-snug " + (page === 2 ? "list-decimal pl-5" : "")}>
+        {lines.map((l) => (
+          <li key={l} className="italic">{page === 1 ? "· " + l : l}</li>
+        ))}
+      </ol>
+      <p className="mt-4 text-right text-[12px] italic opacity-70">{page === 1 ? "— Rose, 1987" : "Makes about 24. Ice when cool!"}</p>
     </div>
   );
 }
@@ -783,9 +963,21 @@ const SAMPLE_RECIPE_PAGE =
   }) +
   "</script>";
 
-export function RecipeAddScreen({ data, update, act }: ScreenProps) {
+/** v6.13: the example recipe site the host copies the address from (components/tour/screens/v613.tsx). */
+export const RECIPE_SITE_URL = "https://www.hearthandcrumb.example/recipes/grandmas-gingerbread";
+const HOWS = [
+  { id: "page", label: "Show my recipe page as-is", detail: "A PDF, or photos of the pages" },
+  { id: "steps", label: "Turn a recipe link or text into steps", detail: "We tidy it into one step at a time" },
+  { id: "type", label: "Type it in myself", detail: "Ingredients and steps, with timers" },
+] as const;
+const SCANS = ["gingerbread-page-2.jpg", "gingerbread-page-1.jpg"];
+
+export function RecipeAddScreen({ data, update, act, props }: ScreenProps) {
   const later = useLater();
-  const [link, setLink] = useState("https://www.example-recipes.test/grandmas-gingerbread");
+  const [how, setHow] = useState<"page" | "steps" | "type">((props.how as "page" | "steps" | "type") ?? "steps");
+  const [scans, setScans] = useState<string[]>([]);
+  const [link, setLink] = useState("");
+  const [pasteShown, setPasteShown] = useState(false);
   const [title, setTitle] = useState("");
   const [ing, setIng] = useState("");
   const [steps, setSteps] = useState("");
@@ -809,9 +1001,51 @@ export function RecipeAddScreen({ data, update, act }: ScreenProps) {
     <HostFrame data={data}>
       <section className="rounded-2xl bg-pine p-4 text-cream shadow-lift ring-1 ring-gold/40 sm:p-5" data-tour="recipe-add">
         <h2 className="font-display text-xl font-semibold">Share a recipe for the party</h2>
-        <p className="text-sm text-cream/70">Everyone can open it on party day and cook along, one big step at a time.</p>
-        <div className="mt-4 flex gap-2" data-tour="recipe-link-row">
-          <input value={link} onChange={(e) => setLink(e.target.value)} aria-label="Link to a recipe page" className="min-w-0 flex-1 rounded-xl bg-white/10 px-3 py-2 text-sm text-cream ring-1 ring-white/15" />
+        <p className="text-sm text-cream/70">Everyone can open it on party day and cook along.</p>
+        <fieldset className="mt-3 grid gap-1.5 sm:grid-cols-3" data-tour="recipe-how">
+          <legend className="sr-only">How do you want to add it?</legend>
+          {HOWS.map((h) => (
+            <button key={h.id} type="button" onClick={() => { setHow(h.id); act({ on: "click", target: "how-" + h.id }); }} className={"rounded-xl px-3 py-2 text-left ring-1 " + (how === h.id ? "bg-gold text-pine-950 ring-gold" : "bg-white/[0.06] text-cream ring-white/15 hover:bg-white/10")} aria-pressed={how === h.id} data-tour={"how-" + h.id}>
+              <span className="block text-sm font-semibold leading-snug">{h.label}</span>
+              <span className="block text-xs opacity-75">{h.detail}</span>
+            </button>
+          ))}
+        </fieldset>
+        {how === "page" && (
+          <div className="mt-4 space-y-2" data-tour="page-upload">
+            <button type="button" className="flex w-full flex-col items-center gap-1 rounded-2xl border border-dashed border-white/25 px-4 py-4 text-sm hover:border-gold/60" onClick={() => { setScans(SCANS); act({ on: "click", target: "pick-pages" }); }} data-tour="pick-pages">
+              <Icon name="book" className="h-5 w-5 text-gold-300" />
+              <span className="font-semibold">{scans.length ? "Add more pages" : "Choose a PDF, or photos of the pages"}</span>
+              <span className="text-xs text-cream/55">A scan or a phone photo of the recipe card is fine.</span>
+            </button>
+            {scans.length > 0 && (
+              <ol className="space-y-1.5" data-tour="picked-pages">
+                {scans.map((f, i) => (
+                  <li key={f} className="flex items-center gap-2 rounded-xl bg-white/[0.07] p-2 text-sm ring-1 ring-white/10">
+                    <span className="w-14 text-xs font-semibold text-cream/60">Page {i + 1}</span>
+                    <span className="h-10 w-8 shrink-0 rounded bg-[#fdf9ef] ring-1 ring-black/10" aria-hidden="true" />
+                    <span className="min-w-0 flex-1 truncate">{f}</span>
+                    <button type="button" className="rounded-lg px-2 py-1 hover:bg-white/10 disabled:opacity-30" disabled={i === 0} onClick={() => { const n = scans.slice(); [n[i - 1], n[i]] = [n[i], n[i - 1]]; setScans(n); act({ on: "click", target: "page-up" }); }} aria-label={"Move page " + (i + 1) + " up"} data-tour={i === 1 ? "page-up" : undefined}>↑</button>
+                    <button type="button" className="rounded-lg px-2 py-1 hover:bg-white/10 disabled:opacity-30" disabled={i === scans.length - 1} aria-label={"Move page " + (i + 1) + " down"}>↓</button>
+                  </li>
+                ))}
+              </ol>
+            )}
+            <p className="text-xs text-cream/60">In the party room you turn the pages and zoom, and everyone&apos;s view follows yours.</p>
+          </div>
+        )}
+        {how === "type" && (
+          <p className="mt-4 rounded-xl bg-white/[0.06] px-3 py-2 text-sm text-cream/80 ring-1 ring-white/10">Type the ingredients, then add steps one at a time. Move or delete any step, and give it a timer if it needs one.</p>
+        )}
+        {how === "steps" && (<>
+        <p className="mt-4 text-sm text-cream/80" data-tour="recipe-link-help">Paste the web address of any recipe page, like one from your favorite cooking site. Or paste the recipe text, or upload a PDF.</p>
+        <div className="relative mt-2 flex gap-2" data-tour="recipe-link-row">
+          {pasteShown && !link && (
+            <button type="button" className="yt-pop absolute -top-9 left-3 z-10 rounded-lg bg-black/85 px-3 py-1.5 text-[13px] font-semibold text-white shadow-lg" onClick={() => { setLink(RECIPE_SITE_URL); setPasteShown(false); act({ on: "click", target: "link-paste" }); }} data-tour="link-paste">
+              Paste
+            </button>
+          )}
+          <input value={link} onChange={(e) => setLink(e.target.value)} onClick={() => { if (!link) { setPasteShown(true); act({ on: "click", target: "link-input" }); } }} placeholder="Paste a link to a recipe page" aria-label="Link to a recipe page" className="min-w-0 flex-1 rounded-xl bg-white/10 px-3 py-2 text-sm text-cream ring-1 ring-white/15 placeholder:text-cream/45" data-tour="link-input" />
           <button
             type="button"
             className="btn btn-sm btn-gold shrink-0"
@@ -829,6 +1063,7 @@ export function RecipeAddScreen({ data, update, act }: ScreenProps) {
             {reading === "link" ? "Loading…" : "Load recipe"}
           </button>
         </div>
+        {title && <p className="mt-2 text-xs text-cream/65" data-tour="recipe-why">Why it comes out neat: most recipe sites include step-by-step recipe info behind the page. We read that, then tidy it: one thing per step, amounts and timers marked.</p>}
         <div className="mt-2 flex flex-wrap gap-2 text-sm">
           <button type="button" className="btn btn-sm btn-outline-light" onClick={() => { fillFrom(PASTED); act({ on: "click", target: "recipe-paste" }); act({ on: "event", target: "recipe-loaded" }); }} data-tour="recipe-paste">
             <Icon name="copy" className="h-4 w-4" /> Or paste the text
@@ -837,13 +1072,14 @@ export function RecipeAddScreen({ data, update, act }: ScreenProps) {
             <Icon name="book" className="h-4 w-4" /> {reading === "pdf" ? "Reading gingerbread.pdf…" : "Or upload a PDF"}
           </button>
         </div>
+        </>)}
         {title && (
           <div className="mt-4 space-y-3 text-sm" data-tour="recipe-fields">
             <label className="block font-semibold">Recipe name<input value={title} onChange={(e) => setTitle(e.target.value)} className="mt-1 block w-full rounded-xl bg-white/10 px-3 py-2 text-cream ring-1 ring-white/15" /></label>
             <RecipePreview ingredients={ing} steps={steps} />
           </div>
         )}
-        <button type="button" disabled={!title} className="btn btn-gold mt-4 w-full" onClick={() => { setShared(true); update({ recipeAdded: true }); act({ on: "click", target: "recipe-share" }); later(() => act({ on: "event", target: "recipe-shared" }), 1200); }} data-tour="recipe-share">
+        <button type="button" disabled={how === "page" ? scans.length === 0 : !title} className="btn btn-gold mt-4 w-full" onClick={() => { setShared(true); update({ recipeAdded: true }); act({ on: "click", target: "recipe-share" }); later(() => act({ on: "event", target: "recipe-shared" }), 1200); }} data-tour="recipe-share">
           {shared ? "Shared ✓" : "Share the recipe"}
         </button>
       </section>
@@ -851,20 +1087,17 @@ export function RecipeAddScreen({ data, update, act }: ScreenProps) {
   );
 }
 
-/** v6.12: the real Where's Santa globe, over the far side of the Earth from the party. */
-function TourSantaPanel() {
+/** v6.12: the real globe, over the far side of the Earth from the party. v6.13: Santa or the Easter Bunny, inside the one side panel. */
+function TourTrackerPanel({ bunny = false }: { bunny?: boolean }) {
   const [where, setWhere] = useState<{ city: string; country: string; next: string | null } | null>(null);
+  const who = bunny ? "The Easter Bunny" : "Santa";
   return (
-    <aside
-      className="absolute inset-x-0 bottom-0 z-30 flex h-[62dvh] flex-col overflow-hidden rounded-t-3xl bg-[#071a33]/95 text-cream shadow-lift ring-1 ring-white/10 sm:inset-y-3 sm:right-3 sm:left-auto sm:h-auto sm:w-[min(48vw,40rem)] sm:rounded-3xl"
-      data-tour="santa-panel"
-    >
-      <h2 className="border-b border-white/10 px-4 py-2.5 font-display text-base font-semibold">🛷 Santa tracker</h2>
-      <RoomGlobe timeZone="America/New_York" className="min-h-0 flex-1" onState={setWhere} />
-      <div className="border-t border-white/10 px-4 py-3" data-tour="santa-where">
-        <p className="font-display text-lg font-semibold">{where ? "Santa is over " + [where.city, where.country].filter(Boolean).join(", ") : "Santa is getting ready"}</p>
-        <p className="text-sm text-cream/70">It&apos;s the middle of the night there, on the far side of the world. Everyone in the room sees the same globe.</p>
+    <div className="flex min-h-0 flex-1 flex-col" data-tour="santa-panel" data-testid={bunny ? "bunny-panel" : "santa-panel"}>
+      <RoomGlobe timeZone="America/New_York" tracker={bunny ? "bunny" : "santa"} className="min-h-0 flex-1" onState={setWhere} />
+      <div className="shrink-0 border-t border-white/10 px-4 py-2.5" data-tour="santa-where">
+        <p className="font-display text-base font-semibold sm:text-lg">{where ? who + " is over " + [where.city, where.country].filter(Boolean).join(", ") : who + " is getting ready"}</p>
+        <p className="text-xs text-cream/70 sm:text-sm">The middle of the night there, on the far side of the world. Everyone in the room sees the same globe.</p>
       </div>
-    </aside>
+    </div>
   );
 }

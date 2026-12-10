@@ -18,7 +18,10 @@ export default function FlatMap({
   reducedMotion,
   onReady,
   insets = { top: 110, bottom: 200 },
+  figure = "santa",
 }: {
+  /** v6.13: Santa's sleigh or the Easter Bunny. */
+  figure?: "santa" | "bunny";
   clock: SantaClock;
   reducedMotion: boolean;
   onReady?: () => void;
@@ -201,9 +204,13 @@ export default function FlatMap({
           <g transform={`translate(${sleigh.x} ${sleigh.y})`}>
             <circle r="26" fill="#ffd36b" opacity="0.18" filter="url(#fm-soft)" />
             <g transform={`rotate(${sleigh.angle}) scale(${sleigh.flip ? -1 : 1} 1)`}>
-              <g transform="translate(-65 -24)">
-                <SleighSprite animated={!reducedMotion} width={130} height={48} />
-              </g>
+              {figure === "bunny" ? (
+                <text x="0" y="14" textAnchor="middle" fontSize="40" aria-hidden="true">🐰</text>
+              ) : (
+                <g transform="translate(-65 -24)">
+                  <SleighSprite animated={!reducedMotion} width={130} height={48} />
+                </g>
+              )}
             </g>
           </g>
         )}

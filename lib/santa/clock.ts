@@ -132,9 +132,10 @@ export const FAR_SIDE_LAP_SECONDS = 150;
  * party. A practice lap over those stops, anchored to the shared wall clock so every screen
  * shows the same spot. On the real Christmas Eve night it shows the real flight instead.
  */
-export function clockFarSide(nowMs: number, perfNow: number, partyTimeZone: string | null | undefined, takeoffAt?: number | null): SantaClock {
+export function clockFarSide(nowMs: number, perfNow: number, partyTimeZone: string | null | undefined, takeoffAt?: number | null, opts: { noLive?: boolean } = {}): SantaClock {
   const live = createClock({}, perfNow, nowMs);
-  if (live.mode === "live") return live;
+  // v6.13: the Easter Bunny never uses Santa's real Christmas Eve flight.
+  if (live.mode === "live" && !opts.noLive) return live;
   const tl = live.timeline;
   const party = zoneOffsetHours(partyTimeZone, nowMs);
   const far = party >= 0 ? party - 12 : party + 12;

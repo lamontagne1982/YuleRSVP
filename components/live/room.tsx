@@ -34,7 +34,8 @@ import type { ShareActor } from "@/components/shared-items/share-composer";
 import { SHARED_TOPIC, type SharedItem } from "@/lib/shared-items";
 import { RoomStage, TileView, type ModerateAction } from "./tile";
 import type { BreakoutPublic } from "@/lib/breakouts";
-import { BreakoutBar, CookPanel, RecallBanner, RoomsSheet, SantaCountdown, SantaPanel, SantaShareRow, useBreakoutList, useRoomShow, type ShowState } from "./room-extras";
+import type { TrackerKind } from "@/lib/occasions";
+import { BreakoutBar, CookPanel, PanelTabs, RecallBanner, RoomsSheet, SantaCountdown, SantaPanel, SantaShareRow, useBreakoutList, useRoomShow, type ShowState } from "./room-extras";
 
 type Floating = { id: number; emoji: Reaction; x: number; drift: number };
 
@@ -130,6 +131,7 @@ export function PartyRoom({
   breakout = null,
   onHop,
   santa = false,
+  tracker = "santa",
   moments = [],
   timeZone = null,
 }: {
@@ -150,8 +152,10 @@ export function PartyRoom({
   breakout?: BreakoutPublic | null;
   /** v6.7: move to another room (null = main room), keeping camera and mic as they are. */
   onHop?: (room: BreakoutPublic | null, media: { camOn: boolean; micOn: boolean }) => void;
-  /** v6.7: the occasion has Santa's tracker (Christmas). */
+  /** v6.7: the occasion has a holiday tracker (v6.13: Christmas or Easter). */
   santa?: boolean;
+  /** v6.13: which one: Santa (Christmas) or the Easter Bunny (Easter). */
+  tracker?: TrackerKind;
 }) {
   const room = useRoomContext();
   const connection = useConnectionState();
@@ -173,6 +177,8 @@ export function PartyRoom({
   const [sharedUnseen, setSharedUnseen] = useState(0);
   const [focusId, setFocusId] = useState<string | null>(null);
   const [pages, setPages] = useState<Record<string, number>>({});
+  /** v6.13: the presenter's zoom and scroll per document. */
+  const [views, setViews] = useState<Record<string, { zoom: number; x: number; y: number }>>({});
   /* ---- v6.7: rooms, Santa tracker, Cook together ---- */
   const [overlay, setOverlay] = useState<null | "rooms" | "santa" | "cook">(breakout?.name === "Santa watch" ? "santa" : null);
   const [cookId, setCookId] = useState<string | null>(null);
@@ -374,7 +380,7 @@ export function PartyRoom({
   }, [panel]);
   const { send: sendShared } = useDataChannel(SHARED_TOPIC, (msg) => {
     let op = "";
-    let data: { op?: string; id?: string; page?: number } = {};
+    let data: { op?: string; id?: string; page?: number; zoom?: number; x?: number; y?: number } = {};
     try {
       data = JSON.parse(new TextDecoder().decode(msg.payload)) as typeof data;
       op = data.op ?? "";
@@ -387,6 +393,13 @@ export function PartyRoom({
       const n = Number(data.page);
       if (!id || !Number.isInteger(n) || n < 1 || n > 5000) return;
       setPages((p) => ({ ...p, [id]: n }));
+      const z = Number(data.zoom);
+      const fx = Number(data.x);
+      const fy = Number(data.y);
+      if (Number.isFinite(z) && z >= 1 && z <= 3) {
+        const clamp = (v: number) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0);
+        setViews((v) => ({ ...v, [id]: { zoom: z, x: clamp(fx), y: clamp(fy) } }));
+      }
       if (panelRef.current === null || panelRef.current === "shared") {
         if (panelRef.current === null) setPanel("shared");
         setFocusId((f) => f ?? id);
@@ -408,8 +421,8 @@ export function PartyRoom({
     });
   });
   const announceShared = useCallback(
-    (op: "add" | "remove" | "page", id: string, page?: number) => {
-      void sendShared(new TextEncoder().encode(JSON.stringify({ op, id, page })), { reliable: true }).catch(() => undefined);
+    (op: "add" | "remove" | "page", id: string, page?: number, view?: { zoom: number; x: number; y: number }) => {
+      void sendShared(new TextEncoder().encode(JSON.stringify({ op, id, page, ...(view ?? {}) })), { reliable: true }).catch(() => undefined);
     },
     [sendShared],
   );
@@ -417,6 +430,19 @@ export function PartyRoom({
     (id: string, page: number) => {
       setPages((p) => ({ ...p, [id]: page }));
       announceShared("page", id, page);
+    },
+    [announceShared],
+  );
+  /** v6.13: the presenter zoomed or scrolled: everyone's view follows (sent at most ~8 times a second). */
+  const viewsRef = useRef(views);
+  useEffect(() => {
+    viewsRef.current = views;
+  }, [views]);
+  const changeView = useCallback(
+    (id: string, v: { page: number; zoom: number; x: number; y: number }) => {
+      setPages((p) => ({ ...p, [id]: v.page }));
+      setViews((all) => ({ ...all, [id]: { zoom: v.zoom, x: v.x, y: v.y } }));
+      announceShared("page", id, v.page, { zoom: v.zoom, x: v.x, y: v.y });
     },
     [announceShared],
   );
@@ -429,7 +455,7 @@ export function PartyRoom({
     const onJoin = () => {
       for (const item of sharedItemsRef.current) {
         const page = pagesRef.current[item.id];
-        if (item.kind === "pdf" && page && (isHost || item.mine)) announceShared("page", item.id, page);
+        if (item.kind === "pdf" && page && (isHost || item.mine)) announceShared("page", item.id, page, viewsRef.current[item.id]);
       }
     };
     room.on(RoomEvent.ParticipantConnected, onJoin);
@@ -586,13 +612,21 @@ export function PartyRoom({
   };
   const hostName = participants.find((p) => isHostIdentity(p.identity) && attr(p, ATTR.cam) !== "party")?.name || "the host";
   const cookItem = cookId ? sharedItems.find((i) => i.id === cookId && i.kind === "recipe") ?? null : null;
+  // v6.13: room for the side panel, so it never covers anyone's face.
+  const widePanel = overlay === "santa" || (overlay === "cook" && cookItem !== null) || (panel === "shared" && focusId !== null);
+  const narrowPanel = !widePanel && (panel !== null || overlay === "rooms");
+  const stageInset = widePanel
+    ? "sm:mr-[calc(var(--side-w)+0.75rem)] max-sm:mb-[calc(56dvh-4.5rem)]"
+    : narrowPanel
+      ? "sm:mr-[25rem] max-sm:mb-[calc(56dvh-4.5rem)]"
+      : "";
   const roomsAvailable = Boolean(onHop) && !partyCam && roomList.ready && (isHost || roomList.rooms.length > 0 || Boolean(breakout));
   const openRooms = roomList.rooms.filter((r) => r.open).length;
   const mobileLike = cameras.length > 1 || (typeof navigator !== "undefined" && navigator.maxTouchPoints > 0);
   const closePanel = useCallback(() => setPanel(null), []);
 
   return (
-    <div className="room-glow relative flex h-dvh flex-col overflow-hidden">
+    <div className="room-glow relative flex h-dvh flex-col overflow-hidden" style={{ "--side-w": "min(44vw,34rem)" } as React.CSSProperties}>
       <RoomAudioRenderer />
       <div className="room-lights pointer-events-none absolute inset-x-0 top-0 h-4" aria-hidden="true" />
       <LiveTopBar
@@ -637,6 +671,7 @@ export function PartyRoom({
         <SantaCountdown
           key={show.countdownTo}
           to={show.countdownTo}
+          tracker={tracker}
           onTakeoff={() => {
             if (isHost) updateShow({ santa: true });
             if (overlayPanelRef.current.panel === null) setOverlay("santa");
@@ -657,6 +692,8 @@ export function PartyRoom({
         </button>
       )}
 
+      {/* v6.13: the faces move over for the side panel (never under it); on phones they sit above the sheet. */}
+      <div className={"flex min-h-0 flex-1 flex-col transition-[margin] duration-300 " + stageInset} data-testid="room-stage">
       <RoomStage
         mode={mode}
         items={ordered}
@@ -678,6 +715,7 @@ export function PartyRoom({
           />
         )}
       />
+      </div>
 
       {ordered.length === 1 && (
         <p className={`pointer-events-none absolute inset-x-0 z-10 px-4 text-center text-sm text-cream/75 ${breakout ? "top-40" : "top-24"}`}>
@@ -719,9 +757,12 @@ export function PartyRoom({
           onFocus={setFocusId}
           pages={pages}
           onPage={turnPage}
+          views={views}
+          onView={changeView}
           extras={
             santa ? (
               <SantaShareRow
+                tracker={tracker}
                 isHost={isHost}
                 shared={show.santa}
                 onOpen={() => openOverlay("santa")}
@@ -772,6 +813,8 @@ export function PartyRoom({
       )}
       {overlay === "santa" && (
         <SantaPanel
+          tracker={tracker}
+          tabs={cookItem ? <PanelTabs active="tracker" tracker={tracker} onPick={(t) => t === "cook" && setOverlay("cook")} /> : null}
           takeoffAt={show.countdownTo}
           timeZone={timeZone}
           isHost={isHost}
@@ -803,6 +846,7 @@ export function PartyRoom({
       )}
       {overlay === "cook" && cookItem && (
         <CookPanel
+          tabs={santa ? <PanelTabs active="cook" tracker={tracker} dark={false} onPick={(t) => t === "tracker" && setOverlay("santa")} /> : null}
           key={cookItem.id}
           item={cookItem}
           isHost={isHost}

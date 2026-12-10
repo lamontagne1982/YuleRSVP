@@ -10,6 +10,7 @@ import { MessagesScreen } from "@/components/tour/screens/messages";
 import { NewCardScreen } from "@/components/tour/screens/new-card";
 import { ShareConfirmScreen } from "@/components/tour/screens/share-confirm";
 import type { ScreenProps } from "@/components/tour/screens/screen-props";
+import { JoinWaysScreen, PartyMailScreen, PartyTextScreen, PhoneDialScreen, RecipeSiteScreen } from "@/components/tour/screens/v613";
 import { HostCheckScreen, JoeGiftScreen, LobbyScreen, OwnInviteScreen, PartyDayScreen, RecipeAddScreen, RoomScreen, ShopScreen, StoreScreen } from "@/components/tour/screens/v611";
 
 /**
@@ -36,6 +37,11 @@ export const SCREENS: Record<string, ComponentType<ScreenProps>> = {
   lobby: LobbyScreen,
   room: RoomScreen,
   recipeAdd: RecipeAddScreen,
+  recipeSite: RecipeSiteScreen,
+  joinWays: JoinWaysScreen,
+  partyMail: PartyMailScreen,
+  partyText: PartyTextScreen,
+  phoneDial: PhoneDialScreen,
 };
 
 /**
@@ -63,4 +69,9 @@ export const SCREEN_BG: Record<string, string> = {
   lobby: "bg-pine-950",
   room: "bg-pine-950",
   recipeAdd: "bg-cream-50",
+  recipeSite: "bg-[#eceae6]",
+  joinWays: "bg-[#0d1b33]",
+  partyMail: "bg-[#f4f1ea]",
+  partyText: "bg-[#0e1f19]",
+  phoneDial: "bg-[#cbbd9f]",
 };

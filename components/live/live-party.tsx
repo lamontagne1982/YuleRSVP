@@ -162,7 +162,8 @@ export function LiveParty(props: LivePartyProps) {
             onLeave={() => setPhase({ kind: "left", reason: "left" })}
             breakout={phase.conn.breakout}
             onHop={(target, media) => void hop(target, media)}
-            santa={categoryOf(props.category ?? "").santaTracker}
+            santa={categoryOf(props.category ?? "").tracker !== null}
+            tracker={categoryOf(props.category ?? "").tracker ?? "santa"}
             timeZone={props.timeZone ?? null}
             moments={props.moments ?? []}
           />

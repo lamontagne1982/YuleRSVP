@@ -17,6 +17,7 @@ import { paintGlobeTextures } from "@/lib/santa/globe-texture";
 import { santaAt, toVec, type Vec3 } from "@/lib/santa/timeline";
 import { buildAtmosphere, buildAurora, buildStars, buildTrail, sampleArc } from "./three/effects";
 import { buildSleighTeam, getGlowTexture } from "./three/sleigh-team";
+import { buildBunny } from "./three/bunny";
 
 export type GlobeSceneProps = {
   /** Pixels covered by the header (top) and HUD (bottom), to centre the globe in the gap. */
@@ -30,6 +31,8 @@ export type GlobeSceneProps = {
   onFollowChange: (follow: boolean) => void;
   onCloseUpChange: (closeUp: boolean) => void;
   onReady: () => void;
+  /** v6.13: who flies the route: Santa's sleigh (default) or the Easter Bunny. */
+  figure?: "santa" | "bunny";
 };
 
 const ALT = 0.04; // flight altitude above the globe (radius 1)
@@ -66,7 +69,7 @@ export default function GlobeScene(props: GlobeSceneProps) {
   );
 }
 
-function Scene({ insets, labelRef, clock, reducedMotion, follow, closeUp, onFollowChange, onCloseUpChange, onReady }: GlobeSceneProps) {
+function Scene({ insets, labelRef, clock, reducedMotion, follow, closeUp, onFollowChange, onCloseUpChange, onReady, figure = "santa" }: GlobeSceneProps) {
   const { gl, camera, size, invalidate } = useThree();
   const cam = camera as THREE.PerspectiveCamera;
 
@@ -103,7 +106,7 @@ function Scene({ insets, labelRef, clock, reducedMotion, follow, closeUp, onFoll
     const stars = buildStars(isSmall ? 1600 : 2600);
     const aurora = buildAurora();
     const trail = buildTrail(isSmall ? 600 : 1000);
-    const team = buildSleighTeam();
+    const team = figure === "bunny" ? buildBunny() : buildSleighTeam();
 
     /* Route polyline: pole -> every stop -> pole, with indices per leg. */
     const tl = clock.timeline;

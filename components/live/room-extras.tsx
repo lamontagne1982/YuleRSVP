@@ -10,6 +10,7 @@ import { useNow } from "@/components/use-now";
 import { RECALL_TOPIC, type BreakoutPublic } from "@/lib/breakouts";
 import { HOST_IDENTITY_PREFIX } from "@/lib/live-config";
 import { clockFarSide, type SantaClock } from "@/lib/santa/clock";
+import type { TrackerKind } from "@/lib/occasions";
 import { RoomGlobe } from "@/components/santa/room-globe";
 import { amountParts } from "@/lib/recipe-import";
 import { useSantaSnapshot } from "@/lib/santa/use-santa";
@@ -167,7 +168,7 @@ export function RoomsSheet({
     <aside
       aria-label="Rooms"
       data-testid="rooms-sheet"
-      className="absolute inset-x-0 bottom-0 z-50 flex max-h-[75dvh] flex-col rounded-t-3xl bg-pine-950/95 text-cream shadow-[0_-20px_60px_-20px_rgb(0_0_0/0.9)] ring-1 ring-white/10 backdrop-blur-xl motion-safe:animate-toast-in sm:inset-y-3 sm:right-3 sm:left-auto sm:max-h-none sm:w-[24rem] sm:rounded-3xl"
+      className="absolute inset-x-0 bottom-0 z-50 flex max-h-[56dvh] flex-col rounded-t-3xl bg-pine-950/95 text-cream shadow-[0_-20px_60px_-20px_rgb(0_0_0/0.9)] ring-1 ring-white/10 backdrop-blur-xl motion-safe:animate-toast-in sm:inset-y-3 sm:right-3 sm:left-auto sm:max-h-none sm:w-[24rem] sm:rounded-3xl"
     >
       <div className="flex items-center gap-2 border-b border-white/10 py-2 pr-2 pl-4">
         <h2 className="flex-1 font-display text-base font-semibold">Rooms</h2>
@@ -361,23 +362,49 @@ export function RecallBanner({ active, onReturn }: { active: boolean; onReturn: 
 /* Santa tracker                                                               */
 /* -------------------------------------------------------------------------- */
 
-function useRoomClock(takeoffAt: number | null, timeZone: string | null): SantaClock | null {
+function useRoomClock(takeoffAt: number | null, timeZone: string | null, noLive = false): SantaClock | null {
   const [clock, setClock] = useState<SantaClock | null>(null);
   useEffect(() => {
     // v6.12: Santa stays over the far side of the Earth from the party (the middle of the night there).
     // Guests' pages don't know the party's zone; their own zone is close enough.
     const id = window.setTimeout(() => {
       const zone = timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone;
-      setClock(clockFarSide(Date.now(), performance.now(), zone, takeoffAt));
+      setClock(clockFarSide(Date.now(), performance.now(), zone, takeoffAt, { noLive }));
     }, 0);
     return () => window.clearTimeout(id);
-  }, [takeoffAt, timeZone]);
+  }, [takeoffAt, timeZone, noLive]);
   return clock;
 }
 
 /** The 2D map and a compact panel, the same on every screen in this room. */
-export function SantaPanel({ takeoffAt, isHost, onClose, onStop, timeZone = null }: { takeoffAt: number | null; isHost: boolean; onClose: () => void; onStop: () => void; timeZone?: string | null }) {
-  const clock = useRoomClock(takeoffAt, timeZone);
+/** v6.13: "Recipe | Where's Santa" at the top of the one side panel (cooking and the tracker share its spot). */
+export function PanelTabs({ active, tracker, onPick, dark = true }: { active: "cook" | "tracker"; tracker: TrackerKind; onPick: (t: "cook" | "tracker") => void; dark?: boolean }) {
+  const tabs: [("cook" | "tracker"), string][] = [
+    ["cook", "🍲 Recipe"],
+    ["tracker", tracker === "bunny" ? "🐰 Where's the Easter Bunny?" : "🛷 Where's Santa?"],
+  ];
+  return (
+    <div className={"flex gap-1 p-1.5 " + (dark ? "bg-black/25" : "bg-parchment")} role="tablist" aria-label="Side panel" data-testid="panel-tabs">
+      {tabs.map(([id, label]) => (
+        <button
+          key={id}
+          type="button"
+          role="tab"
+          aria-selected={active === id}
+          onClick={() => onPick(id)}
+          className={"flex-1 rounded-xl px-2 py-1.5 text-sm font-semibold transition " + (active === id ? "bg-gold text-pine-950" : dark ? "text-cream/75 hover:bg-white/10" : "text-pine/75 hover:bg-white")}
+          data-testid={"panel-tab-" + id}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function SantaPanel({ takeoffAt, isHost, onClose, onStop, timeZone = null, tracker = "santa", tabs = null }: { takeoffAt: number | null; isHost: boolean; onClose: () => void; onStop: () => void; timeZone?: string | null; tracker?: TrackerKind; tabs?: React.ReactNode }) {
+  const bunny = tracker === "bunny";
+  const clock = useRoomClock(takeoffAt, timeZone, bunny);
   const reduced = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const snap = useSantaSnapshot(clock, reduced ? 1 : 4);
   const santa = snap?.santa;
@@ -385,30 +412,32 @@ export function SantaPanel({ takeoffAt, isHost, onClose, onStop, timeZone = null
   const [said, setSaid] = useState("");
   useEffect(() => {
     // Announce where Santa is once a minute (screen readers).
-    const id = window.setInterval(() => setSaid(place ? `Santa is over ${place}` : ""), 60_000);
+    const id = window.setInterval(() => setSaid(place ? `${bunny ? "The Easter Bunny" : "Santa"} is over ${place}` : ""), 60_000);
     return () => window.clearInterval(id);
-  }, [place]);
+  }, [place, bunny]);
   return (
     <aside
-      aria-label="Santa tracker"
+      aria-label={bunny ? "Easter Bunny tracker" : "Santa tracker"}
       data-testid="santa-panel"
-      className="absolute inset-x-0 bottom-0 z-50 flex h-[62dvh] flex-col overflow-hidden rounded-t-3xl bg-[#071a33]/95 text-cream shadow-[0_-20px_60px_-20px_rgb(0_0_0/0.9)] ring-1 ring-white/10 backdrop-blur-xl motion-safe:animate-toast-in sm:inset-y-3 sm:right-3 sm:left-auto sm:h-auto sm:w-[min(48vw,40rem)] sm:rounded-3xl"
+      data-side-panel=""
+      className="absolute inset-x-0 bottom-0 z-50 flex h-[56dvh] flex-col overflow-hidden rounded-t-3xl bg-[#071a33]/95 text-cream shadow-[0_-20px_60px_-20px_rgb(0_0_0/0.9)] ring-1 ring-white/10 backdrop-blur-xl motion-safe:animate-toast-in sm:inset-y-3 sm:right-3 sm:left-auto sm:h-auto sm:w-[var(--side-w,min(44vw,34rem))] sm:rounded-3xl"
     >
+      {tabs}
       <div className="flex items-center gap-2 border-b border-white/10 py-2 pr-2 pl-4">
-        <h2 className="flex-1 font-display text-base font-semibold">🛷 Santa tracker</h2>
-        <a href="/santa" target="_blank" rel="noopener noreferrer" className="btn btn-sm btn-outline-light hidden lg:inline-flex">
+        <h2 className="flex-1 font-display text-base font-semibold">{bunny ? "🐰 Easter Bunny tracker" : "🛷 Santa tracker"}</h2>
+        {!bunny && <a href="/santa" target="_blank" rel="noopener noreferrer" className="btn btn-sm btn-outline-light hidden lg:inline-flex">
           Big globe
-        </a>
+        </a>}
         {isHost && (
           <button type="button" className="btn btn-sm btn-outline-light" onClick={onStop}>
             Stop sharing
           </button>
         )}
-        <button type="button" onClick={onClose} aria-label="Close Santa tracker" className="rounded-xl p-2 text-cream/70 hover:bg-white/10 hover:text-cream">
+        <button type="button" onClick={onClose} aria-label={bunny ? "Close Easter Bunny tracker" : "Close Santa tracker"} className="rounded-xl p-2 text-cream/70 hover:bg-white/10 hover:text-cream">
           <Icon name="x" className="h-4 w-4" />
         </button>
       </div>
-      <div className="relative min-h-0 flex-1">{clock && <RoomGlobe clock={clock} className="absolute inset-0" />}</div>
+      <div className="relative min-h-0 flex-1">{clock && <RoomGlobe clock={clock} tracker={tracker} className="absolute inset-0" />}</div>
       <p className="sr-only" aria-live="polite">
         {said}
       </p>
@@ -416,19 +445,19 @@ export function SantaPanel({ takeoffAt, isHost, onClose, onStop, timeZone = null
         <div className="grid grid-cols-2 gap-2 border-t border-white/10 p-3 text-sm sm:grid-cols-3">
           <div className="col-span-2 sm:col-span-1">
             <p className="text-[11px] font-semibold tracking-[0.16em] text-gold-300 uppercase">
-              {santa.phase === "preparing" ? "Getting ready at" : santa.phase === "home" ? "Home at" : "Santa is over"}
+              {santa.phase === "preparing" ? "Getting ready at" : santa.phase === "home" ? "Home at" : bunny ? "The Easter Bunny is over" : "Santa is over"}
             </p>
             <p className="truncate font-display text-lg font-semibold">{santa.over.city}</p>
           </div>
           <div>
             <p className="text-[11px] font-semibold tracking-[0.16em] text-cream/55 uppercase">Next stop</p>
-            <p className="truncate font-semibold">{santa.next ? santa.next.city : "North Pole"}</p>
+            <p className="truncate font-semibold">{santa.next ? santa.next.city : bunny ? "Home burrow" : "North Pole"}</p>
           </div>
           <div>
-            <p className="text-[11px] font-semibold tracking-[0.16em] text-cream/55 uppercase">Gifts delivered</p>
+            <p className="text-[11px] font-semibold tracking-[0.16em] text-cream/55 uppercase">{bunny ? "Eggs delivered" : "Gifts delivered"}</p>
             <p className="font-semibold tabular-nums">{Math.round(santa.gifts).toLocaleString()}</p>
           </div>
-          {clock?.mode === "demo" && <p className="col-span-2 text-xs text-cream/50 sm:col-span-3">Practice flight: on Christmas Eve this shows Santa&apos;s real trip.</p>}
+          {clock?.mode === "demo" && <p className="col-span-2 text-xs text-cream/50 sm:col-span-3">{bunny ? "Over the far side of the world, where it's the middle of the night." : "Practice flight: on Christmas Eve this shows Santa's real trip."}</p>}
         </div>
       )}
     </aside>
@@ -436,7 +465,7 @@ export function SantaPanel({ takeoffAt, isHost, onClose, onStop, timeZone = null
 }
 
 /** Gold overlay for everyone: "Santa leaves the North Pole in 04:59", then "Santa has taken off!". */
-export function SantaCountdown({ to, onTakeoff }: { to: number; onTakeoff: () => void }) {
+export function SantaCountdown({ to, onTakeoff, tracker = "santa" }: { to: number; onTakeoff: () => void; tracker?: TrackerKind }) {
   const now = useNow();
   const left = now ? Math.max(0, to - now) : null;
   const done = left === 0;
@@ -454,10 +483,10 @@ export function SantaCountdown({ to, onTakeoff }: { to: number; onTakeoff: () =>
     <div className="pointer-events-none absolute inset-x-0 top-20 z-[44] flex justify-center px-3" role="timer" aria-live="off" data-testid="santa-countdown">
       <div className="rounded-3xl bg-gold px-6 py-4 text-center text-pine-950 shadow-lift">
         {done ? (
-          <p className="font-display text-2xl font-semibold">Santa has taken off! 🛷</p>
+          <p className="font-display text-2xl font-semibold">{tracker === "bunny" ? "The Easter Bunny is off! 🐰" : "Santa has taken off! 🛷"}</p>
         ) : (
           <>
-            <p className="text-sm font-semibold">Santa leaves the North Pole in</p>
+            <p className="text-sm font-semibold">{tracker === "bunny" ? "The Easter Bunny sets off in" : "Santa leaves the North Pole in"}</p>
             <p className="font-display text-5xl leading-none font-semibold tabular-nums">
               {mm}:{ss}
             </p>
@@ -475,7 +504,9 @@ export function SantaShareRow({
   onOpen,
   onShare,
   onCountdown,
+  tracker = "santa",
 }: {
+  tracker?: TrackerKind;
   isHost: boolean;
   shared: boolean;
   onOpen: () => void;
@@ -486,10 +517,12 @@ export function SantaShareRow({
   return (
     <div className="rounded-2xl bg-white/[0.06] p-4 ring-1 ring-white/10" data-testid="santa-share-row">
       <p className="flex items-center gap-2 font-display text-base font-semibold">
-        <span aria-hidden="true">🛷</span> Santa tracker
+        <span aria-hidden="true">{tracker === "bunny" ? "🐰" : "🛷"}</span> {tracker === "bunny" ? "Easter Bunny tracker" : "Santa tracker"}
       </p>
       <p className="mt-1 text-xs text-cream/60">
-        {isHost ? "Everyone in this room sees Santa's sleigh on the same map. Light on phones." : "The host is showing Santa's sleigh."}
+        {tracker === "bunny"
+          ? isHost ? "Everyone in this room sees the Easter Bunny on the same globe. Light on phones." : "The host is showing the Easter Bunny."
+          : isHost ? "Everyone in this room sees Santa's sleigh on the same map. Light on phones." : "The host is showing Santa's sleigh."}
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
         {isHost && !shared ? (
@@ -600,6 +633,7 @@ export function CookPanel({
   onGroupTimer,
   onClose,
   onStopGroup,
+  tabs = null,
 }: {
   item: SharedItem;
   isHost: boolean;
@@ -610,6 +644,8 @@ export function CookPanel({
   onGroupTimer: (timer: { step: number; endsAt: number } | null) => void;
   onClose: () => void;
   onStopGroup: () => void;
+  /** v6.13: "Recipe | Where's Santa" when the tracker shares this spot. */
+  tabs?: React.ReactNode;
 }) {
   useWakeLock();
   const ingredients = useMemo(() => listLines(item.ingredients), [item.ingredients]);
@@ -723,8 +759,10 @@ export function CookPanel({
     <aside
       aria-label="Cook together"
       data-testid="cook-panel"
-      className="absolute inset-x-0 bottom-0 z-50 flex h-[78dvh] flex-col rounded-t-3xl bg-cream text-pine shadow-[0_-20px_60px_-20px_rgb(0_0_0/0.9)] motion-safe:animate-toast-in sm:inset-y-3 sm:right-3 sm:left-auto sm:h-auto sm:w-[30rem] sm:rounded-3xl"
+      data-side-panel=""
+      className="absolute inset-x-0 bottom-0 z-50 flex h-[56dvh] flex-col overflow-hidden rounded-t-3xl bg-cream text-pine shadow-[0_-20px_60px_-20px_rgb(0_0_0/0.9)] motion-safe:animate-toast-in sm:inset-y-3 sm:right-3 sm:left-auto sm:h-auto sm:w-[var(--side-w,min(44vw,34rem))] sm:rounded-3xl"
     >
+      {tabs}
       <div className="flex items-center gap-2 border-b border-line/60 py-2 pr-2 pl-4">
         <h2 className="min-w-0 flex-1 truncate font-display text-lg font-semibold">🍲 {item.title || "Cook together"}</h2>
         <button type="button" className="rounded-xl px-2 py-1.5 text-sm font-semibold text-muted hover:bg-parchment hover:text-pine" onClick={toggleBig} aria-pressed={big} data-testid="cook-bigger">

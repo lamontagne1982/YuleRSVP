@@ -33,6 +33,8 @@ export function SharedPanel({
   onFocus,
   pages,
   onPage,
+  views = {},
+  onView,
   extras,
   onCook,
 }: {
@@ -51,6 +53,9 @@ export function SharedPanel({
   /** Current page per PDF, kept in sync over the room's data channel. */
   pages: Record<string, number>;
   onPage: (id: string, page: number) => void;
+  /** v6.13: the presenter's zoom and scroll per document (everyone's view follows). */
+  views?: Record<string, { zoom: number; x: number; y: number }>;
+  onView?: (id: string, v: { page: number; zoom: number; x: number; y: number }) => void;
   /** v6.7: built-in rows at the top of the list (the Santa tracker). */
   extras?: React.ReactNode;
   /** v6.7: open a recipe in Cook together. */
@@ -70,7 +75,7 @@ export function SharedPanel({
     <aside
       aria-label="Shared during the party"
       data-testid="shared-panel"
-      className={`absolute inset-x-0 bottom-0 z-50 flex h-[60dvh] flex-col rounded-t-3xl bg-pine-950/95 text-cream shadow-[0_-20px_60px_-20px_rgb(0_0_0/0.9)] ring-1 ring-white/10 backdrop-blur-xl motion-safe:animate-toast-in sm:inset-y-3 sm:right-3 sm:left-auto sm:h-auto ${focused ? "sm:w-[min(56vw,52rem)]" : "sm:w-[24rem]"} sm:rounded-3xl`}
+      className={`absolute inset-x-0 bottom-0 z-50 flex h-[56dvh] flex-col rounded-t-3xl bg-pine-950/95 text-cream shadow-[0_-20px_60px_-20px_rgb(0_0_0/0.9)] ring-1 ring-white/10 backdrop-blur-xl motion-safe:animate-toast-in sm:inset-y-3 sm:right-3 sm:left-auto sm:h-auto ${focused ? "sm:w-[var(--side-w)]" : "sm:w-[24rem]"} sm:rounded-3xl`}
     >
       <div className="flex items-center gap-2 border-b border-white/10 py-2 pr-2 pl-4">
         {focused && !composing ? (
@@ -109,8 +114,10 @@ export function SharedPanel({
               src: () => sharedPdfSrc(actor, focused.id),
               page: pages[focused.id] ?? 1,
               onPage: (n) => onPage(focused.id, n),
+              view: views[focused.id] ?? null,
+              onView: onView ? (v) => onView(focused.id, v) : undefined,
               canControl: canPresent(focused),
-              following: canPresent(focused) ? "Everyone sees this page" : `Following ${focused.shared_by}`,
+              following: canPresent(focused) ? "Everyone sees what you see" : focused.by_host ? "Following the host" : `Following ${focused.shared_by}`,
             }}
           />
         </div>

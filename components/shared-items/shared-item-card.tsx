@@ -44,7 +44,7 @@ export function SharedItemCard({
   onRemove?: () => void;
   removing?: boolean;
   /** PDF items: where to get the file, and (in the room) the shared page. */
-  pdf?: { src: () => Promise<string>; page?: number; onPage?: (page: number) => void; canControl?: boolean; following?: string };
+  pdf?: { src: () => Promise<string>; page?: number; onPage?: (page: number) => void; canControl?: boolean; following?: string; view?: { zoom: number; x: number; y: number } | null; onView?: (v: { page: number; zoom: number; x: number; y: number }) => void };
 }) {
   const ingredients = listLines(item.ingredients);
   const steps = listLines(item.steps);
@@ -83,7 +83,7 @@ export function SharedItemCard({
       </header>
 
       {item.kind === "pdf" && pdf && (
-        <PdfViewer src={pdf.src} page={pdf.page} onPage={pdf.onPage} canControl={pdf.canControl ?? true} following={pdf.following} dark={dark} />
+        <PdfViewer src={pdf.src} page={pdf.page} onPage={pdf.onPage} canControl={pdf.canControl ?? true} following={pdf.following} view={pdf.view} onView={pdf.onView} dark={dark} />
       )}
 
       {item.kind !== "pdf" && item.has_photo && photoSrc && (

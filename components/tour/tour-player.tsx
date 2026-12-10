@@ -9,6 +9,7 @@ import { Snowfall } from "@/components/snowfall";
 import { HighlightLayer } from "@/components/tour/highlight-layer";
 import { SCREEN_BG, SCREENS } from "@/components/tour/screens";
 import { useNarrator } from "@/components/tour/use-narrator";
+import { BrandCard } from "@/components/tour/brand";
 import { savedTrack, TourMusic, TRACKS, type TrackId } from "@/components/tour/music";
 import { featuredGuest } from "@/lib/tour/helpers";
 import { tourBySlug } from "@/lib/tour/tours";
@@ -86,6 +87,8 @@ export function TourPlayer({ slug, part: partId = null }: { slug: string; part?:
   const [arrivedOn, setArrivedOn] = useState(false);
   const [trans, setTrans] = useState<Trans | null>(null);
   const [coachH, setCoachH] = useState(140);
+  // v6.13: the branded title card before the scene-setter, and the sparkle close at the end.
+  const [brand, setBrand] = useState<null | "intro" | "outro">(null);
   const { speak, stop } = useNarrator(muted);
   // v6.11 background music (Web Audio), independent of the voice.
   const music = useRef<TourMusic | null>(null);
@@ -189,6 +192,7 @@ export function TourPlayer({ slug, part: partId = null }: { slug: string; part?:
     };
     if (next >= steps.length) {
       setPhase("done");
+      setBrand("outro");
       setIndex(steps.length);
     } else {
       setPhase("running");
@@ -361,15 +365,37 @@ export function TourPlayer({ slug, part: partId = null }: { slug: string; part?:
     dataRef.current = freshData();
     setData(dataRef.current);
     introPending.current = true;
-    goTo(0, "fwd");
+    setBrand("intro");
   }
 
   function restart() {
+    stop();
+    clearTimers();
     dataRef.current = freshData();
     setData(dataRef.current);
     introPending.current = true;
-    goTo(0, "fwd");
+    setBrand("intro");
   }
+
+  /** The title card is over (or skipped): the scene-setter and the first step. */
+  function afterBrand() {
+    const was = brand;
+    setBrand(null);
+    if (was === "intro") goTo(0, "fwd");
+  }
+
+  // v6.13: the close. The chime waits for any line still being spoken, so it never talks over the voice.
+  useEffect(() => {
+    if (phase !== "done") return;
+    let tries = 0;
+    const id = window.setInterval(() => {
+      if (voice.current.speaking && tries++ < 30) return;
+      window.clearInterval(id);
+      music.current?.sparkle(muted);
+    }, 150);
+    return () => window.clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per finish
+  }, [phase]);
 
   /** v6.11 chapters: jump to a chapter's first step, from the ready-made state a refresher there would use. */
   function jumpTo(stepId: string) {
@@ -455,6 +481,7 @@ export function TourPlayer({ slug, part: partId = null }: { slug: string; part?:
     return (
       <div className="relative flex min-h-[100dvh] flex-col overflow-hidden bg-pine-950 text-cream">
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(45,92,69,0.5),transparent_60%),radial-gradient(ellipse_at_bottom_right,rgba(122,31,31,0.28),transparent_55%)]" />
+        {brand && <BrandCard key={brand} mode={brand} onDone={afterBrand} />}
         <header className="relative z-10 flex items-center justify-between gap-3 px-4 py-4 sm:px-6">
           <Link href="/" aria-label="YuleRSVP home">
             <LogoMark className="h-9 w-9" />
@@ -487,12 +514,15 @@ export function TourPlayer({ slug, part: partId = null }: { slug: string; part?:
         } as CSSProperties
       }
     >
+      {brand && <BrandCard key={brand} mode={brand} onDone={afterBrand} />}
       <TourBar
         side={side}
         name={
-          side === "guest"
-            ? (guest?.name ?? "Your guest")
-            : (data?.hostName ?? "You")
+          screen?.person
+            ? screen.person
+            : side === "guest"
+              ? (guest?.name ?? "Your guest")
+              : (data?.hostName ?? "You")
         }
         place={screen?.place ?? null}
         canBack={!(index === 0 && phase === "running")}

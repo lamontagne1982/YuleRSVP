@@ -9,6 +9,7 @@ import {
   PumpkinsArt,
   LanternsArt,
   FloralsArt,
+  EasterEggsArt,
 } from "@/components/designs/seasonal";
 import { FamilyTreeArt } from "@/components/designs/reunion";
 import type { SceneProps } from "@/components/designs/shared";
@@ -223,6 +224,7 @@ const SCENES: Record<string, (props: SceneProps) => React.ReactElement> = {
   family_tree: FamilyTreeArt,
   general_lanterns: LanternsArt,
   general_florals: FloralsArt,
+  easter_eggs: EasterEggsArt,
 };
 
 /** Renders any registered design (lib/occasions.ts). Unknown ids fall back to the snowman. */

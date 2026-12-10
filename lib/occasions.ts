@@ -4,9 +4,11 @@
  * cards.category are validated text columns, migration 004).
  */
 
-export type CategoryId = "christmas" | "birthday" | "new_year" | "hanukkah" | "thanksgiving" | "reunion" | "general";
+export type CategoryId = "christmas" | "birthday" | "new_year" | "hanukkah" | "thanksgiving" | "reunion" | "easter" | "general";
 export type EffectId = "none" | "snow" | "sparkles" | "confetti" | "gold_dust" | "petals" | "balloons";
 export type EffectIntensity = "soft" | "medium" | "full";
+
+export type TrackerKind = "santa" | "bunny";
 
 export type Theme = {
   /** Page background behind the invitation. */
@@ -41,6 +43,11 @@ export type Category = {
   honoree: boolean;
   /** Santa tracker on the invite. */
   santaTracker: boolean;
+  /**
+   * v6.13 holiday tracker in the party room (and the tour): "santa" for Christmas, "bunny" for
+   * Easter (same globe, the Easter Bunny over the far side of the Earth), null for the rest.
+   */
+  tracker: TrackerKind | null;
   /** Gift exchange wording. */
   giftWord: string;
   theme: Theme;
@@ -60,6 +67,7 @@ export const CATEGORIES: Category[] = [
     sealGlyph: "✶",
     honoree: false,
     santaTracker: true,
+    tracker: "santa",
     giftWord: "Secret Santa",
     theme: {
       pageBg: "radial-gradient(1200px 600px at 50% -10%,#2a5a43 0%,#173527 55%,#0f241a 100%)",
@@ -84,6 +92,7 @@ export const CATEGORIES: Category[] = [
     sealGlyph: "★",
     honoree: true,
     santaTracker: false,
+    tracker: null,
     giftWord: "gift swap",
     theme: {
       pageBg: "radial-gradient(1200px 600px at 50% -10%,#ffe3ec 0%,#fbd3e0 40%,#f1c6d8 100%)",
@@ -108,6 +117,7 @@ export const CATEGORIES: Category[] = [
     sealGlyph: "✦",
     honoree: false,
     santaTracker: false,
+    tracker: null,
     giftWord: "gift swap",
     theme: {
       pageBg: "radial-gradient(1200px 600px at 50% -10%,#2b2f5a 0%,#151834 55%,#0b0d1f 100%)",
@@ -132,6 +142,7 @@ export const CATEGORIES: Category[] = [
     sealGlyph: "✡",
     honoree: false,
     santaTracker: false,
+    tracker: null,
     giftWord: "gift swap",
     theme: {
       pageBg: "radial-gradient(1200px 600px at 50% -10%,#2e5b9a 0%,#1c3c6e 55%,#122847 100%)",
@@ -156,6 +167,7 @@ export const CATEGORIES: Category[] = [
     sealGlyph: "❦",
     honoree: false,
     santaTracker: false,
+    tracker: null,
     giftWord: "gift swap",
     theme: {
       pageBg: "radial-gradient(1200px 600px at 50% -10%,#f7d9b0 0%,#e9b98a 45%,#c9875a 100%)",
@@ -180,6 +192,7 @@ export const CATEGORIES: Category[] = [
     sealGlyph: "❦",
     honoree: false,
     santaTracker: false,
+    tracker: null,
     giftWord: "gift exchange",
     theme: {
       pageBg: "linear-gradient(180deg,#16251b 0%,#3d5a3a 100%)",
@@ -194,6 +207,31 @@ export const CATEGORIES: Category[] = [
     },
   },
   {
+    id: "easter",
+    label: "Easter",
+    blurb: "Brunch, egg hunts and spring",
+    defaultTitle: "Easter brunch",
+    defaultGreeting: "Hop on over for Easter brunch!",
+    defaultEffect: "petals",
+    eyebrow: "You're invited",
+    sealGlyph: "✿",
+    honoree: false,
+    santaTracker: false,
+    tracker: "bunny",
+    giftWord: "basket swap",
+    theme: {
+      pageBg: "linear-gradient(180deg,#fbf7ee 0%,#eef3e4 100%)",
+      envelope: "#ffffff",
+      envelopeEdge: "#e3e6d6",
+      seal: "#8a6bb8",
+      sealText: "#fff6d8",
+      accent: "#6f8f4e",
+      panel: "#4b6a3a",
+      panelText: "#fbf7ee",
+      panelLabel: "#f6d77a",
+    },
+  },
+  {
     id: "general",
     label: "Any occasion",
     blurb: "Dinners, showers, team parties",
@@ -204,6 +242,7 @@ export const CATEGORIES: Category[] = [
     sealGlyph: "♥",
     honoree: false,
     santaTracker: false,
+    tracker: null,
     giftWord: "gift swap",
     theme: {
       pageBg: WARM_CREAM,
@@ -251,6 +290,8 @@ export const DESIGNS: Design[] = [
   { id: "fall_pumpkins", category: "thanksgiving", label: "Harvest pumpkins" },
   // Family reunion
   { id: "family_tree", category: "reunion", label: "Family tree" },
+  // Easter
+  { id: "easter_eggs", category: "easter", label: "Painted eggs" },
   // General
   { id: "general_lanterns", category: "general", label: "String lights" },
   { id: "general_florals", category: "general", label: "Florals" },
@@ -283,6 +324,11 @@ export function isEffect(value: unknown): value is EffectId {
 }
 export function isIntensity(value: unknown): value is EffectIntensity {
   return INTENSITIES.some((e) => e.id === value);
+}
+
+/** v6.13: which holiday tracker a card's party room shows (null: none). */
+export function trackerOf(category: string | null | undefined): TrackerKind | null {
+  return categoryOf(category).tracker;
 }
 
 export function categoryOf(id: string | null | undefined): Category {

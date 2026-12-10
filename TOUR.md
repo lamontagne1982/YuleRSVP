@@ -231,3 +231,21 @@ npm run build
 
 A browser walk of both paths at 1920, 1440, 1280 and 390 wide lives outside the repo
 (`smoke/shots/tour610.js` in the build workspace).
+
+## v6.13 changes
+
+- **Branded open and close** (`components/tour/brand.tsx`): a 2.4 s intro card (wordmark plus "Invite. Gift. Gather.",
+  **Skip**) before step 1 and on Start over; a 3.6 s sparkle wordmark at the end with a Web Audio chime (`sparkle()` in
+  `music.ts`, on the music bus, so Music off silences it; it waits for the voice to finish). `prefers-reduced-motion` shows both without animation.
+- **Fork 3: how Joe joins** (`join-way`): the email link, the registered text link, or a landline. Shown only when the party is
+  online or in person with an online backup. Text and phone wording come from `lib/messaging/sms-copy.ts` and `lib/tour/dialin.ts`
+  (the IVR prompts are copied from `app/api/twilio/voice/route.ts`). The phone path ends with a phone tile in the room.
+- **Recipe scene**: `recipe-site` (an example site, "Hearth & Crumb", in a browser window, copy the address) and then `recipe`
+  (the three choices, paste, tidy preview, "why it's neat").
+- **One side panel**: the recipe opens by itself at the cooking moment; Where's Santa? is a tab in the same panel. Tiles reflow
+  beside it (desktop/laptop) or above it (phone); the walker checks no tile overlaps the panel or the caption box.
+- Every scene opens on a familiar page (dashboard, card page, inbox, phone) and moves there visibly.
+- Lengths: email + online 37 steps, link + online 38, phone 35/36, in person 32/33; about 7 minutes.
+- Refreshers (10): create-card 7, invite 8, gift-exchange 3, shop 4, check-in 3, video-party 7, **join-by-phone 3**
+  (`?part=join-by-phone`, Grandma Rose dials in), **cook-together 4** (`?part=cook-together`, the page-as-is viewer:
+  the host flips and zooms, guests follow), online-cooking-party 9, **easter-bunny 2** (`?part=easter-bunny`).

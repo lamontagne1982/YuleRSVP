@@ -6,10 +6,19 @@ import { tidySteps } from "@/lib/recipe-import";
 import { useRef, useState } from "react";
 import { Icon } from "@/components/icons";
 import { ShowMeHow } from "@/components/show-me-how";
+import { PageUpload, pagesToFile, type PickedPage } from "@/components/shared-items/page-upload";
+import { newStep, StepEditor, stepsToText, type EditStep } from "@/components/shared-items/step-editor";
 import { createClient } from "@/lib/supabase/client";
 import { isSlidesFile, LIMITS, onlyLink, parseRecipeText, PDF_MAX_BYTES, PHOTO_MAX_BYTES , listLines } from "@/lib/shared-items";
 
 type Tab = "recipe" | "photo" | "pdf" | "link";
+/** v6.13: three equal ways to add a recipe. */
+export type RecipeHow = "page" | "steps" | "type";
+export const RECIPE_HOWS: { id: RecipeHow; label: string; detail: string }[] = [
+  { id: "page", label: "Show my recipe page as-is", detail: "A PDF, or photos of the pages. You turn the pages; everyone follows." },
+  { id: "steps", label: "Turn a recipe link or text into steps", detail: "Paste a link or the text, or upload a PDF. We tidy it into steps." },
+  { id: "type", label: "Type it in myself", detail: "Ingredients and steps, with optional timers." },
+];
 export type ShareActor = { token: string } | { cardId: string };
 
 /** Shrink a photo to ≤1600px JPEG in the browser so uploads are quick on a phone. */
@@ -45,6 +54,9 @@ const label = "mb-1 block text-xs font-semibold text-cream/70";
  */
 export function ShareComposer({ actor, onShared, onCancel }: { actor: ShareActor; onShared: (id: string) => void; onCancel: () => void }) {
   const [tab, setTab] = useState<Tab>("recipe");
+  const [how, setHow] = useState<RecipeHow>("steps");
+  const [picked, setPicked] = useState<PickedPage[]>([]);
+  const [editSteps, setEditSteps] = useState<EditStep[]>(() => [newStep()]);
   const [title, setTitle] = useState("");
   const [ingredients, setIngredients] = useState("");
   const [steps, setSteps] = useState("");
@@ -190,7 +202,17 @@ export function ShareComposer({ actor, onShared, onCancel }: { actor: ShareActor
     else form.set("cardId", actor.cardId);
     form.set("title", title.trim());
 
-    if (tab === "recipe") {
+    if (tab === "recipe" && how === "page") {
+      if (!picked.length) return setError("Choose a PDF, or photos of the recipe pages.");
+      if (!title.trim()) return setError("Give the recipe a name.");
+      form.set("kind", "pdf");
+    } else if (tab === "recipe" && how === "type") {
+      const typed = stepsToText(editSteps);
+      if (!title.trim() && !ingredients.trim() && !typed) return setError("Add a title, ingredients or steps.");
+      form.set("kind", "recipe");
+      form.set("ingredients", ingredients);
+      form.set("steps", typed.slice(0, LIMITS.steps));
+    } else if (tab === "recipe") {
       if (!title.trim() && !ingredients.trim() && !steps.trim()) return setError("Add a title, ingredients or steps.");
       form.set("kind", "recipe");
       form.set("ingredients", ingredients);
@@ -226,6 +248,10 @@ export function ShareComposer({ actor, onShared, onCancel }: { actor: ShareActor
     try {
       if (tab === "photo" && photo) form.set("photo", await shrinkPhoto(photo), "photo.jpg");
       if (tab === "pdf" && pdf) form.set("filePath", await uploadPdf(pdf));
+      if (tab === "recipe" && how === "page") {
+        setProgress("Getting the pages ready…");
+        form.set("filePath", await uploadPdf(await pagesToFile(picked, title.trim())));
+      }
       const res = await fetch("/api/shared", { method: "POST", body: form });
       const body = (await res.json().catch(() => ({}))) as { id?: string; error?: string };
       if (!res.ok || !body.id) throw new Error(body.error ?? "Couldn't share that. Please try again.");
@@ -284,7 +310,37 @@ export function ShareComposer({ actor, onShared, onCancel }: { actor: ShareActor
         )}
 
         {tab === "recipe" && (
+          <fieldset className="space-y-1.5" data-testid="recipe-how">
+            <legend className={label}>How do you want to add it?</legend>
+            {RECIPE_HOWS.map((h) => (
+              <label key={h.id} className={"flex cursor-pointer items-start gap-2.5 rounded-xl px-3 py-2 ring-1 " + (how === h.id ? "bg-gold/15 ring-gold/60" : "bg-white/[0.04] ring-white/10 hover:bg-white/[0.08]")}>
+                <input type="radio" name="recipe-how" value={h.id} checked={how === h.id} onChange={() => { setHow(h.id); setError(null); }} className="mt-1 accent-[#f2c14e]" />
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold">{h.label}</span>
+                  <span className="block text-xs text-cream/55">{h.detail}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+        )}
+
+        {tab === "recipe" && how === "page" && <PageUpload pages={picked} onChange={setPicked} onError={setError} />}
+
+        {tab === "recipe" && how === "type" && (
           <>
+            <div>
+              <label className={label} htmlFor="share-ingredients-typed">
+                Ingredients <span className="font-normal text-cream/45">· one per line</span>
+              </label>
+              <textarea id="share-ingredients-typed" className={`${field} min-h-24`} value={ingredients} maxLength={LIMITS.ingredients} onChange={(e) => setIngredients(e.target.value)} placeholder={"3 cups flour\n1 cup molasses\n2 tsp ginger"} />
+            </div>
+            <StepEditor steps={editSteps} onChange={setEditSteps} />
+          </>
+        )}
+
+        {tab === "recipe" && how === "steps" && (
+          <>
+            <p className="text-xs text-cream/60" data-testid="recipe-link-help">Paste the web address of any recipe page, like one from your favorite cooking site. Or paste the recipe text, or upload a PDF.</p>
             <div className="flex gap-2">
               <input
                 className={`${field} min-w-0 flex-1`}

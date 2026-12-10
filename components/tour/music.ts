@@ -104,6 +104,54 @@ export class TourMusic {
     window.setTimeout(() => this.level(1.5), ms + 20);
   }
 
+  /**
+   * v6.13 the brand sparkle: a short rising chime (about 1.6 s), generated here and played on
+   * this music bus, so the music switch (and the tour's Sound off) silence it too. The player
+   * calls it only when no line is being spoken.
+   */
+  sparkle(muted = false) {
+    const ctx = this.ctx;
+    if (!ctx || this.track === "off" || muted) return;
+    void ctx.resume();
+    const bus = ctx.createGain();
+    bus.gain.value = 0.9;
+    bus.connect(ctx.destination);
+    const t0 = ctx.currentTime + 0.05;
+    [84, 88, 91, 96, 100, 103].forEach((n, i) => {
+      const at = t0 + i * 0.085;
+      for (const [type, vol, mult] of [["sine", 0.06, 1], ["triangle", 0.018, 2]] as const) {
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type = type;
+        o.frequency.value = hz(n) * mult;
+        g.gain.setValueAtTime(0, at);
+        g.gain.linearRampToValueAtTime(vol, at + 0.008);
+        g.gain.exponentialRampToValueAtTime(0.0001, at + 1.1);
+        o.connect(g);
+        g.connect(bus);
+        o.start(at);
+        o.stop(at + 1.2);
+      }
+    });
+    // A soft shimmer of noise above it.
+    const len = Math.floor(ctx.sampleRate * 0.9);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) ch[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const hp = ctx.createBiquadFilter();
+    hp.type = "highpass";
+    hp.frequency.value = 7000;
+    const ng = ctx.createGain();
+    ng.gain.value = 0.012;
+    src.connect(hp);
+    hp.connect(ng);
+    ng.connect(bus);
+    src.start(t0 + 0.1);
+    window.setTimeout(() => bus.disconnect(), 2500);
+  }
+
   stop() {
     this.silence();
     if (this.timer !== null) window.clearInterval(this.timer);
