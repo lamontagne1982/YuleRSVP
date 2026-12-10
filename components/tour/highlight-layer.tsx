@@ -1,216 +1,279 @@
 "use client";
 
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { TourHighlight } from "@/lib/tour/types";
 
-type Box = { top: number; left: number; width: number; height: number };
+/** Space kept clear at the top (tour bar) and bottom (subtitle bar) when scrolling a target into view. */
+export type Band = { top: number; bottom: number };
+
+type Box = {
+  key: string;
+  top: number;
+  left: number;
+  width: number;
+  height: number;
+  radius: string;
+  fixed: boolean;
+};
 
 const PAD = 4;
 
-function visible(el: HTMLElement) {
-  const r = el.getBoundingClientRect();
-  return r.width > 0 && r.height > 0;
+/** "send-all" -> [data-tour="send-all"]; anything that looks like a selector is used as is. */
+function selectorOf(target: string): string {
+  return /^[\w-]+$/.test(target) ? `[data-tour="${target}"]` : target;
 }
 
-/** The first visible element with data-tour="<id>" inside the container. */
-export function findTarget(container: HTMLElement | null, id: string): HTMLElement | null {
-  if (!container) return null;
-  const all = container.querySelectorAll<HTMLElement>(`[data-tour="${CSS.escape(id)}"]`);
-  for (const el of all) if (visible(el)) return el;
-  return null;
+/** The element for a target, plus the offset of the iframe it sits in ("frame >> selector"). */
+function find(target: string): { el: Element; dx: number; dy: number } | null {
+  const [outer, inner] = target.split(" >> ");
+  try {
+    if (inner !== undefined) {
+      const frame = document.querySelector(selectorOf(outer));
+      if (!(frame instanceof HTMLIFrameElement)) return null;
+      const el = frame.contentDocument?.querySelector(selectorOf(inner));
+      if (!el) return null;
+      const r = frame.getBoundingClientRect();
+      return { el, dx: r.left + frame.clientLeft, dy: r.top + frame.clientTop };
+    }
+    const el = document.querySelector(
+      `[data-tour-stage] ${selectorOf(outer)}, [data-tour-overlay] ${selectorOf(outer)}`,
+    );
+    return el ? { el, dx: 0, dy: 0 } : null;
+  } catch {
+    return null;
+  }
 }
 
-const FOCUSABLE =
-  'button:not([disabled]), a[href], input:not([disabled]):not([type="hidden"]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
-function focusableIn(el: HTMLElement): HTMLElement | null {
-  if (el.matches(FOCUSABLE)) return el;
-  return el.querySelector<HTMLElement>(FOCUSABLE);
+/** Does the element sit inside something position: fixed (a dialog)? Then its ring is fixed too. */
+function inFixed(el: Element): boolean {
+  for (
+    let n: Element | null = el;
+    n && n !== document.body;
+    n = n.parentElement
+  ) {
+    if (getComputedStyle(n).position === "fixed") return true;
+  }
+  return false;
 }
 
-function isTextField(el: HTMLElement) {
-  return el.matches('input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]), textarea');
+function measure(targets: string[]): Box[] {
+  const boxes: Box[] = [];
+  for (const t of targets) {
+    const hit = find(t);
+    if (!hit) continue;
+    const r = hit.el.getBoundingClientRect();
+    if (r.width === 0 && r.height === 0) continue;
+    const fixed = hit.dx === 0 && inFixed(hit.el);
+    const radius = getComputedStyle(hit.el).borderTopLeftRadius;
+    const px = parseFloat(radius) || 0;
+    boxes.push({
+      key: t,
+      fixed,
+      // Document coordinates: the ring is part of the page, so it scrolls with the target.
+      top: r.top + hit.dy - PAD + (fixed ? 0 : window.scrollY),
+      left: r.left + hit.dx - PAD + (fixed ? 0 : window.scrollX),
+      width: r.width + PAD * 2,
+      height: r.height + PAD * 2,
+      radius: px >= r.height / 2 - 1 ? "9999px" : `${px + PAD}px`,
+    });
+  }
+  return boxes;
 }
 
-function reduced() {
-  return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
+const same = (a: Box[], b: Box[]) =>
+  a.length === b.length &&
+  a.every((x, i) => {
+    const y = b[i];
+    return (
+      x.key === y.key &&
+      x.fixed === y.fixed &&
+      Math.abs(x.top - y.top) < 0.5 &&
+      Math.abs(x.left - y.left) < 0.5 &&
+      Math.abs(x.width - y.width) < 0.5 &&
+      Math.abs(x.height - y.height) < 0.5
+    );
+  });
 
 /**
- * Soft pulsing rings (and an optional pointing hand) around the highlighted controls.
- * Lives inside a screen's scrolling content, so the rings scroll with it.
- * Render it with key={focusKey} so each step or beat starts fresh. On mount, the first target is scrolled into view and focused.
+ * The ring (and small hand) around the control to use.
+ *
+ * Rings are drawn in page coordinates (an absolutely positioned layer at the top of
+ * the document), so when the visitor scrolls, the ring moves with its button exactly,
+ * like part of the page. Nothing here listens for scrolling to move rings around;
+ * measurements only refresh when the layout changes. Targets inside a fixed dialog get
+ * a fixed ring.
  */
 export function HighlightLayer({
-  containerRef,
-  scrollRef,
   highlight,
   focusKey,
+  band,
+  paused,
 }: {
-  containerRef: RefObject<HTMLDivElement | null>;
-  scrollRef: RefObject<HTMLDivElement | null>;
-  highlight: TourHighlight | undefined;
+  highlight?: TourHighlight;
   focusKey: string;
+  band: Band;
+  paused: boolean;
 }) {
+  const all = highlight?.targets ?? [];
+  const [seqIndex, setSeqIndex] = useState(0);
   const [boxes, setBoxes] = useState<Box[]>([]);
-  const [width, setWidth] = useState(0);
-  const [seq, setSeq] = useState(0);
-  const userTookOver = useRef(false);
-  const targets = highlight?.targets ?? [];
-  const sequence = Boolean(highlight?.sequence);
-  const shown = sequence ? targets.slice(Math.min(seq, targets.length - 1), Math.min(seq, targets.length - 1) + 1) : targets;
-  const shownKey = shown.join("|");
-
-  // Sequence mode: walk the ring through the targets once, then rest on the last.
+  const scrolledFor = useRef<string | null>(null);
+  const bandRef = useRef(band);
   useEffect(() => {
-    if (!sequence || targets.length < 2) return;
-    if (seq >= targets.length - 1 || userTookOver.current) return;
-    const id = window.setTimeout(() => setSeq((n) => n + 1), highlight?.sequenceMs ?? 1600);
-    return () => window.clearTimeout(id);
-  }, [sequence, seq, targets.length, highlight?.sequenceMs]);
+    bandRef.current = band;
+  }, [band]);
 
-  // Sequence mode: the ring follows the field the visitor is in; leaving it moves the ring on.
+  // Sequence mode: step through the targets, then rest on the last. (The player keys this
+  // component by beat, so the sequence starts over on every beat.)
+  const sequence = Boolean(highlight?.sequence) && all.length > 1;
   useEffect(() => {
-    const container = containerRef.current;
-    if (!sequence || !container) return;
-    const indexOf = (node: EventTarget | null) =>
-      targets.findIndex((id) => {
-        const el = findTarget(container, id);
-        return el && node instanceof Node && el.contains(node);
-      });
-    const onIn = (e: FocusEvent) => {
-      const i = indexOf(e.target);
-      if (i >= 0) {
-        userTookOver.current = true;
-        setSeq(i);
+    if (!sequence || paused) return;
+    const ms = highlight?.sequenceMs ?? 1500;
+    let i = 0;
+    const id = window.setInterval(() => {
+      i += 1;
+      if (i >= all.length) {
+        window.clearInterval(id);
+        return;
       }
-    };
-    const onOut = (e: FocusEvent) => {
-      const i = indexOf(e.target);
-      if (i >= 0 && indexOf(e.relatedTarget) < 0) setSeq(Math.min(i + 1, targets.length - 1));
-    };
-    container.addEventListener("focusin", onIn);
-    container.addEventListener("focusout", onOut);
-    return () => {
-      container.removeEventListener("focusin", onIn);
-      container.removeEventListener("focusout", onOut);
-    };
+      setSeqIndex(i);
+    }, ms);
+    return () => window.clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sequence, targets.join("|"), containerRef]);
+  }, [focusKey, sequence, paused]);
 
-  // Measure the rings (and keep measuring: screens animate and reflow).
+  const active = sequence ? [all[Math.min(seqIndex, all.length - 1)]] : all;
+  const activeKey = active.join("|");
+
+  // Measure now and whenever the layout changes (fonts, images, a section opening).
   useEffect(() => {
-    const container = containerRef.current;
-    if (!container) return;
-    let frame = 0;
-    const measure = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        const base = container.getBoundingClientRect();
-        setWidth((w) => (Math.abs(w - container.clientWidth) < 1 ? w : container.clientWidth));
-        const next: Box[] = [];
-        for (const id of shown) {
-          const el = findTarget(container, id);
-          if (!el) continue;
-          const r = el.getBoundingClientRect();
-          next.push({ top: r.top - base.top - PAD, left: r.left - base.left - PAD, width: r.width + PAD * 2, height: r.height + PAD * 2 });
-        }
-        setBoxes((prev) =>
-          prev.length === next.length &&
-          prev.every(
-            (b, i) =>
-              Math.abs(b.top - next[i].top) < 0.5 &&
-              Math.abs(b.left - next[i].left) < 0.5 &&
-              Math.abs(b.width - next[i].width) < 0.5 &&
-              Math.abs(b.height - next[i].height) < 0.5,
-          )
-            ? prev
-            : next,
-        );
+    if (paused || active.length === 0) return;
+    let raf = 0;
+    const update = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const next = measure(active);
+        setBoxes((prev) => (same(prev, next) ? prev : next));
       });
     };
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(container);
-    window.addEventListener("resize", measure);
-    const tick = window.setInterval(measure, 300);
+    update();
+    const id = window.setInterval(update, 300);
+    const ro = new ResizeObserver(update);
+    ro.observe(document.body);
+    window.addEventListener("resize", update);
     return () => {
-      cancelAnimationFrame(frame);
+      cancelAnimationFrame(raf);
+      window.clearInterval(id);
       ro.disconnect();
-      window.removeEventListener("resize", measure);
-      window.clearInterval(tick);
+      window.removeEventListener("resize", update);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shownKey, containerRef]);
+  }, [activeKey, paused]);
 
-  // Bring the current ring into view (and focus it) when the step or beat changes,
-  // and keep sequence rings in view as they move.
+  // Bring the target into the clear band between the tour bar and the subtitle bar, once per beat
+  // (and once more per sequence target). Never in response to the visitor's own scrolling.
   useEffect(() => {
-    const container = containerRef.current;
-    const scroller = scrollRef.current;
-    const first = shown[0];
-    if (!container || !first) return;
-    const id = window.setTimeout(() => {
-      const els = shown.map((t) => findTarget(container, t)).filter((e): e is HTMLElement => Boolean(e));
-      if (els.length === 0 || !scroller) return;
-      const s = scroller.getBoundingClientRect();
-      const rects = els.map((e) => e.getBoundingClientRect());
+    if (paused || active.length === 0) return;
+    const key = `${focusKey}:${activeKey}`;
+    if (scrolledFor.current === key) return;
+    let tries = 0;
+    const id = window.setInterval(() => {
+      tries += 1;
+      const hits = (sequence ? active : all)
+        .map(find)
+        .filter((h): h is NonNullable<ReturnType<typeof find>> => h !== null);
+      if (hits.length === 0) {
+        if (tries > 20) window.clearInterval(id);
+        return;
+      }
+      window.clearInterval(id);
+      scrolledFor.current = key;
+      if (hits.every((h) => h.dx === 0 && inFixed(h.el))) return;
+      const rects = hits.map((h) => {
+        const r = h.el.getBoundingClientRect();
+        return { top: r.top + h.dy, bottom: r.bottom + h.dy };
+      });
       const top = Math.min(...rects.map((r) => r.top));
       const bottom = Math.max(...rects.map((r) => r.bottom));
-      const margin = 16;
-      // Everything already in view: leave the page where it is.
-      if (top >= s.top && bottom <= s.bottom) return;
-      const fits = bottom - top <= s.height - margin * 2;
-      // All the rings fit: center them together. Otherwise bring the first one near the top.
-      const offset = fits ? top - s.top - (s.height - (bottom - top)) / 2 : rects[0].top - s.top - margin * 2;
-      scroller.scrollTo({ top: scroller.scrollTop + offset, behavior: reduced() ? "auto" : "smooth" });
-    }, 380);
-    return () => window.clearTimeout(id);
+      const b = bandRef.current;
+      // The app's own sticky header (under the tour bar) covers the page too.
+      const sticky = document.querySelector("[data-tour-stage] .yt-sticky-top");
+      const stickyBottom = sticky ? sticky.getBoundingClientRect().bottom : 0;
+      const clearTop = Math.max(b.top, stickyBottom) + 16;
+      const clearBottom = window.innerHeight - b.bottom - 16;
+      if (top >= clearTop && bottom <= clearBottom) return;
+      const room = clearBottom - clearTop;
+      const height = bottom - top;
+      // Center it in the clear band; if it's taller than the band, line up its top.
+      const shift =
+        height <= room ? top - clearTop - (room - height) / 2 : top - clearTop;
+      const reduce = window.matchMedia(
+        "(prefers-reduced-motion: reduce)",
+      ).matches;
+      window.scrollTo({
+        top: Math.max(0, window.scrollY + shift),
+        behavior: reduce ? "auto" : "smooth",
+      });
+    }, 120);
+    return () => window.clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shownKey, focusKey]);
+  }, [focusKey, activeKey, paused]);
 
-  useEffect(() => {
-    const container = containerRef.current;
-    const first = targets[0];
-    if (!container || !first) return;
-    const id = window.setTimeout(() => {
-      const el = findTarget(container, first);
-      const f = el && focusableIn(el);
-      if (!f) return;
-      // Don't pop up the phone keyboard by itself.
-      if (isTextField(f) && window.matchMedia("(pointer: coarse)").matches) return;
-      if (document.activeElement && container.contains(document.activeElement) && document.activeElement !== document.body) return;
-      f.focus({ preventScroll: true });
-    }, 520);
-    return () => window.clearTimeout(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focusKey]);
-
-  if (!highlight || boxes.length === 0) return null;
-  const p = boxes[0];
-  return (
-    <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-30">
-      {boxes.map((b, i) => (
-        <div key={i} className="yt-ring" style={{ top: b.top, left: b.left, width: b.width, height: b.height }} />
-      ))}
-      {highlight.pointer && (
+  if (
+    typeof document === "undefined" ||
+    paused ||
+    active.length === 0 ||
+    boxes.length === 0
+  )
+    return null;
+  const pointerOn = Boolean(highlight?.pointer);
+  const ring = (b: Box, i: number) => (
+    <div
+      key={b.key}
+      className="yt-spot"
+      style={{
+        top: b.top,
+        left: b.left,
+        width: b.width,
+        height: b.height,
+        borderRadius: b.radius,
+      }}
+      data-testid="tour-ring"
+    >
+      {pointerOn && i === 0 && (
         <svg
-          viewBox="0 0 32 32"
-          className="yt-pointer"
-          style={{
-            top: p.top + p.height - 10,
-            left: Math.max(0, Math.min(p.left + p.width - 18, (width || 9999) - 36)),
-          }}
+          viewBox="0 0 24 24"
+          className="yt-hand"
+          aria-hidden="true"
+          data-testid="tour-pointer"
         >
           <path
-            d="M11 3.5c1.4 0 2.5 1.1 2.5 2.5v8.2l1.2-.2c1.2-.2 2.3.5 2.7 1.6l.1.3 1-.2c1.2-.1 2.2.6 2.6 1.7l1-.1c1.6-.1 2.9 1.2 2.9 2.8V25c0 2.2-1.8 4-4 4h-5.6c-1.3 0-2.5-.6-3.3-1.7l-5-6.9c-.8-1.1-.6-2.6.5-3.4.9-.6 2.1-.6 2.9.2l.9.9V6c0-1.4 1.1-2.5 2.5-2.5Z"
-            fill="#fbf8f1"
-            stroke="#1a3a2a"
-            strokeWidth="1.6"
+            d="M9.2 3.6a1.6 1.6 0 0 1 3.2 0v6.1l.6-.1a1.6 1.6 0 0 1 3 .6 1.6 1.6 0 0 1 2.7 1 1.6 1.6 0 0 1 2.3 1.4v3.6c0 3.4-2.5 6.2-5.9 6.2h-1.6c-1.8 0-3.4-.8-4.5-2.2l-3.6-4.6a1.6 1.6 0 0 1 2.4-2.1l1.4 1.3z"
+            fill="#fbf7ee"
+            stroke="#173527"
+            strokeWidth="1.4"
             strokeLinejoin="round"
           />
         </svg>
       )}
     </div>
+  );
+  const docBoxes = boxes.filter((b) => !b.fixed);
+  const fixedBoxes = boxes.filter((b) => b.fixed);
+  return createPortal(
+    <>
+      {docBoxes.length > 0 && (
+        <div className="yt-spot-layer" aria-hidden="true">
+          {docBoxes.map(ring)}
+        </div>
+      )}
+      {fixedBoxes.length > 0 && (
+        <div className="yt-spot-layer yt-spot-layer-fixed" aria-hidden="true">
+          {fixedBoxes.map(ring)}
+        </div>
+      )}
+    </>,
+    document.body,
   );
 }

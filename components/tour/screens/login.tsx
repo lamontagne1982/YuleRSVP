@@ -1,107 +1,119 @@
 "use client";
 
 import { useState } from "react";
-import { Icon } from "@/components/icons";
-import { Logo, LogoMark } from "@/components/logo";
+import { PasswordInput } from "@/components/auth/password-input";
+import { AuthLayout } from "@/components/auth-layout";
 import type { ScreenProps } from "@/components/tour/screens/screen-props";
 
 /**
- * Scene 2: "Sign in with a link" (the magic-link mode of app/login/login-form.tsx),
- * then the sign-in email arriving, so the jump to the dashboard is explained.
+ * Step 2: the real sign-in page. The frame is the real components/auth-layout.tsx;
+ * the form copies the Sign in tab of app/login/login-form.tsx (Email or username,
+ * Password, Sign in). The tour leaves out the "Email me a sign-in link" button.
  */
-export function LoginScreen({ data, update, act, beat }: ScreenProps) {
-  const [email, setEmail] = useState(data.email);
+export function SignInScreen({ data, update, act }: ScreenProps) {
+  const [identifier, setIdentifier] = useState(data.email);
+  const [password, setPassword] = useState(data.password);
   const [error, setError] = useState<string | null>(null);
-  const sent = beat >= 1;
 
   function onSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const value = email.trim();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
-      setError("Please type your email, like you@example.com.");
+    const id = identifier.trim();
+    if (!id || !password) {
+      setError("Enter your email or username and your password.");
       return;
     }
     setError(null);
-    update({ email: value });
-    act({ on: "submit", target: "login" });
+    update({ email: id.includes("@") ? id : data.email, password });
+    act({ on: "submit", target: "sign-in" });
   }
 
   return (
-    <div className="flex min-h-full flex-col items-center bg-cream px-4 py-8 @2xl:py-12">
-      <div className="mb-6">
-        <Logo size="md" />
-      </div>
-      {!sent ? (
-        <form onSubmit={onSubmit} className="surface w-full max-w-md p-6 @md:p-8" noValidate>
-          <h2 className="font-display text-3xl font-semibold tracking-tight">Sign in with a link</h2>
-          <p className="mt-1.5 text-sm text-muted">We&apos;ll email you a one-time sign-in link. No password needed.</p>
-          <div className="mt-6 space-y-4">
-            <label className="field-label" data-tour="email">
-              Your email
-              <input
-                type="email"
-                inputMode="email"
-                autoComplete="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
-                className="input"
-                aria-invalid={error ? true : undefined}
-              />
-            </label>
-            {error && (
-              <p role="alert" className="rounded-xl bg-berry/10 px-3.5 py-2.5 text-sm text-berry">
-                {error}
-              </p>
-            )}
-            <button type="submit" className="btn btn-primary w-full py-3" data-tour="send-link">
-              <Icon name="mail" className="h-4 w-4" />
-              Email me a link
+    <div className="text-pine">
+      <AuthLayout>
+        <div className="surface w-full max-w-md p-7 sm:p-9">
+          <div
+            role="tablist"
+            aria-label="Account"
+            className="mb-7 grid grid-cols-2 rounded-full bg-parchment/70 p-1 text-sm font-semibold"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected="true"
+              className="rounded-full bg-white py-2 text-pine shadow-sm transition"
+            >
+              Sign in
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected="false"
+              className="rounded-full py-2 text-muted transition hover:text-pine"
+            >
+              Create account
             </button>
           </div>
-        </form>
-      ) : (
-        <div className="w-full max-w-md space-y-4">
-          <div className="surface p-6 text-center @md:p-7">
-            <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-parchment text-berry">
-              <Icon name="envelope" className="h-6 w-6" />
-            </span>
-            <h2 className="mt-4 font-display text-2xl font-semibold tracking-tight">Check your email</h2>
-            <p className="mt-1.5 text-sm text-muted">
-              We sent a sign-in link to <strong className="font-semibold break-all text-pine">{data.email}</strong>.
-            </p>
-          </div>
 
-          {/* The email, as it lands in their inbox */}
-          <div className="yt-drop overflow-hidden rounded-2xl border border-line/60 bg-white shadow-card">
-            <div className="flex items-center gap-2 border-b border-line/40 bg-cream-50 px-4 py-2 text-[11px] font-semibold tracking-wide text-muted uppercase">
-              <Icon name="mail" className="h-3.5 w-3.5" />
-              Your inbox · just now
-            </div>
-            <div className="flex gap-3 px-4 py-4">
-              <LogoMark className="h-9 w-9 shrink-0" />
-              <div className="min-w-0 flex-1">
-                <p className="flex flex-wrap items-baseline justify-between gap-x-2 text-sm">
-                  <span className="font-semibold text-pine">YuleRSVP</span>
-                  <span className="text-xs text-muted">to {data.email}</span>
-                </p>
-                <p className="mt-0.5 text-sm font-semibold text-pine">Your sign-in link</p>
-                <p className="mt-1 text-sm text-muted">Click below to sign in. This link works once.</p>
-                <button
-                  type="button"
-                  data-tour="email-link"
-                  onClick={() => act({ on: "click", target: "email-link" })}
-                  className="btn btn-primary mt-3"
+          <h1 className="font-display text-3xl font-semibold tracking-tight">
+            Welcome back
+          </h1>
+          <p className="mt-1.5 text-sm text-muted">
+            Sign in to see your cards and replies.
+          </p>
+
+          <form onSubmit={onSubmit} className="mt-6 space-y-4" noValidate>
+            <label className="field-label">
+              Email or username
+              <input
+                type="text"
+                required
+                autoComplete="username"
+                autoCapitalize="none"
+                spellCheck={false}
+                value={identifier}
+                onChange={(event) => setIdentifier(event.target.value)}
+                placeholder="you@example.com or @username"
+                className="input"
+                data-tour="identifier"
+              />
+            </label>
+            <div>
+              <div className="flex items-baseline justify-between">
+                <label htmlFor="tour-password" className="field-label">
+                  Password
+                </label>
+                <a
+                  href="/forgot-password"
+                  className="text-xs font-semibold text-berry hover:underline"
                 >
-                  Log in to YuleRSVP
-                </button>
+                  Forgot password?
+                </a>
               </div>
+              <PasswordInput
+                id="tour-password"
+                value={password}
+                onChange={setPassword}
+                autoComplete="current-password"
+              />
             </div>
-          </div>
+            {error && (
+              <div
+                role="alert"
+                className="rounded-xl bg-berry/10 px-3.5 py-2.5 text-sm text-berry"
+              >
+                <p>{error}</p>
+              </div>
+            )}
+            <button
+              type="submit"
+              className="btn btn-primary w-full py-3"
+              data-tour="sign-in-submit"
+            >
+              Sign in
+            </button>
+          </form>
         </div>
-      )}
+      </AuthLayout>
     </div>
   );
 }

@@ -1,29 +1,41 @@
 import type { ComponentType } from "react";
+import { CardPageScreen } from "@/components/tour/screens/card-page";
 import { DashboardScreen } from "@/components/tour/screens/dashboard";
-import { DesignScreen } from "@/components/tour/screens/design";
-import { DetailsScreen } from "@/components/tour/screens/details";
 import { FinishScreen } from "@/components/tour/screens/finish";
 import { GuestInviteScreen } from "@/components/tour/screens/guest-invite";
-import { GuestsScreen } from "@/components/tour/screens/guests";
 import { HomeScreen } from "@/components/tour/screens/home";
-import { LoginScreen } from "@/components/tour/screens/login";
-import { PreviewScreen } from "@/components/tour/screens/preview";
-import { ResponsesScreen } from "@/components/tour/screens/responses";
+import { SignInScreen } from "@/components/tour/screens/login";
+import { MailScreen } from "@/components/tour/screens/mail";
+import { NewCardScreen } from "@/components/tour/screens/new-card";
 import type { ScreenProps } from "@/components/tour/screens/screen-props";
 
 /**
- * Every mock screen a tour step can use, by id (TourScreen.id in lib/tour/types.ts).
+ * Every screen a tour step can use, by id (TourScreen.id in lib/tour/types.ts).
  * To add a screen: build it in this folder (it gets ScreenProps), then list it here.
  */
 export const SCREENS: Record<string, ComponentType<ScreenProps>> = {
   home: HomeScreen,
-  login: LoginScreen,
+  signIn: SignInScreen,
   dashboard: DashboardScreen,
-  design: DesignScreen,
-  details: DetailsScreen,
-  guests: GuestsScreen,
-  preview: PreviewScreen,
+  newCard: NewCardScreen,
+  cardPage: CardPageScreen,
+  mail: MailScreen,
   guestInvite: GuestInviteScreen,
-  responses: ResponsesScreen,
   finish: FinishScreen,
+};
+
+/**
+ * The color at the bottom of each screen. The page continues in this color under the
+ * subtitle bar, so the space kept clear for it never shows as a stripe.
+ */
+export const SCREEN_BG: Record<string, string> = {
+  home: "bg-cream",
+  signIn:
+    "bg-cream lg:bg-[linear-gradient(to_right,var(--color-pine-950)_51.22%,var(--color-cream)_51.22%)]",
+  dashboard: "bg-cream-50",
+  newCard: "bg-cream-50",
+  cardPage: "bg-cream-50",
+  mail: "bg-[#f4f1ea]",
+  guestInvite: "bg-pine-950",
+  finish: "bg-pine-950",
 };

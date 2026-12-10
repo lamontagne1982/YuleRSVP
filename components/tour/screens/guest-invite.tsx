@@ -2,107 +2,410 @@
 
 import { useEffect, useRef, useState } from "react";
 import { EnvelopeReveal } from "@/app/invite/[token]/envelope-reveal";
+import { CardArt } from "@/components/card-art";
 import { Icon, type IconName } from "@/components/icons";
-import { TourInviteCard } from "@/components/tour/screens/parts";
+import { Logo } from "@/components/logo";
+import { Snowfall } from "@/components/snowfall";
+import { WhenText } from "@/components/when-text";
+import { TourToast } from "@/components/tour/screens/parts";
 import type { ScreenProps } from "@/components/tour/screens/screen-props";
-import { chosenGuests, hostFirstName, shortName } from "@/lib/tour/helpers";
+import { JOIN_SENTENCE } from "@/lib/joining";
+import { categoryOf } from "@/lib/occasions";
+import { timeZoneCity } from "@/lib/party-time";
+import { browserZone, featuredGuest } from "@/lib/tour/helpers";
 import type { TourReply } from "@/lib/tour/types";
 
-type Choice = { reply: Exclude<TourReply, "pending">; label: string; icon: IconName; on: string };
+type Pick = Exclude<TourReply, "pending">;
+type Choice = {
+  pick: Pick;
+  label: string;
+  hint: string;
+  icon: IconName;
+  on: string;
+};
 
-const CHOICES: Choice[] = [
-  { reply: "coming", label: "Coming", icon: "check", on: "border-pine bg-pine text-cream" },
-  { reply: "declined", label: "Can't come", icon: "x", on: "border-berry bg-berry text-cream" },
-  { reply: "maybe", label: "Maybe", icon: "help", on: "border-gold bg-gold text-pine-950" },
-];
+/** The guest's choices, word for word from the real reply form (app/invite/[token]/rsvp-form.tsx). */
+const IN_PERSON: Choice = {
+  pick: "in_person",
+  label: "Coming in person",
+  hint: "Save me a seat",
+  icon: "pin",
+  on: "border-pine bg-pine text-cream",
+};
+const VIRTUAL: Choice = {
+  pick: "virtual",
+  label: "Joining online",
+  hint: "From wherever I am, by video",
+  icon: "video",
+  on: "border-frost bg-frost text-cream",
+};
+const DECLINED: Choice = {
+  pick: "declined",
+  label: "Can't make it",
+  hint: "I'll be thinking of you",
+  icon: "x",
+  on: "border-berry bg-berry text-cream",
+};
 
 /** How long the real envelope takes to open (envelope-reveal.tsx: 700 + 1050 + 850 ms). */
 const OPEN_MS = 2650;
 
 /**
- * Scene 8: the guest's invitation, opened from the real animated envelope
- * (app/invite/[token]/envelope-reveal.tsx), with Coming / Can't come / Maybe and a note.
+ * The guest's invitation page: the real animated envelope (app/invite/[token]/envelope-reveal.tsx)
+ * around a copy of the invitation card (invite-card.tsx) and its reply form, on the same
+ * backdrop as app/invite/[token]/page.tsx. Nothing is sent.
  */
 export function GuestInviteScreen({ data, update, act }: ScreenProps) {
-  const guest = chosenGuests(data)[0];
-  const guestName = guest ? shortName(guest.name) : "Alex";
+  const guest = featuredGuest(data);
+  const guestName = guest?.name ?? "Alex";
+  const cat = categoryOf("christmas");
+  const theme = cat.theme;
+  const choices = [
+    data.inPerson && IN_PERSON,
+    data.virtual && VIRTUAL,
+    DECLINED,
+  ].filter(Boolean) as Choice[];
   const [opened, setOpened] = useState(false);
-  const [pick, setPick] = useState<TourReply>("pending");
+  const [pick, setPick] = useState<Pick | null>(null);
   const [note, setNote] = useState(data.replyNote);
   const [error, setError] = useState<string | null>(null);
-  const timer = useRef<number | undefined>(undefined);
-
-  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const [message, setMessage] = useState<string | null>(null);
+  const timers = useRef<number[]>([]);
+  useEffect(
+    () => () => timers.current.forEach((t) => window.clearTimeout(t)),
+    [],
+  );
 
   function onEnvelope(e: React.MouseEvent) {
-    if (opened || !(e.target instanceof Element) || !e.target.closest(".env-hit")) return;
+    if (
+      opened ||
+      !(e.target instanceof Element) ||
+      !e.target.closest(".env-hit")
+    )
+      return;
     setOpened(true);
     act({ on: "click", target: "envelope" });
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    timer.current = window.setTimeout(() => act({ on: "event", target: "envelope-opened" }), reduce ? 60 : OPEN_MS);
+    const reduce = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    timers.current.push(
+      window.setTimeout(
+        () => act({ on: "event", target: "envelope-opened" }),
+        reduce ? 60 : OPEN_MS,
+      ),
+    );
   }
 
   function onSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (pick === "pending") {
-      setError("Pick Coming, Can't come or Maybe.");
+    if (message) return;
+    if (!pick) {
+      setError(
+        `Please choose ${choices
+          .map((c) => c.label)
+          .join(", ")
+          .replace(/, ([^,]*)$/, " or $1")}.`,
+      );
       return;
     }
     setError(null);
+    setMessage(
+      pick === "virtual"
+        ? "Wonderful! You're joining online. Come back to this page when the room opens."
+        : "Thank you! Your reply was sent to your host. You can change it any time with this same link.",
+    );
     update({ reply: pick, replyNote: note });
     act({ on: "submit", target: "rsvp" });
+    // A moment to read the thank-you before we go back to the organizer.
+    timers.current.push(
+      window.setTimeout(() => act({ on: "event", target: "replied" }), 3200),
+    );
   }
 
-  const reply = (
-    <form onSubmit={onSubmit} className="mt-7 space-y-4 border-t border-line/60 pt-6">
-      <h4 className="font-display text-2xl font-semibold text-pine">Will you join us?</h4>
-      <div role="radiogroup" aria-label="Your reply" className="grid grid-cols-3 gap-2" data-tour="rsvp-choices">
-        {CHOICES.map((c) => {
-          const on = pick === c.reply;
-          return (
-            <button
-              key={c.reply}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              onClick={() => setPick(c.reply)}
-              className={`flex flex-col items-center gap-1.5 rounded-2xl border-2 px-1.5 py-3 text-center transition ${
-                on ? `${c.on} shadow-card` : "border-line/70 bg-white text-pine hover:border-pine/40"
-              }`}
+  const zone = data.timezone || browserZone();
+  const card = (
+    <article className="w-full overflow-hidden rounded-[1.75rem] bg-cream p-1.5 text-pine shadow-[0_40px_80px_-30px_rgb(0_0_0/0.55)] ring-1 ring-gold/50">
+      <div className="overflow-hidden rounded-[1.4rem] border border-gold/45">
+        <header className="relative bg-parchment px-6 pt-8 pb-7 text-center">
+          <div
+            className="pointer-events-none absolute inset-x-6 top-3 flex justify-between text-gold/70"
+            aria-hidden="true"
+          >
+            <Icon name="sparkle" className="h-4 w-4" />
+            <Icon name="sparkle" className="h-4 w-4" />
+          </div>
+          <p
+            className="text-[11px] font-semibold tracking-[0.34em] uppercase"
+            style={{ color: theme.accent }}
+          >
+            {cat.eyebrow}
+          </p>
+          {data.title && (
+            <p className="mt-1.5 font-display text-lg text-pine/80">
+              {data.title}
+            </p>
+          )}
+          <CardArt
+            design={data.design}
+            className="mx-auto mt-5 h-48 w-48 rounded-2xl shadow-card ring-4 ring-white sm:h-52 sm:w-52"
+          />
+          <p className="mt-5 text-sm text-muted">
+            For <span className="font-semibold text-pine">{guestName}</span> ·
+            from{" "}
+            <span className="font-semibold text-pine">{data.hostName}</span>
+          </p>
+        </header>
+
+        <div className="px-4 pt-7 pb-8 sm:px-8">
+          <h1 className="text-center font-display text-3xl leading-snug font-semibold text-pine">
+            {data.greeting}
+          </h1>
+          <div
+            className="mx-auto my-6 flex items-center justify-center gap-3 text-gold"
+            aria-hidden="true"
+          >
+            <span className="h-px w-12 bg-gold/60" />
+            <Icon name="sparkle" className="h-3.5 w-3.5" />
+            <span className="h-px w-12 bg-gold/60" />
+          </div>
+
+          {/* invite-summary.tsx */}
+          <section className="rounded-2xl border border-gold/40 bg-white/70 px-5 py-4">
+            <p className="text-[11px] font-semibold tracking-[0.24em] text-muted uppercase">
+              Your invitation
+            </p>
+            <p className="mt-1 font-display text-lg leading-snug text-pine">
+              {data.inPerson && data.virtual
+                ? JOIN_SENTENCE.either
+                : data.inPerson
+                  ? JOIN_SENTENCE.in_person
+                  : "This is an online gathering."}
+            </p>
+            <ul className="mt-3 flex flex-wrap gap-2">
+              {data.inPerson && (
+                <li className="invite-chip bg-pine/10 text-pine ring-1 ring-pine/20">
+                  <Icon name="pin" className="h-3.5 w-3.5" />
+                  In person
+                </li>
+              )}
+              {data.virtual && (
+                <li className="invite-chip bg-pine/10 text-pine ring-1 ring-pine/20">
+                  <Icon name="video" className="h-3.5 w-3.5" />
+                  {data.inPerson ? "Online backup" : "Online"}
+                </li>
+              )}
+            </ul>
+          </section>
+
+          <dl className="mt-3 grid gap-3">
+            <div
+              className="rounded-2xl px-4 py-4 text-center"
+              style={{ background: theme.panel, color: theme.panelText }}
             >
-              <span className={`flex h-8 w-8 items-center justify-center rounded-full ${on ? "bg-white/20" : "bg-parchment"}`}>
-                <Icon name={c.icon} className="h-4 w-4" strokeWidth={2.4} />
-              </span>
-              <span className="text-[13px] leading-tight font-semibold">{c.label}</span>
-            </button>
-          );
-        })}
+              <dt
+                className="text-[11px] font-semibold tracking-[0.24em] uppercase"
+                style={{ color: theme.panelLabel }}
+              >
+                When
+              </dt>
+              <dd className="mt-1 font-display text-xl leading-snug sm:text-2xl">
+                <WhenText date={data.date} time={data.time || null} />
+              </dd>
+              <p className="mt-1 text-xs opacity-60">
+                {timeZoneCity(zone)} time
+              </p>
+            </div>
+            {data.inPerson && data.address && (
+              <div className="flex gap-3 rounded-2xl bg-parchment/70 px-5 py-4">
+                <Icon
+                  name="pin"
+                  className="mt-0.5 h-5 w-5 shrink-0 text-berry"
+                />
+                <div className="min-w-0">
+                  <dt className="text-[11px] font-semibold tracking-[0.24em] text-muted uppercase">
+                    Where
+                  </dt>
+                  <dd className="mt-0.5 font-medium whitespace-pre-wrap">
+                    {data.address}
+                  </dd>
+                  <dd className="mt-1">
+                    <a
+                      href="https://maps.google.com/"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-berry hover:underline"
+                    >
+                      Open in Maps <Icon name="external" className="h-3 w-3" />
+                    </a>
+                  </dd>
+                </div>
+              </div>
+            )}
+            {data.virtual && (
+              <div className="flex gap-3 rounded-2xl bg-frost/10 px-5 py-4">
+                <Icon
+                  name="video"
+                  className="mt-0.5 h-5 w-5 shrink-0 text-frost"
+                />
+                <div>
+                  <dt className="text-[11px] font-semibold tracking-[0.24em] text-muted uppercase">
+                    {data.inPerson ? "Can't travel?" : "Where"}
+                  </dt>
+                  <dd className="mt-0.5 font-medium">
+                    {data.inPerson
+                      ? "You can switch to the virtual gathering any time, even on the day."
+                      : "Online. A private video room just for this gathering; no app or account needed."}
+                  </dd>
+                  <dd className="mt-0.5 text-sm text-muted">
+                    The room opens 30 minutes early.
+                  </dd>
+                </div>
+              </div>
+            )}
+            {data.instructions && (
+              <div className="flex gap-3 rounded-2xl bg-parchment/70 px-5 py-4">
+                <Icon
+                  name="star"
+                  className="mt-0.5 h-5 w-5 shrink-0 text-berry"
+                />
+                <div>
+                  <dt className="text-[11px] font-semibold tracking-[0.24em] text-muted uppercase">
+                    Good to know
+                  </dt>
+                  <dd className="mt-0.5 whitespace-pre-wrap">
+                    {data.instructions}
+                  </dd>
+                </div>
+              </div>
+            )}
+          </dl>
+
+          {/* rsvp-form.tsx */}
+          <div id="reply" className="mt-8 border-t border-line/60 pt-6">
+            <form onSubmit={onSubmit} className="space-y-5">
+              <h2 className="font-display text-2xl font-semibold text-pine">
+                Will you join us?
+              </h2>
+              <div
+                className={`grid gap-2 ${choices.length === 3 ? "grid-cols-3" : choices.length === 2 ? "grid-cols-2" : "grid-cols-1"}`}
+                role="radiogroup"
+                aria-label="Your reply"
+                data-tour="rsvp-choices"
+              >
+                {choices.map((choice) => {
+                  const selected = pick === choice.pick;
+                  return (
+                    <button
+                      key={choice.pick}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      onClick={() => setPick(choice.pick)}
+                      className={`flex flex-col items-center gap-1.5 rounded-2xl border-2 px-2 py-3.5 text-center transition ${
+                        selected
+                          ? `${choice.on} shadow-card`
+                          : "border-line/70 bg-white text-pine hover:-translate-y-0.5 hover:border-pine/40"
+                      }`}
+                    >
+                      <span
+                        className={`flex h-8 w-8 items-center justify-center rounded-full ${selected ? "bg-white/20" : "bg-parchment"}`}
+                      >
+                        <Icon
+                          name={choice.icon}
+                          className="h-4 w-4"
+                          strokeWidth={2.4}
+                        />
+                      </span>
+                      <span className="text-[13px] leading-tight font-semibold sm:text-sm">
+                        {choice.label}
+                      </span>
+                      <span
+                        className={`hidden text-[11px] leading-tight sm:block ${selected ? "opacity-80" : "text-muted"}`}
+                      >
+                        {choice.hint}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="-mt-2 text-center text-xs text-muted">
+                You can change this any time, even on the day.
+              </p>
+              <label className="field-label">
+                Note for your host{" "}
+                <span className="font-normal text-muted">(optional)</span>
+                <textarea
+                  value={note}
+                  onChange={(event) => setNote(event.target.value)}
+                  maxLength={1000}
+                  rows={3}
+                  className="input"
+                  placeholder="Bringing cookies! Can we bring a plus-one?"
+                />
+              </label>
+              {error && (
+                <p
+                  role="alert"
+                  className="rounded-xl bg-berry/10 px-4 py-2.5 text-sm text-berry"
+                >
+                  {error}
+                </p>
+              )}
+              {message && (
+                <p
+                  role="status"
+                  className="flex items-start gap-2 rounded-xl bg-pine/10 px-4 py-2.5 text-sm text-pine"
+                >
+                  <Icon
+                    name="check"
+                    className="mt-0.5 h-4 w-4 shrink-0"
+                    strokeWidth={2.4}
+                  />
+                  {message}
+                </p>
+              )}
+              <button
+                type="submit"
+                className="btn btn-primary btn-lg w-full"
+                data-tour="rsvp-send"
+              >
+                <Icon name="send" className="h-4 w-4" />
+                Send my reply
+              </button>
+            </form>
+          </div>
+        </div>
       </div>
-      <p className="-mt-1 text-center text-xs text-muted">You can change this any time.</p>
-      <label className="field-label">
-        Note for {hostFirstName(data.email)} <span className="font-normal text-muted">(optional)</span>
-        <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} maxLength={300} className="input" />
-      </label>
-      {error && (
-        <p role="alert" className="rounded-xl bg-berry/10 px-3.5 py-2.5 text-sm text-berry">
-          {error}
-        </p>
-      )}
-      <button type="submit" data-tour="rsvp-send" className="btn btn-primary btn-lg w-full">
-        <Icon name="send" className="h-4 w-4" />
-        Send my reply
-      </button>
-    </form>
+    </article>
   );
 
   return (
-    <div className="relative min-h-full overflow-hidden bg-pine-950 px-3 pt-6 pb-10 text-cream @md:px-5">
+    <div
+      className="relative flex min-h-[calc(100dvh-var(--yt-top))] flex-col overflow-hidden bg-pine-950 text-cream"
+      data-category="christmas"
+    >
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(45,92,69,0.55),transparent_60%),radial-gradient(ellipse_at_bottom,rgba(122,31,31,0.3),transparent_60%)]" />
-      <div className="relative flex justify-center" data-tour="envelope" onClickCapture={onEnvelope}>
-        <EnvelopeReveal recipientName={guestName} hostName={hostFirstName(data.email)} category="christmas" effect="none">
-          <TourInviteCard data={data} guestName={guestName} footer={reply} />
-        </EnvelopeReveal>
-      </div>
+      <Snowfall count={30} />
+      <main className="relative flex flex-1 flex-col items-center px-4 pt-8 pb-12">
+        <div
+          className="flex w-full justify-center"
+          data-tour="envelope"
+          onClickCapture={onEnvelope}
+        >
+          <EnvelopeReveal
+            recipientName={guestName}
+            hostName={data.hostName}
+            category="christmas"
+            effect="none"
+          >
+            {card}
+          </EnvelopeReveal>
+        </div>
+      </main>
+      <footer className="relative flex justify-center pb-6">
+        <span className="flex items-center gap-2 text-xs text-cream/70">
+          Made with <Logo tone="light" size="sm" />
+        </span>
+      </footer>
+      {message && <TourToast message="Reply sent to your host" />}
     </div>
   );
 }

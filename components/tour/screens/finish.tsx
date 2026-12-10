@@ -9,16 +9,20 @@ import type { ScreenProps } from "@/components/tour/screens/screen-props";
 /** Scene 10: the closing screen with the logo. */
 export function FinishScreen({ act }: ScreenProps) {
   return (
-    <div className="relative flex min-h-full flex-col items-center justify-center overflow-hidden bg-pine-950 px-6 py-14 text-center text-cream">
+    <div className="relative flex min-h-[calc(100dvh-var(--yt-top))] flex-col items-center justify-center overflow-hidden bg-pine-950 px-6 py-14 text-center text-cream">
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(45,92,69,0.6),transparent_60%),radial-gradient(ellipse_at_bottom,rgba(122,31,31,0.35),transparent_55%)]" />
       <Snowfall count={30} />
       <Sparkles />
       <div className="relative motion-safe:animate-rise-in">
         <Logo tone="light" size="xl" />
-        <h2 className="mt-8 font-display text-3xl leading-tight font-semibold @md:text-4xl">That&apos;s the whole flow.</h2>
-        <p className="mt-3 text-lg text-cream/75">Easy enough that anyone can do it.</p>
+        <h2 className="mt-8 font-display text-3xl leading-tight font-semibold sm:text-4xl">
+          That&apos;s the whole flow.
+        </h2>
+        <p className="mt-3 text-lg text-cream/75">
+          Easy enough that anyone can do it.
+        </p>
         <div className="mt-9 flex flex-col items-center gap-4">
-          <Link href="/login" className="btn btn-lg btn-gold">
+          <Link href="/login" className="btn btn-lg btn-gold" data-tour-exit="">
             Make your first card
             <Icon name="arrowRight" className="h-4 w-4" />
           </Link>

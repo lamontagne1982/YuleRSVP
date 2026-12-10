@@ -250,7 +250,7 @@ export default function LandingPage() {
           <p className="mt-10 text-center">
             <Link href="/tour/send-an-invitation" className="btn btn-outline">
               <Icon name="play" className="h-3.5 w-3.5" />
-              Try it yourself: a 2-minute guided tour
+              Try it yourself: a 3-minute guided tour
             </Link>
           </p>
         </div>

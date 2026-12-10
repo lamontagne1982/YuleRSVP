@@ -2,19 +2,19 @@
  * Guided tours (/tour/...): the step schema.
  *
  * A tour is pure data (lib/tour/tours/*.ts). The player in components/tour/
- * reads it, renders each step's mock screen, draws the highlight ring, shows the
- * prompt and caption, and speaks the narration.
+ * reads it, renders each step's screen full width (the same breakpoints as the
+ * real pages), rings the control to use, shows the subtitle bar and speaks the line.
  *
  * Nothing here touches the database or the network. Everything a visitor types
  * stays in the browser tab and is gone when they leave.
  */
 
-/** Which side of the conversation a screen shows. Drives the "What you see" / "What your guest sees" label. */
+/** Whose screen a step shows. Drives the "You (the organizer)" / "Aunt Linda (your guest)" chip in the top bar. */
 export type TourSide = "host" | "guest";
 
 /**
- * Something the visitor did on a mock screen. Screens report these with act():
- * - click:  they clicked a control with data-tour="<target>"
+ * Something the visitor did on a screen. Screens report these with act():
+ * - click:  they clicked a control (target = its data-tour id or a name the screen picks)
  * - submit: they submitted a form (target = the form's name, optional)
  * - event:  something a screen announces by name, e.g. "envelope-opened"
  */
@@ -23,7 +23,7 @@ export type TourAction = { on: "click" | "submit" | "event"; target?: string };
 /**
  * What moves the tour forward (or switches to the next beat inside a step).
  * - click / submit / event: wait for that action on the screen (see TourAction)
- * - continue: the player shows its own Continue button (label optional)
+ * - continue: the subtitle bar shows its own button (label optional)
  * - auto:     move on by itself, afterMs after the narration finishes
  */
 export type TourTrigger =
@@ -34,36 +34,55 @@ export type TourTrigger =
   | { on: "auto"; afterMs?: number };
 
 /**
- * The soft pulsing ring. Each target is the data-tour="..." id of an element on the screen.
- * - pointer: also show a small pointing hand next to the first target
- * - sequence: ring the targets one after another (a gentle guided read of a form), then
- *   settle on the last one. Focusing a field moves the ring to it.
+ * The ring around the control to use. Each target is either a data-tour id on the
+ * screen ("send-all") or a CSS selector ("textarea[name=greeting]"), so the ring can
+ * sit on real app components too. "frame >> selector" reaches inside an iframe
+ * (the email in the mail app).
+ * - pointer: also show a small hand on the first target
+ * - sequence: ring the targets one after another (a guided read of a form), then
+ *   settle on the last one
  */
 export type TourHighlight = {
   targets: string[];
   pointer?: boolean;
   sequence?: boolean;
-  /** Milliseconds per target in sequence mode (default 1600). */
+  /** Milliseconds per target in sequence mode (default 1500). */
   sequenceMs?: number;
 };
 
-/** Which mock screen to render. `id` is a key of SCREENS in components/tour/screens/index.ts. */
+/** Which screen to render. `id` is a key of SCREENS in components/tour/screens/index.ts. */
 export type TourScreen = {
   id: string;
   /** Extra settings for that screen component (each screen documents its own). */
   props?: Record<string, unknown>;
   /** Defaults to "host". */
   side?: TourSide;
-  /** The address shown in the mock browser bar, e.g. "yulersvp.com/dashboard". */
-  url?: string;
-  /** "browser" (default) or "phone" (a phone outline on wide screens; guests usually open on a phone). */
-  frame?: "browser" | "phone" | "none";
+  /**
+   * Where this screen is, shown in the top bar: a web address ("yulersvp.com/dashboard")
+   * or "mail" for the guest's inbox.
+   */
+  place?: string;
 };
 
 /**
+ * How the visitor gets from the previous step to this one. Never a jump cut:
+ * - stay:   the same page; the ring moves and the page scrolls to the next part
+ * - page:   a normal page change inside the site (a quick fade, like a page load)
+ * - window: the same person switches to another window or app (the new window slides
+ *           in over the old one, which steps back). `title` labels the window.
+ * - person: we switch to another person. Fade to dark, show a caption card
+ *           ("Meanwhile, Aunt Linda checks her email…"), fade in.
+ */
+export type TourTransition =
+  | { kind: "stay" }
+  | { kind: "page" }
+  | { kind: "window"; title: string | ((data: TourData) => string) }
+  | { kind: "person"; caption: string | ((data: TourData) => string) };
+
+/**
  * A later moment inside the same step: after `after` happens, show this highlight and prompt.
- * Example: Scene 2 first rings the email field, then after the form is sent rings the
- * link inside the mock email.
+ * Example: on the card page, first ring "Send invites", then "Send invites to all", then
+ * the confirm button.
  */
 export type TourBeat = {
   after: TourTrigger;
@@ -72,28 +91,22 @@ export type TourBeat = {
 };
 
 export type TourStep = {
-  /** Stable id, e.g. "login". Used in the URL hash (#login) and in tests. */
+  /** Stable id, e.g. "sign-in". Used in tests. */
   id: string;
-  /** Short scene title shown in the coach panel, e.g. "Party details". */
+  /** Short scene title shown in the subtitle bar, e.g. "Party details". */
   title: string;
-  /** Single panel: this screen. */
   screen: TourScreen;
-  /**
-   * Optional second panel for side-by-side steps: `screen` is the host (left) and
-   * `guestScreen` the guest (right). Stacked on phones.
-   */
-  guestScreen?: TourScreen;
+  /** How we got here from the previous step (default "page"). */
+  transition?: TourTransition;
   highlight?: TourHighlight;
-  /** Short on-screen instruction, e.g. "Type your email, then click the button." */
+  /** Short on-screen instruction, e.g. "Click Sign in." */
   prompt?: string;
   /** Spoken line, used verbatim by the speech engine. Write the name as "Yule R.S.V.P.". */
-  narration: string;
+  narration: string | ((data: TourData) => string);
   /** On-screen caption. Defaults to the narration with "Yule R.S.V.P." shown as "YuleRSVP". */
-  caption?: string;
-  /** A recorded voice file (e.g. "/tour/audio/login.mp3" in public/). Used instead of the browser voice. */
+  caption?: string | ((data: TourData) => string);
+  /** A recorded voice file (e.g. "/tour/audio/sign-in.mp3" in public/). Used instead of the browser voice. */
   audioSrc?: string;
-  /** When the line plays. Default: as soon as the step opens (which is right after the visitor's last action). */
-  narrateOn?: TourTrigger;
   /** What finishes this step. */
   advanceOn: TourTrigger;
   /** Later beats inside this step (see TourBeat). */
@@ -108,8 +121,8 @@ export type TourStep = {
 /** A person in the example contact list. */
 export type TourContact = { id: string; name: string; email: string };
 
-/** A guest's reply, as the tour shows it. Same words as the real app's badges. */
-export type TourReply = "coming" | "declined" | "maybe" | "pending";
+/** A guest's reply, as the tour shows it. The same three choices guests get on the real invitation. */
+export type TourReply = "in_person" | "virtual" | "declined" | "pending";
 
 /**
  * Everything the visitor types, carried from screen to screen.
@@ -117,19 +130,29 @@ export type TourReply = "coming" | "declined" | "maybe" | "pending";
  */
 export type TourData = {
   email: string;
+  password: string;
+  /** The organizer's first name, shown in the app header and on the invitation. */
+  hostName: string;
   design: string;
   title: string;
-  place: string;
+  greeting: string;
   /** yyyy-mm-dd */
   date: string;
-  /** hh:mm, 24-hour */
+  /** hh:mm, 24-hour ("" = no start time) */
   time: string;
-  greeting: string;
-  notes: string;
+  endTime: string;
+  /** IANA zone ("" = the visitor's own zone) */
+  timezone: string;
+  inPerson: boolean;
+  virtual: boolean;
+  address: string;
+  instructions: string;
   contacts: TourContact[];
-  /** Ids of the contacts the visitor checked, in list order. */
+  /** Ids of the contacts on the card, in list order. */
   guestIds: string[];
-  /** The first guest's reply in the guest view. */
+  /** The invitations were emailed (card page). */
+  sent: boolean;
+  /** The guest's reply on the invitation. */
   reply: TourReply;
   replyNote: string;
 };
@@ -140,7 +163,7 @@ export type TourDefinition = {
   title: string;
   /** One sentence for the /tour index and the page description. */
   summary: string;
-  /** Rough length, e.g. "About 2 minutes". */
+  /** Rough length, e.g. "About 3 minutes". */
   length: string;
   /** A design id from lib/occasions.ts for the index card thumbnail. */
   art: string;
@@ -151,20 +174,46 @@ export type TourDefinition = {
   epilogue?: TourScreen;
 };
 
+/** Resolve a value that may depend on what the visitor typed. */
+export function resolve<T>(
+  value: T | ((data: TourData) => T),
+  data: TourData,
+): T {
+  return typeof value === "function"
+    ? (value as (data: TourData) => T)(data)
+    : value;
+}
+
+/** The narration a step speaks. */
+export function narrationOf(
+  step: Pick<TourStep, "narration">,
+  data: TourData,
+): string {
+  return resolve(step.narration, data);
+}
+
 /** The caption a step shows: its own caption, or the narration with the product name written normally. */
-export function captionOf(step: Pick<TourStep, "caption" | "narration">): string {
-  if (step.caption) return step.caption;
+export function captionOf(
+  step: Pick<TourStep, "caption" | "narration">,
+  data: TourData,
+): string {
+  if (step.caption) return resolve(step.caption, data);
   // "Welcome to Yule R.S.V.P. Click..." -> "Welcome to YuleRSVP. Click..." (the last dot also ends the sentence).
-  return step.narration.replace(/Yule R\.S\.V\.P\.(\s+(?=[A-Z])|$)?/g, (_m, end?: string) =>
-    end !== undefined ? `YuleRSVP.${end}` : "YuleRSVP",
+  return narrationOf(step, data).replace(
+    /Yule R\.S\.V\.P\.(\s+(?=[A-Z])|$)?/g,
+    (_m, end?: string) => (end !== undefined ? `YuleRSVP.${end}` : "YuleRSVP"),
   );
 }
 
 /** Does this action satisfy this trigger? */
-export function triggerMatches(trigger: TourTrigger | undefined, action: TourAction): boolean {
+export function triggerMatches(
+  trigger: TourTrigger | undefined,
+  action: TourAction,
+): boolean {
   if (!trigger) return false;
   if (trigger.on === "continue" || trigger.on === "auto") return false;
   if (trigger.on !== action.on) return false;
-  if (trigger.on === "submit") return !trigger.target || trigger.target === action.target;
+  if (trigger.on === "submit")
+    return !trigger.target || trigger.target === action.target;
   return trigger.target === action.target;
 }

@@ -1,174 +1,151 @@
-import type { ReactNode } from "react";
-import { Avatar } from "@/components/avatar";
-import { CardArt } from "@/components/card-art";
+"use client";
+
+import { useEffect, useState, type ReactNode } from "react";
 import { Icon } from "@/components/icons";
 import { Logo } from "@/components/logo";
-import { WhenText } from "@/components/when-text";
-import { categoryOf } from "@/lib/occasions";
-import { hostFirstName } from "@/lib/tour/helpers";
-import type { TourData } from "@/lib/tour/types";
+import { site } from "@/components/tour/screens/site";
 
-/** The signed-in header from components/host-shell.tsx, as a mock (links don't go anywhere). */
-export function MockHostHeader({ email, active = "Dashboard" }: { email: string; active?: "Dashboard" | "Cards" | "Contacts" }) {
-  const name = hostFirstName(email);
-  return (
-    <header className="border-b border-white/10 bg-pine-950 text-cream">
-      <div className="flex items-center justify-between gap-3 px-4 py-3 @2xl:px-6">
-        <Logo tone="light" size="sm" />
-        <nav aria-label="Main (example)" className="hidden items-center gap-1 text-sm @2xl:flex">
-          {(["Dashboard", "Cards", "Contacts"] as const).map((item) => (
-            <span
-              key={item}
-              className={`rounded-full px-3.5 py-1.5 font-medium ${item === active ? "bg-white/12 text-cream ring-1 ring-white/15" : "text-cream/70"}`}
-            >
-              {item}
-            </span>
-          ))}
-        </nav>
-        <span className="flex items-center gap-2 text-sm text-cream/80">
-          <Avatar name={name} className="h-7 w-7 text-xs" />
-          <span className="hidden @md:inline">{name}</span>
-        </span>
-      </div>
-    </header>
-  );
-}
+/*
+ * Copies of real page frames for the tour. The real ones are server components
+ * (they read the signed-in user), so the tour can't use them directly; the markup and
+ * classes here are taken from them as is. Links inside go nowhere (the player stops them).
+ */
 
-/** Page heading as on host pages: eyebrow, title, subtitle, actions. */
-export function MockPageHead({
+/** components/host-shell.tsx: header with nav, page heading, footer. */
+export function TourHostShell({
+  hostName,
+  active,
   eyebrow,
   title,
   subtitle,
   actions,
+  children,
 }: {
-  eyebrow?: string;
+  hostName: string;
+  active: "Dashboard" | "Cards" | "Contacts";
+  eyebrow?: ReactNode;
   title: ReactNode;
   subtitle?: ReactNode;
   actions?: ReactNode;
+  children: ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-4">
-      <div className="min-w-0">
-        {eyebrow && <p className="eyebrow mb-2">{eyebrow}</p>}
-        <h2 className="font-display text-2xl font-semibold tracking-tight text-pine @2xl:text-3xl">{title}</h2>
-        {subtitle && <div className="mt-1.5 text-sm text-muted @2xl:text-base">{subtitle}</div>}
-      </div>
-      {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+    <div className="flex min-h-screen flex-col bg-cream text-pine">
+      <header className="yt-sticky-top sticky z-40 border-b border-white/10 bg-pine-950 text-cream shadow-[0_8px_24px_-16px_rgb(0_0_0/0.6)]">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3 sm:px-6">
+          <a
+            href={site("/dashboard")}
+            aria-label="YuleRSVP dashboard"
+            className="shrink-0"
+          >
+            <Logo tone="light" />
+          </a>
+          <div className="order-last -mx-1 w-full sm:order-none sm:mx-0 sm:w-auto">
+            {/* components/nav-links.tsx */}
+            <nav
+              aria-label="Main"
+              className="flex items-center gap-1 overflow-x-auto text-sm"
+            >
+              {(["Dashboard", "Cards", "Contacts"] as const).map((item) => (
+                <a
+                  key={item}
+                  href={`/${item.toLowerCase()}`}
+                  aria-current={item === active ? "page" : undefined}
+                  className={`rounded-full px-3.5 py-1.5 font-medium whitespace-nowrap transition ${
+                    item === active
+                      ? "bg-white/12 text-cream ring-1 ring-white/15"
+                      : "text-cream/70 hover:bg-white/5 hover:text-cream"
+                  }`}
+                >
+                  {item}
+                </a>
+              ))}
+            </nav>
+          </div>
+          <div className="flex items-center gap-1">
+            {/* components/account-chip.tsx */}
+            <a
+              href={site("/account")}
+              className="flex items-center gap-2 rounded-full py-1 pr-3 pl-1 text-sm font-medium text-cream/85 transition hover:bg-white/10 hover:text-cream"
+            >
+              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-gold/20 text-xs font-semibold text-gold-300">
+                {hostName.charAt(0).toUpperCase()}
+              </span>
+              <span className="max-w-[9rem] truncate">{hostName}</span>
+            </a>
+            <button type="button" className="btn btn-sm btn-ghost-light">
+              Sign out
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 sm:py-10">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="min-w-0">
+            {eyebrow && <p className="eyebrow mb-2">{eyebrow}</p>}
+            <h1 className="font-display text-3xl font-semibold tracking-tight text-pine sm:text-4xl">
+              {title}
+            </h1>
+            {subtitle && (
+              <div className="mt-2 text-base text-muted">{subtitle}</div>
+            )}
+          </div>
+          {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+        </div>
+        <div className="mt-8">{children}</div>
+      </main>
+
+      <footer className="border-t border-line/50 bg-cream-50">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-5 text-xs text-muted sm:px-6">
+          <Logo size="sm" />
+          <p>
+            Private links for every guest. Invites go out only when you send
+            them.
+          </p>
+        </div>
+      </footer>
     </div>
   );
 }
 
-const CARD_STEPS = ["Design", "Details", "Guests", "Preview"] as const;
-
-/** "1 Design · 2 Details · 3 Guests · 4 Preview" across the top of the new-card screens. */
-export function CardSteps({ current }: { current: 1 | 2 | 3 | 4 }) {
-  return (
-    <ol aria-label="New card steps" className="flex items-center gap-1.5 text-xs font-semibold @lg:gap-2">
-      {CARD_STEPS.map((label, i) => {
-        const n = i + 1;
-        const done = n < current;
-        const on = n === current;
-        return (
-          <li key={label} className="flex items-center gap-1.5 @lg:gap-2" aria-current={on ? "step" : undefined}>
-            <span
-              className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] ${
-                on ? "bg-pine text-gold-300" : done ? "bg-pine-600 text-cream" : "border border-line text-muted"
-              }`}
-            >
-              {done ? <Icon name="check" className="h-3 w-3" strokeWidth={2.8} /> : n}
-            </span>
-            <span className={`${on ? "text-pine" : "text-muted"} ${on ? "" : "hidden @xl:inline"}`}>{label}</span>
-            {n < CARD_STEPS.length && <span className="h-px w-3 bg-line @lg:w-6" aria-hidden="true" />}
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
-
-/** The host-page body wrapper (cream background, padding). */
-export function MockPage({ children }: { children: ReactNode }) {
-  return <div className="min-h-full bg-cream px-4 py-6 @2xl:px-8 @2xl:py-8">{children}</div>;
-}
-
 /**
- * The invitation card face, modeled on app/invite/[token]/invite-card.tsx, filled with
- * what the visitor typed. `footer` is where the reply buttons go on the guest view.
+ * components/toaster.tsx, one toast. Shown just above the tour's subtitle bar so the two
+ * never overlap (the real one sits at the bottom of the window). Fades after a few seconds.
  */
-export function TourInviteCard({
-  data,
-  guestName,
-  footer,
-  compact = false,
+export function TourToast({
+  message,
+  tone = "success",
+  ms = 3200,
 }: {
-  data: TourData;
-  guestName: string;
-  footer?: ReactNode;
-  compact?: boolean;
+  message: string;
+  tone?: "success" | "error";
+  ms?: number;
 }) {
-  const cat = categoryOf("christmas");
-  const theme = cat.theme;
-  const host = hostFirstName(data.email);
+  const [on, setOn] = useState(true);
+  useEffect(() => {
+    const id = window.setTimeout(() => setOn(false), ms);
+    return () => window.clearTimeout(id);
+  }, [ms]);
+  if (!on) return null;
   return (
-    <article className="w-full overflow-hidden rounded-[1.75rem] bg-cream p-1.5 text-pine shadow-[0_30px_60px_-30px_rgb(0_0_0/0.5)] ring-1 ring-gold/50">
-      <div className="overflow-hidden rounded-[1.4rem] border border-gold/45">
-        <header className="relative bg-parchment px-5 pt-7 pb-6 text-center">
-          <div className="pointer-events-none absolute inset-x-5 top-3 flex justify-between text-gold/70" aria-hidden="true">
-            <Icon name="sparkle" className="h-4 w-4" />
-            <Icon name="sparkle" className="h-4 w-4" />
-          </div>
-          <p className="text-[11px] font-semibold tracking-[0.34em] uppercase" style={{ color: theme.accent }}>
-            {cat.eyebrow}
-          </p>
-          {data.title && <p className="mt-1.5 font-display text-lg text-pine/80">{data.title}</p>}
-          <CardArt
-            design={data.design}
-            className={`mx-auto mt-4 rounded-2xl shadow-card ring-4 ring-white ${compact ? "h-24 w-24" : "h-40 w-40"}`}
+    <div className="yt-toast-slot" aria-live="polite">
+      <div
+        role="status"
+        className="yt-toast pointer-events-auto flex max-w-md items-center gap-3 rounded-full bg-pine-950/95 py-2.5 pr-5 pl-3 text-sm text-cream shadow-lift ring-1 ring-white/10"
+        data-testid="tour-toast"
+      >
+        <span
+          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${tone === "error" ? "bg-berry" : "bg-pine-600"}`}
+        >
+          <Icon
+            name={tone === "error" ? "x" : "check"}
+            className="h-3.5 w-3.5"
+            strokeWidth={2.6}
           />
-          <p className="mt-4 text-sm text-muted">
-            For <span className="font-semibold text-pine">{guestName}</span> · from <span className="font-semibold text-pine">{host}</span>
-          </p>
-        </header>
-        <div className="px-4 pt-6 pb-7 @md:px-6">
-          <h3 className={`text-center font-display leading-snug font-semibold text-pine ${compact ? "text-lg" : "text-2xl"}`}>
-            {data.greeting || "You're invited!"}
-          </h3>
-          <div className="mx-auto my-5 flex items-center justify-center gap-3 text-gold" aria-hidden="true">
-            <span className="h-px w-12 bg-gold/60" />
-            <Icon name="sparkle" className="h-3.5 w-3.5" />
-            <span className="h-px w-12 bg-gold/60" />
-          </div>
-          <dl className="grid gap-3">
-            <div className="rounded-2xl px-4 py-4 text-center" style={{ background: theme.panel, color: theme.panelText }}>
-              <dt className="text-[11px] font-semibold tracking-[0.24em] uppercase" style={{ color: theme.panelLabel }}>
-                When
-              </dt>
-              <dd className="mt-1 font-display text-lg leading-snug @md:text-xl">
-                {data.date ? <WhenText date={data.date} time={data.time || null} /> : "Date to come"}
-              </dd>
-            </div>
-            {data.place.trim() && (
-              <div className="flex gap-3 rounded-2xl bg-parchment/70 px-4 py-3.5">
-                <Icon name="pin" className="mt-0.5 h-5 w-5 shrink-0 text-berry" />
-                <div className="min-w-0">
-                  <dt className="text-[11px] font-semibold tracking-[0.24em] text-muted uppercase">Where</dt>
-                  <dd className="mt-0.5 font-medium break-words whitespace-pre-wrap">{data.place}</dd>
-                </div>
-              </div>
-            )}
-            {data.notes.trim() && (
-              <div className="flex gap-3 rounded-2xl bg-parchment/70 px-4 py-3.5">
-                <Icon name="star" className="mt-0.5 h-5 w-5 shrink-0 text-berry" />
-                <div className="min-w-0">
-                  <dt className="text-[11px] font-semibold tracking-[0.24em] text-muted uppercase">Good to know</dt>
-                  <dd className="mt-0.5 break-words whitespace-pre-wrap">{data.notes}</dd>
-                </div>
-              </div>
-            )}
-          </dl>
-          {footer}
-        </div>
+        </span>
+        {message}
       </div>
-    </article>
+    </div>
   );
 }

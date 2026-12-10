@@ -1,31 +1,68 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { Avatar } from "@/components/avatar";
 import { Icon } from "@/components/icons";
-import { Logo, LogoMark } from "@/components/logo";
+import { LogoMark } from "@/components/logo";
 import { Snowfall } from "@/components/snowfall";
-import { DeviceFrame } from "@/components/tour/device-frame";
-import { SCREENS } from "@/components/tour/screens";
+import { HighlightLayer } from "@/components/tour/highlight-layer";
+import { SCREEN_BG, SCREENS } from "@/components/tour/screens";
 import { useNarrator } from "@/components/tour/use-narrator";
+import { featuredGuest } from "@/lib/tour/helpers";
 import { tourBySlug } from "@/lib/tour/tours";
-import { captionOf, triggerMatches, type TourAction, type TourData, type TourScreen, type TourStep } from "@/lib/tour/types";
+import {
+  captionOf,
+  narrationOf,
+  resolve,
+  triggerMatches,
+  type TourAction,
+  type TourData,
+  type TourScreen,
+  type TourStep,
+} from "@/lib/tour/types";
 import "./tour.css";
 
-/** Pause between a screen appearing and its line starting, so the slide-in finishes first. */
-const SPEAK_DELAY_MS = 450;
+/** Height of the tour's own top bar (whose screen, where, controls). */
+const BAR_PX = 52;
+/** Pause between a screen settling and its line starting. */
+const SPEAK_DELAY_MS = 400;
 
 type Phase = "intro" | "running" | "done";
 
-function arrivedLabel(step: TourStep, data: TourData): string | null {
-  if (!step.arrivedVia) return null;
-  return typeof step.arrivedVia === "function" ? step.arrivedVia(data) : step.arrivedVia;
+/** A transition on screen right now (see TourTransition in lib/tour/types.ts). */
+type Trans =
+  | {
+      kind: "person";
+      stage: "cover" | "caption" | "reveal";
+      caption: string;
+      who: { name: string; label: string };
+    }
+  | {
+      kind: "window";
+      stage: "slide" | "settle";
+      title: string;
+      to: number;
+      origin: string;
+    };
+
+function reduceMotion() {
+  return (
+    typeof window !== "undefined" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
 }
 
 /**
- * The guided tour engine. Reads a tour definition (lib/tour/tours/*.ts) and plays it:
- * renders each step's mock screen, rings the control to use, shows the prompt and
- * caption, and speaks the line only after the visitor finishes the previous action.
+ * The guided tour engine. Reads a tour definition (lib/tour/tours/*.ts) and plays it.
+ *
+ * Screens render full width in the normal page, at the same breakpoints as the real
+ * site. A slim bar on top says whose screen this is and where; a subtitle bar at the
+ * bottom carries the line, the instruction and the controls.
+ *
+ * Narration: a line plays when its step opens and keeps playing while the visitor
+ * scrolls, taps or explores. Only Back, Skip ahead, Start over, the sound switch and
+ * the next step's line stop it.
  */
 export function TourPlayer({ slug }: { slug: string }) {
   const found = tourBySlug(slug);
@@ -38,82 +75,214 @@ export function TourPlayer({ slug }: { slug: string }) {
   const [beat, setBeat] = useState(0);
   const [data, setData] = useState<TourData | null>(null);
   const [muted, setMuted] = useState(false);
-  const [dir, setDir] = useState<"fwd" | "back">("fwd");
   const [captionOn, setCaptionOn] = useState(false);
-  const [run, setRun] = useState(0); // bumps on every step entry, so the same step can replay
-  const [arrivedDone, setArrivedDone] = useState(false); // the "You clicked ..." label has faded (phones then fold its row away)
+  const [screenKey, setScreenKey] = useState("0");
+  const [run, setRun] = useState(0);
+  const [arrivedOn, setArrivedOn] = useState(false);
+  const [trans, setTrans] = useState<Trans | null>(null);
+  const [coachH, setCoachH] = useState(140);
   const { speak, stop } = useNarrator(muted);
 
-  const step: TourStep | null = phase === "running" ? steps[index] : null;
   const live = useRef({ index, beat, phase });
+  const dataRef = useRef<TourData | null>(null);
+  const timers = useRef<number[]>([]);
+  const nonce = useRef(0);
+  const coachRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     live.current = { index, beat, phase };
   }, [index, beat, phase]);
 
-  function goTo(next: number, direction: "fwd" | "back") {
-    stop();
-    setDir(direction);
+  useEffect(
+    () => () => timers.current.forEach((t) => window.clearTimeout(t)),
+    [],
+  );
+
+  // Keep the page clear of the subtitle bar: its height pads the page and the scroll band.
+  useEffect(() => {
+    const el = coachRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() =>
+      setCoachH(Math.ceil(el.getBoundingClientRect().height)),
+    );
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [phase]);
+
+  function later(fn: () => void, ms: number) {
+    timers.current.push(window.setTimeout(fn, ms));
+  }
+
+  function clearTimers() {
+    timers.current.forEach((t) => window.clearTimeout(t));
+    timers.current = [];
+  }
+
+  function say(s: TourStep) {
+    const d = dataRef.current;
+    if (!d) return;
+    setCaptionOn(true);
+    void speak(narrationOf(s, d), s.audioSrc).then(() => {
+      // "auto" steps move on by themselves once the line ends.
+      if (s.advanceOn.on !== "auto") return;
+      const wait = s.advanceOn.afterMs ?? 600;
+      later(() => {
+        if (live.current.phase === "running" && steps[live.current.index] === s)
+          goTo(live.current.index + 1, "fwd");
+      }, wait);
+    });
+  }
+
+  /** Show step `next` (or the epilogue past the end). */
+  function commit(next: number, keepScreen: boolean) {
     setBeat(0);
     setCaptionOn(false);
-    setArrivedDone(false);
+    live.current = {
+      index: next,
+      beat: 0,
+      phase: next >= steps.length ? "done" : "running",
+    };
     if (next >= steps.length) {
       setPhase("done");
       setIndex(steps.length);
     } else {
       setPhase("running");
-      setIndex(Math.max(0, next));
+      setIndex(next);
+    }
+    if (!keepScreen) {
+      nonce.current += 1;
+      setScreenKey(`${next}-${nonce.current}`);
+      window.scrollTo({ top: 0, behavior: "auto" });
     }
     setRun((n) => n + 1);
+    setArrivedOn(true);
+    later(() => setArrivedOn(false), 3200);
   }
 
-  function say(s: TourStep) {
-    setCaptionOn(true);
-    void speak(s.narration, s.audioSrc).then(() => {
-      // "auto" steps move on by themselves once the line ends.
-      if (s.advanceOn.on !== "auto") return;
-      const wait = s.advanceOn.afterMs ?? 600;
-      window.setTimeout(() => {
-        if (live.current.phase === "running" && steps[live.current.index] === s) goTo(live.current.index + 1, "fwd");
-      }, wait);
-    });
-  }
+  function goTo(next: number, direction: "fwd" | "back") {
+    stop();
+    clearTimers();
+    setTrans(null);
+    setCaptionOn(false);
+    const target = Math.max(0, next);
+    const s: TourStep | undefined = steps[target];
+    const d = dataRef.current;
+    const kind =
+      direction === "fwd" && s && d ? (s.transition?.kind ?? "page") : "page";
+    const quick = reduceMotion();
 
-  // Speak a step's line when it opens (unless it waits for an action first).
-  useEffect(() => {
-    if (phase !== "running") return;
-    const s = steps[index];
-    if (s.narrateOn && s.narrateOn.on !== "auto") return;
-    const id = window.setTimeout(() => say(s), SPEAK_DELAY_MS + (s.narrateOn?.on === "auto" ? (s.narrateOn.afterMs ?? 0) : 0));
-    return () => window.clearTimeout(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [run]);
+    if (kind === "person" && s && d && s.transition?.kind === "person") {
+      const guestSide = (s.screen.side ?? "host") === "guest";
+      const g = featuredGuest(d);
+      const who = guestSide
+        ? { name: g?.name ?? "Your guest", label: "Your guest" }
+        : { name: d.hostName, label: "You, the organizer" };
+      setTrans({
+        kind: "person",
+        stage: "cover",
+        caption: resolve(s.transition.caption, d),
+        who,
+      });
+      const cover = quick ? 150 : 550;
+      const hold = quick ? 1500 : 2100;
+      const reveal = quick ? 150 : 650;
+      later(() => {
+        commit(target, false);
+        setTrans((t) =>
+          t && t.kind === "person" ? { ...t, stage: "caption" } : t,
+        );
+      }, cover);
+      later(
+        () =>
+          setTrans((t) =>
+            t && t.kind === "person" ? { ...t, stage: "reveal" } : t,
+          ),
+        cover + hold,
+      );
+      later(
+        () => {
+          setTrans(null);
+          say(s);
+        },
+        cover + hold + reveal,
+      );
+      return;
+    }
+
+    if (kind === "window" && s && d && s.transition?.kind === "window") {
+      const origin = `50% ${Math.round(window.scrollY + window.innerHeight / 2)}px`;
+      setTrans({
+        kind: "window",
+        stage: "slide",
+        title: resolve(s.transition.title, d),
+        to: target,
+        origin,
+      });
+      const slide = quick ? 120 : 950;
+      later(() => {
+        commit(target, false);
+        setTrans((t) =>
+          t && t.kind === "window" ? { ...t, stage: "settle" } : t,
+        );
+      }, slide);
+      later(() => {
+        setTrans(null);
+        say(s);
+      }, slide + 260);
+      return;
+    }
+
+    const keep = direction === "fwd" && kind === "stay";
+    commit(target, keep);
+    if (s) later(() => say(s), SPEAK_DELAY_MS);
+  }
 
   function act(action: TourAction) {
     const { index: i, beat: b, phase: p } = live.current;
     if (p !== "running") return;
     const s = steps[i];
-    if (triggerMatches(s.narrateOn, action)) say(s);
     const beats = s.beats ?? [];
-    const nextBeat = beats.findIndex((bt, j) => j + 1 > b && triggerMatches(bt.after, action));
+    const nextBeat = beats.findIndex(
+      (bt, j) => j + 1 > b && triggerMatches(bt.after, action),
+    );
     if (nextBeat >= 0) {
       setBeat(nextBeat + 1);
       live.current = { ...live.current, beat: nextBeat + 1 };
     }
-    if (triggerMatches(s.advanceOn, action)) goTo(i + 1, "fwd");
+    if (triggerMatches(s.advanceOn, action)) {
+      goTo(i + 1, "fwd");
+      return;
+    }
+    // Same page, later step (e.g. they clicked Create card before Next): skip ahead to it.
+    for (
+      let j = i + 1;
+      j < steps.length && steps[j].transition?.kind === "stay";
+      j++
+    ) {
+      if (triggerMatches(steps[j].advanceOn, action)) {
+        goTo(j + 1, "fwd");
+        return;
+      }
+    }
   }
 
   function update(patch: Partial<TourData>) {
-    setData((d) => (d ? { ...d, ...patch } : d));
+    const d = dataRef.current;
+    if (!d) return;
+    dataRef.current = { ...d, ...patch };
+    setData(dataRef.current);
   }
 
   function start(withSound: boolean) {
     setMuted(!withSound);
-    setData(tour.initialData(new Date()));
+    dataRef.current = tour.initialData(new Date());
+    setData(dataRef.current);
     goTo(0, "fwd");
   }
 
   function restart() {
-    setData(tour.initialData(new Date()));
+    dataRef.current = tour.initialData(new Date());
+    setData(dataRef.current);
     goTo(0, "back");
   }
 
@@ -122,237 +291,439 @@ export function TourPlayer({ slug }: { slug: string }) {
     if (muted) stop();
   }, [muted, stop]);
 
-  // Never talk over the visitor: any tap or key press on the screen stops the voice.
-  const hush = () => stop();
+  // Links inside screens never leave the tour (real components use real links).
+  function onStageClick(e: React.MouseEvent) {
+    const a = e.target instanceof Element ? e.target.closest("a[href]") : null;
+    // A real way out of the tour (e.g. "Make your first card") is allowed to navigate.
+    if (!a || a.hasAttribute("data-tour-exit")) return;
+    e.preventDefault();
+    if (!a.hasAttribute("data-tour")) e.stopPropagation();
+  }
 
+  const step: TourStep | null = phase === "running" ? steps[index] : null;
   const activeBeat = step && beat > 0 ? step.beats?.[beat - 1] : undefined;
-  const highlight = activeBeat?.highlight ?? step?.highlight;
-  const prompt = activeBeat ? (activeBeat.prompt ?? step?.prompt) : step?.prompt;
-  const focusKey = `${run}-${beat}`;
-  const arrived = step && data ? arrivedLabel(step, data) : phase === "done" ? "You went back to your dashboard" : null;
+  const highlight = activeBeat ? activeBeat.highlight : step?.highlight;
+  const prompt = activeBeat
+    ? (activeBeat.prompt ?? step?.prompt)
+    : step?.prompt;
+  const screen: TourScreen | null =
+    phase === "done" ? (tour.epilogue ?? null) : (step?.screen ?? null);
+  const arrived =
+    step && data && step.arrivedVia
+      ? resolve(step.arrivedVia, data)
+      : phase === "done"
+        ? "You went back to your dashboard"
+        : null;
+  const busy = trans !== null;
 
-  const renderScreen = (screen: TourScreen) => {
-    const Screen = SCREENS[screen.id];
+  const renderScreen = (sc: TourScreen, inert = false) => {
+    const Screen = SCREENS[sc.id];
     if (!Screen || !data) return null;
-    return <Screen data={data} update={update} act={act} beat={beat} props={screen.props ?? {}} restart={restart} />;
+    return (
+      <Screen
+        data={data}
+        update={inert ? () => {} : update}
+        act={inert ? () => {} : act}
+        beat={inert ? 0 : beat}
+        props={sc.props ?? {}}
+        restart={restart}
+      />
+    );
   };
 
-  const screens: TourScreen[] =
-    phase === "done" && tour.epilogue ? [tour.epilogue] : step ? [step.screen, ...(step.guestScreen ? [step.guestScreen] : [])] : [];
-  const split = screens.length > 1;
-  const sideOf = (s: TourScreen) => s.side ?? "host";
-
-  return (
-    <div className="flex h-[100dvh] flex-col overflow-hidden bg-pine-950 text-cream">
-      <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_top,rgba(45,92,69,0.5),transparent_60%),radial-gradient(ellipse_at_bottom_right,rgba(122,31,31,0.28),transparent_55%)]" />
-
-      {/* Top bar: logo, progress, controls */}
-      <header className="relative z-10 flex shrink-0 items-center gap-3 px-3 py-2.5 sm:px-6 sm:py-3">
-        <Link href="/" aria-label="YuleRSVP home" className="shrink-0">
-          <span className="hidden sm:inline">
-            <Logo tone="light" size="sm" />
-          </span>
-          <LogoMark className="h-8 w-8 sm:hidden" />
-        </Link>
-        {phase !== "intro" && (
-          <ol
-            aria-label={phase === "done" ? "Tour finished" : `Step ${index + 1} of ${steps.length}`}
-            className="mx-auto flex items-center gap-1.5"
-          >
-            {steps.map((s, i) => (
-              <li
-                key={s.id}
-                aria-hidden="true"
-                className={`h-1.5 rounded-full transition-all duration-300 ${i === index && phase === "running" ? "w-6 bg-gold" : i < index || phase === "done" ? "w-1.5 bg-gold/70" : "w-1.5 bg-white/20"}`}
-              />
-            ))}
-          </ol>
-        )}
-        {phase === "intro" ? (
-          <Link href="/tour" className="btn btn-sm btn-ghost-light ml-auto">
+  if (phase === "intro") {
+    return (
+      <div className="relative flex min-h-[100dvh] flex-col overflow-hidden bg-pine-950 text-cream">
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(45,92,69,0.5),transparent_60%),radial-gradient(ellipse_at_bottom_right,rgba(122,31,31,0.28),transparent_55%)]" />
+        <header className="relative z-10 flex items-center justify-between gap-3 px-4 py-4 sm:px-6">
+          <Link href="/" aria-label="YuleRSVP home">
+            <LogoMark className="h-9 w-9" />
+          </Link>
+          <Link href="/tour" className="btn btn-sm btn-ghost-light">
             All tours
           </Link>
-        ) : (
-          <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
-            <button
-              type="button"
-              onClick={() => goTo(index - 1, "back")}
-              disabled={index === 0 && phase === "running"}
-              className="btn btn-sm btn-ghost-light px-2.5 disabled:opacity-30"
-              aria-label="Back one step"
-            >
-              <Icon name="arrowRight" className="h-3.5 w-3.5 rotate-180" />
-              <span className="hidden md:inline">Back</span>
-            </button>
-            <button type="button" onClick={restart} className="btn btn-sm btn-ghost-light px-2.5" aria-label="Start over">
-              <Icon name="refresh" className="h-3.5 w-3.5" />
-              <span className="hidden md:inline">Start over</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setMuted((m) => !m)}
-              className="btn btn-sm btn-ghost-light px-2.5"
-              aria-pressed={muted}
-              aria-label={muted ? "Turn sound on" : "Turn sound off"}
-            >
-              <Icon name={muted ? "micOff" : "volume"} className="h-3.5 w-3.5" />
-              <span className="hidden md:inline">{muted ? "Sound off" : "Sound on"}</span>
-            </button>
+        </header>
+        <Intro
+          title={tour.title}
+          summary={tour.summary}
+          length={tour.length}
+          onStart={start}
+        />
+      </div>
+    );
+  }
+
+  const side = screen?.side ?? "host";
+  const guest = data ? featuredGuest(data) : null;
+  const windowTo = trans?.kind === "window" ? steps[trans.to] : null;
+
+  return (
+    <div
+      className={`yt-root min-h-[100dvh] ${screen ? (SCREEN_BG[screen.id] ?? "bg-cream") : "bg-cream"}`}
+      style={
+        {
+          "--yt-top": `${BAR_PX}px`,
+          "--yt-coach": `${coachH}px`,
+        } as CSSProperties
+      }
+    >
+      <TourBar
+        side={side}
+        name={
+          side === "guest"
+            ? (guest?.name ?? "Your guest")
+            : (data?.hostName ?? "You")
+        }
+        place={screen?.place ?? null}
+        canBack={!(index === 0 && phase === "running")}
+        muted={muted}
+        onBack={() =>
+          goTo(phase === "done" ? steps.length - 1 : index - 1, "back")
+        }
+        onRestart={restart}
+        onMute={() => setMuted((m) => !m)}
+      />
+
+      {/* The page itself */}
+      <div
+        className={`yt-stage ${trans?.kind === "window" ? "yt-recede" : ""}`}
+        style={{
+          paddingTop: BAR_PX,
+          paddingBottom: coachH + 24,
+          transformOrigin: trans?.kind === "window" ? trans.origin : undefined,
+        }}
+        data-tour-stage=""
+        onClickCapture={onStageClick}
+      >
+        {screen && (
+          <div
+            key={screenKey}
+            className={
+              trans?.kind === "window" && trans.stage === "slide"
+                ? ""
+                : "yt-page-in"
+            }
+          >
+            {renderScreen(screen)}
           </div>
         )}
-      </header>
+      </div>
 
-      {phase === "intro" ? (
-        <Intro title={tour.title} summary={tour.summary} length={tour.length} onStart={start} />
-      ) : (
-        <div className="relative z-0 flex min-h-0 flex-1 flex-col gap-3 px-3 pb-3 sm:px-6 sm:pb-6 lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
-          {/* Coach: what to do, and what the narrator said */}
-          <aside aria-label="Tour guide" className="order-first shrink-0 lg:order-last lg:self-start">
-            <div className="rounded-2xl bg-cream px-3.5 py-3 text-pine shadow-lift ring-1 ring-gold/30 sm:p-4 lg:p-5">
-              <div className="flex items-baseline justify-between gap-2">
-                <p className="min-w-0 text-[11px] font-semibold tracking-[0.2em] text-berry uppercase">
-                  {phase === "done" ? "Tour finished" : `Step ${index + 1} of ${steps.length}`}
-                </p>
-                {step && phase === "running" && index < steps.length - 1 && (
-                  <button
-                    type="button"
-                    onClick={() => goTo(index + 1, "fwd")}
-                    className="text-[11px] font-semibold text-muted underline-offset-2 hover:text-berry hover:underline"
-                  >
-                    Skip ahead
-                  </button>
-                )}
-              </div>
-              <h1 className="mt-0.5 font-display text-lg leading-tight font-semibold sm:text-xl lg:mt-1 lg:text-2xl">
-                {phase === "done" ? "Your new card is on your dashboard" : step?.title}
-              </h1>
+      <HighlightLayer
+        key={`${run}-${beat}`}
+        highlight={highlight}
+        focusKey={`${run}-${beat}`}
+        band={{ top: BAR_PX, bottom: coachH }}
+        paused={busy}
+      />
 
-              {prompt && (
-                <p
-                  className="mt-2 flex items-start gap-2 rounded-xl bg-gold/15 px-3 py-1.5 text-[13px] font-semibold text-pine ring-1 ring-gold/40 sm:text-sm lg:mt-2.5 lg:py-2"
-                  data-testid="tour-prompt"
+      {/* Same person, another window: it slides in over the old one */}
+      {trans?.kind === "window" && windowTo && (
+        <div
+          className={`yt-window-wrap ${trans.stage === "settle" ? "yt-window-settle" : ""}`}
+          style={{ top: BAR_PX }}
+          data-tour-overlay=""
+        >
+          <div className="yt-window" data-testid="tour-window">
+            <div className="flex h-9 shrink-0 items-center gap-2 border-b border-line/60 bg-[#ece6d8] px-3">
+              <span className="flex gap-1.5" aria-hidden="true">
+                <span className="h-3 w-3 rounded-full bg-[#e0605a]" />
+                <span className="h-3 w-3 rounded-full bg-[#e5b94a]" />
+                <span className="h-3 w-3 rounded-full bg-[#5fae5a]" />
+              </span>
+              <span className="mx-auto flex min-w-0 items-center gap-1.5 truncate rounded-md bg-white/70 px-3 py-0.5 text-xs font-medium text-pine/80">
+                <Icon name="lock" className="h-3 w-3 shrink-0" />
+                {trans.title}
+              </span>
+              <span className="w-12" aria-hidden="true" />
+            </div>
+            <div className="min-h-0 flex-1 overflow-hidden">
+              {renderScreen(windowTo.screen, true)}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Another person: fade to dark, a caption card, fade in */}
+      {trans?.kind === "person" && (
+        <div
+          className={`yt-person yt-person-${trans.stage}`}
+          data-testid="tour-person"
+          role="status"
+          aria-live="polite"
+        >
+          <div className="yt-person-card">
+            <Avatar
+              name={trans.who.name}
+              className="mx-auto h-14 w-14 text-lg ring-2 ring-gold/50"
+            />
+            <p className="mt-3 text-[11px] font-semibold tracking-[0.24em] text-gold-300 uppercase">
+              {trans.who.label}
+            </p>
+            <p className="mt-4 max-w-xl font-display text-3xl leading-snug text-cream italic sm:text-4xl">
+              {trans.caption}
+            </p>
+            <span
+              className="mx-auto mt-6 block h-px w-24 bg-gold/50"
+              aria-hidden="true"
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Subtitle bar: the line, what to do, and Continue */}
+      <div className="yt-coach-wrap" style={{ opacity: trans ? 0 : 1 }}>
+        <div
+          ref={coachRef}
+          className="yt-coach"
+          aria-label="Tour guide"
+          role="region"
+        >
+          <div className="flex items-center justify-between gap-3">
+            <p className="min-w-0 truncate text-[11px] font-semibold tracking-[0.18em] uppercase">
+              {arrived && arrivedOn ? (
+                <span
+                  key={run}
+                  className="yt-arrived inline-flex items-center gap-1.5 text-gold-300 normal-case tracking-normal text-xs"
+                  data-testid="tour-arrived"
                 >
-                  <Icon name="hand" className="mt-0.5 h-4 w-4 shrink-0 text-gold-900" />
-                  {prompt}
-                </p>
+                  <Icon
+                    name="check"
+                    className="h-3.5 w-3.5"
+                    strokeWidth={2.6}
+                  />
+                  {arrived}
+                </span>
+              ) : (
+                <span className="text-cream/60">
+                  {phase === "done"
+                    ? "Tour finished"
+                    : `Step ${index + 1} of ${steps.length}`}
+                  {step && (
+                    <span className="text-cream/90"> · {step.title}</span>
+                  )}
+                </span>
               )}
+            </p>
+            {step && index < steps.length - 1 && (
+              <button
+                type="button"
+                onClick={() => goTo(index + 1, "fwd")}
+                className="shrink-0 text-xs font-semibold text-cream/60 underline-offset-2 hover:text-cream hover:underline"
+              >
+                Skip ahead
+              </button>
+            )}
+          </div>
 
-              <div aria-live="polite" className={step && captionOn ? "" : "sr-only"}>
-                {step && captionOn && (
-                  <div className="mt-2 flex items-start gap-2 lg:mt-2.5">
-                    <p className="min-w-0 flex-1 text-sm leading-snug text-pine/85 sm:text-[15px] lg:text-base" data-testid="tour-caption">
-                      {captionOf(step)}
+          {phase === "done" ? (
+            <div className="mt-2">
+              <p className="font-display text-xl leading-snug text-cream sm:text-2xl">
+                Your new card is on your dashboard.
+              </p>
+              <p className="mt-1 text-sm text-cream/70">
+                That&apos;s exactly how it works for real. Nothing here was sent
+                to anyone.
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Link href="/login" className="btn btn-gold btn-sm">
+                  Try it for real
+                  <Icon name="arrowRight" className="h-3.5 w-3.5" />
+                </Link>
+                <button
+                  type="button"
+                  onClick={restart}
+                  className="btn btn-sm btn-outline-light"
+                >
+                  Watch again
+                </button>
+                <Link href="/tour" className="btn btn-sm btn-ghost-light">
+                  All tours
+                </Link>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div
+                aria-live="polite"
+                className="mt-1.5 flex min-h-[1.6rem] items-start gap-2"
+              >
+                {step && data && captionOn && (
+                  <>
+                    <p
+                      className="min-w-0 flex-1 text-[15px] leading-snug text-cream sm:text-lg"
+                      data-testid="tour-caption"
+                    >
+                      {captionOf(step, data)}
                     </p>
                     {!muted && (
                       <button
                         type="button"
                         onClick={() => say(step)}
-                        className="icon-btn h-7 w-7 border-line/60"
+                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-cream/70 ring-1 ring-white/15 hover:bg-white/10 hover:text-cream"
                         aria-label="Hear that again"
                         title="Hear that again"
                       >
                         <Icon name="volume" className="h-3.5 w-3.5" />
                       </button>
                     )}
-                  </div>
+                  </>
                 )}
               </div>
-
-              {step?.advanceOn.on === "continue" && (
-                <button
-                  type="button"
-                  onClick={() => goTo(index + 1, "fwd")}
-                  className="btn btn-primary mt-2.5 w-full lg:mt-3"
-                  data-testid="tour-continue"
-                >
-                  {step.advanceOn.label ?? "Continue"}
-                  <Icon name="arrowRight" className="h-4 w-4" />
-                </button>
-              )}
-
-              {phase === "done" && (
-                <div className="mt-3 grid gap-2">
-                  <p className="text-sm text-muted">That&apos;s exactly how it works for real. Nothing here was sent to anyone.</p>
-                  <Link href="/login" className="btn btn-primary w-full">
-                    Try it for real
-                    <Icon name="arrowRight" className="h-4 w-4" />
-                  </Link>
-                  <div className="flex gap-2">
-                    <button type="button" onClick={restart} className="btn btn-outline flex-1">
-                      Watch again
-                    </button>
-                    <Link href="/tour" className="btn btn-outline flex-1">
-                      All tours
-                    </Link>
-                  </div>
-                </div>
-              )}
-            </div>
-          </aside>
-
-          {/* Stage */}
-          <section className="flex min-h-0 flex-1 flex-col" aria-label="Tour screen" onPointerDownCapture={hush} onKeyDownCapture={hush}>
-            <div className={`grid min-h-0 flex-1 gap-3 ${split ? "grid-rows-2 lg:grid-cols-2 lg:grid-rows-1 lg:gap-5" : "grid-rows-1"}`}>
-              {screens.map((screen, i) => (
-                <div key={`${run}-${i}`} className="yt-enter flex min-h-0 flex-col" data-dir={dir}>
-                  <div
-                    className={`flex flex-wrap items-center gap-2 overflow-hidden transition-[height,margin] duration-300 sm:mb-2 sm:h-auto sm:min-h-7 sm:overflow-visible ${
-                      arrivedDone && sideOf(screen) !== "guest" ? "mb-0 h-0" : "mb-2 h-7"
-                    }`}
-                  >
-                    <span
-                      className={`items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold tracking-wide ${
-                        sideOf(screen) === "guest"
-                          ? "inline-flex bg-frost text-cream"
-                          : "hidden bg-white/10 text-cream ring-1 ring-white/15 sm:inline-flex"
-                      }`}
-                      data-testid="tour-side"
+              {(prompt || step?.advanceOn.on === "continue") && (
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                  {prompt ? (
+                    <p
+                      className="flex min-w-0 items-center gap-2 text-sm font-semibold text-gold-300"
+                      data-testid="tour-prompt"
                     >
-                      <Icon name={sideOf(screen) === "guest" ? "envelope" : "eye"} className="h-3.5 w-3.5" />
-                      <span className={sideOf(screen) === "guest" ? "" : "sr-only sm:not-sr-only"}>
-                        {sideOf(screen) === "guest" ? "What your guest sees" : "What you see"}
-                      </span>
-                    </span>
-                    {i === 0 && arrived && (
-                      <span
-                        key={run}
-                        onAnimationEnd={() => setArrivedDone(true)}
-                        className="yt-arrived inline-flex items-center gap-1.5 rounded-full bg-gold/20 px-2.5 py-1 text-[11px] font-semibold text-gold-300 ring-1 ring-gold/30"
-                        data-testid="tour-arrived"
-                      >
-                        <Icon name="check" className="h-3 w-3" strokeWidth={2.6} />
-                        {arrived}
-                      </span>
-                    )}
-                  </div>
-                  <div className="min-h-0 flex-1">
-                    <DeviceFrame screen={screen} highlight={highlight} focusKey={focusKey}>
-                      {renderScreen(screen)}
-                    </DeviceFrame>
-                  </div>
+                      <Icon name="hand" className="h-4 w-4 shrink-0" />
+                      {prompt}
+                    </p>
+                  ) : (
+                    <span />
+                  )}
+                  {step?.advanceOn.on === "continue" && (
+                    <button
+                      type="button"
+                      onClick={() => goTo(index + 1, "fwd")}
+                      className="btn btn-gold btn-sm"
+                      data-testid="tour-continue"
+                    >
+                      {step.advanceOn.label ?? "Continue"}
+                      <Icon name="arrowRight" className="h-3.5 w-3.5" />
+                    </button>
+                  )}
                 </div>
-              ))}
-            </div>
-          </section>
+              )}
+            </>
+          )}
         </div>
-      )}
+      </div>
     </div>
   );
 }
 
-function Intro({ title, summary, length, onStart }: { title: string; summary: string; length: string; onStart: (sound: boolean) => void }) {
+/** The slim bar on top: whose screen this is, where we are, and the controls. */
+function TourBar({
+  side,
+  name,
+  place,
+  canBack,
+  muted,
+  onBack,
+  onRestart,
+  onMute,
+}: {
+  side: "host" | "guest";
+  name: string;
+  place: string | null;
+  canBack: boolean;
+  muted: boolean;
+  onBack: () => void;
+  onRestart: () => void;
+  onMute: () => void;
+}) {
+  const guest = side === "guest";
   return (
-    <main className="relative flex min-h-0 flex-1 items-center justify-center overflow-y-auto px-4 pb-10">
+    <header className="yt-bar" style={{ height: BAR_PX }}>
+      <Link href="/tour" aria-label="All tours" className="shrink-0">
+        <LogoMark className="h-8 w-8" />
+      </Link>
+      <span
+        className={`flex min-w-0 items-center gap-2 rounded-full py-1 pr-3 pl-1 text-xs font-semibold ${guest ? "bg-frost/90 text-cream" : "bg-white/10 text-cream ring-1 ring-white/15"}`}
+        data-testid="tour-side"
+      >
+        <Avatar name={name} className="h-6 w-6 text-[10px]" />
+        <span className="truncate">
+          {guest ? name : "You"}
+          <span className="hidden font-normal opacity-80 sm:inline">
+            {guest ? " · your guest" : " · the organizer"}
+          </span>
+        </span>
+      </span>
+      {place && (
+        <span
+          className="hidden min-w-0 items-center gap-1.5 truncate rounded-full bg-black/25 px-3 py-1 text-xs text-cream/75 md:inline-flex"
+          data-testid="tour-place"
+        >
+          <Icon
+            name={place === "mail" ? "mail" : "lock"}
+            className="h-3 w-3 shrink-0"
+          />
+          {place === "mail" ? "Mail · Inbox" : place}
+        </span>
+      )}
+      <div className="ml-auto flex shrink-0 items-center gap-0.5">
+        <button
+          type="button"
+          onClick={onBack}
+          disabled={!canBack}
+          className="btn btn-sm btn-ghost-light px-2.5 disabled:opacity-30"
+          aria-label="Back one step"
+        >
+          <Icon name="arrowRight" className="h-3.5 w-3.5 rotate-180" />
+          <span className="hidden lg:inline">Back</span>
+        </button>
+        <button
+          type="button"
+          onClick={onRestart}
+          className="btn btn-sm btn-ghost-light px-2.5"
+          aria-label="Start over"
+        >
+          <Icon name="refresh" className="h-3.5 w-3.5" />
+          <span className="hidden lg:inline">Start over</span>
+        </button>
+        <button
+          type="button"
+          onClick={onMute}
+          className="btn btn-sm btn-ghost-light px-2.5"
+          aria-pressed={muted}
+          aria-label={muted ? "Turn sound on" : "Turn sound off"}
+        >
+          <Icon name={muted ? "micOff" : "volume"} className="h-3.5 w-3.5" />
+          <span className="hidden lg:inline">
+            {muted ? "Sound off" : "Sound on"}
+          </span>
+        </button>
+      </div>
+    </header>
+  );
+}
+
+function Intro({
+  title,
+  summary,
+  length,
+  onStart,
+}: {
+  title: string;
+  summary: string;
+  length: string;
+  onStart: (sound: boolean) => void;
+}) {
+  return (
+    <main className="relative flex flex-1 items-center justify-center px-4 pb-16">
       <Snowfall count={30} />
       <div className="relative w-full max-w-lg text-center motion-safe:animate-rise-in">
         <p className="inline-flex items-center gap-2 rounded-full border border-gold/30 bg-white/5 px-3 py-1 text-xs font-semibold tracking-wide text-gold-300">
           <Icon name="play" className="h-3 w-3" />
           Guided tour · {length}
         </p>
-        <h1 className="mt-5 font-display text-4xl leading-tight font-semibold tracking-tight sm:text-5xl">{title}</h1>
-        <p className="mx-auto mt-4 max-w-md text-base leading-relaxed text-cream/75 sm:text-lg">{summary}</p>
+        <h1 className="mt-5 font-display text-4xl leading-tight font-semibold tracking-tight sm:text-5xl">
+          {title}
+        </h1>
+        <p className="mx-auto mt-4 max-w-md text-base leading-relaxed text-cream/75 sm:text-lg">
+          {summary}
+        </p>
         <div className="mt-8 flex flex-col items-center gap-3">
-          <button type="button" onClick={() => onStart(true)} className="btn btn-lg btn-gold" data-testid="tour-start" autoFocus>
+          <button
+            type="button"
+            onClick={() => onStart(true)}
+            className="btn btn-lg btn-gold"
+            data-testid="tour-start"
+            autoFocus
+          >
             <Icon name="volume" className="h-4 w-4" />
             Start the tour (sound on)
           </button>
@@ -365,7 +736,8 @@ function Intro({ title, summary, length, onStart }: { title: string; summary: st
           </button>
         </div>
         <p className="mt-8 text-xs text-cream/50">
-          Every line is also shown on screen. You can use your own details; nothing is sent or saved.
+          Every line is also shown on screen. You can use your own details;
+          nothing is sent or saved.
         </p>
       </div>
     </main>
