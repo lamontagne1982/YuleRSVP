@@ -165,7 +165,10 @@ export type WishlistItem = {
 export type GiftQuestion = { id: string; mine: boolean; body: string; answer: string | null };
 export type InviteGiftV2 = {
   join_by: string | null;
+  /** True only after the join-by date (v6.10: a draw no longer closes joining). */
   closed: boolean;
+  /** v6.10 (migration 013): people who join after the draw are matched right away. */
+  instant?: boolean;
   handoff: GiftHandoff | null;
   auto_draw: boolean;
   wishlists: boolean;

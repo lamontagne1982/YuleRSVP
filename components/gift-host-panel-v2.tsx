@@ -83,7 +83,13 @@ export function GiftHostPanelV2({
   householdGroups = 0,
   showTip = false,
   hideProgress = false,
+  instant = false,
+  addressIds = null,
 }: {
+  /** v6.10 (migration 013): people who join after the draw are matched on the spot. */
+  instant?: boolean;
+  /** v6.10: guests who added a mailing address (the address itself is never sent to the host). */
+  addressIds?: string[] | null;
   card: Card;
   guests: GiftV2Guest[];
   groups: GiftV2Group[];
@@ -182,7 +188,9 @@ export function GiftHostPanelV2({
             {card.ss_auto_draw ? `Automatically, on ${shortDay(nextDay(joinBy))}.` : "You draw them here."} Nobody draws themselves or their household.
           </Step>
           <Step n={3} title="Everyone gets their match" done={locked} active={state === "drawn-held"}>
-            A private email to each person, and it&rsquo;s on their invitation too.
+            {instant
+              ? "Right away: a private email to each person, and it's on their invitation too. Anyone who joins later is matched on the spot."
+              : <>A private email to each person, and it&rsquo;s on their invitation too.</>}
           </Step>
           <Step n={4} title="Gifts change hands" done={state === "done"} active={locked}>
             {handoff === "party"
@@ -194,8 +202,9 @@ export function GiftHostPanelV2({
         <div className="min-w-0 space-y-6">
           {showTip && (
             <TipCard id="gift" title={`How the ${lower} works`}>
-              Guests join from their invitation by the date you pick. Names are drawn for you the next morning, and each person gets a private email
-              with their match and wish list. You never see who drew whom unless you turn that on.
+              {instant
+                ? "Guests join from their invitation. Draw names whenever you're ready (or they're drawn for you the morning after the join-by date). Everyone sees their person right away, and anyone who joins later is matched on the spot. You never see who drew whom unless you turn that on."
+                : "Guests join from their invitation by the date you pick. Names are drawn for you the next morning, and each person gets a private email with their match and wish list. You never see who drew whom unless you turn that on."}
             </TipCard>
           )}
           {requests.length > 0 && state !== "done" && (
@@ -240,6 +249,12 @@ export function GiftHostPanelV2({
                   <li key={g.id} className="flex items-center gap-2 rounded-full bg-white py-1 pr-3.5 pl-1 text-sm ring-1 ring-line/70">
                     <Avatar name={g.name} className="h-7 w-7 text-[11px]" />
                     {g.name}
+                    {addressIds && handoff !== "party" && addressIds.includes(g.id) && (
+                      <span title="Added a mailing address (only their Secret Santa can see it)" className="text-pine/70">
+                        <Icon name="pin" className="h-3.5 w-3.5" />
+                        <span className="sr-only">(mailing address added)</span>
+                      </span>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -266,7 +281,9 @@ export function GiftHostPanelV2({
                 pendingLabel="Drawing…"
                 confirm={
                   state === "collecting"
-                    ? `Draw names now? Joining closes for everyone, even though the join-by date is ${shortDay(joinBy)}.`
+                    ? instant
+                      ? `Draw names now? Everyone sees their person right away. Anyone who joins by ${shortDay(joinBy)} is matched on the spot.`
+                      : `Draw names now? Joining closes for everyone, even though the join-by date is ${shortDay(joinBy)}.`
                     : undefined
                 }
               >
@@ -299,6 +316,12 @@ export function GiftHostPanelV2({
               </ActionForm>
             )}
             {joined.length < 3 && !drawn && <p className="text-xs text-muted">At least 3 people are needed to draw names.</p>}
+            {instant && state === "collecting" && joined.length >= 3 && (
+              <p className="text-xs text-muted" data-testid="instant-note">No waiting: everyone sees their person the moment you draw, and anyone who joins later is matched right away.</p>
+            )}
+            {instant && locked && (
+              <p className="text-xs text-muted" data-testid="instant-note">Anyone who joins by {shortDay(joinBy)} gets their person right away.</p>
+            )}
           </div>
 
           {locked && !hideProgress && progress && progress.total > 0 && (

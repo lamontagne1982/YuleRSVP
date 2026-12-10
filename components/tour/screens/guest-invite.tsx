@@ -7,6 +7,7 @@ import { Icon, type IconName } from "@/components/icons";
 import { Logo } from "@/components/logo";
 import { Snowfall } from "@/components/snowfall";
 import { WhenText } from "@/components/when-text";
+import { TourGuestGift } from "@/components/tour/screens/guest-gift";
 import { TourToast } from "@/components/tour/screens/parts";
 import type { ScreenProps } from "@/components/tour/screens/screen-props";
 import { JOIN_SENTENCE } from "@/lib/joining";
@@ -55,7 +56,8 @@ const OPEN_MS = 2650;
  * around a copy of the invitation card (invite-card.tsx) and its reply form, on the same
  * backdrop as app/invite/[token]/page.tsx. Nothing is sent.
  */
-export function GuestInviteScreen({ data, update, act }: ScreenProps) {
+export function GuestInviteScreen({ data, update, act, props }: ScreenProps) {
+  const santa = props.as === "santa";
   const guest = featuredGuest(data);
   const guestName = guest?.name ?? "Alex";
   const cat = categoryOf("christmas");
@@ -65,11 +67,21 @@ export function GuestInviteScreen({ data, update, act }: ScreenProps) {
     data.virtual && VIRTUAL,
     DECLINED,
   ].filter(Boolean) as Choice[];
-  const [opened, setOpened] = useState(false);
-  const [pick, setPick] = useState<Pick | null>(null);
+  const [opened, setOpened] = useState(santa);
+  const [pick, setPick] = useState<Pick | null>(
+    santa && data.reply !== "pending" ? data.reply : null,
+  );
+  const [toast, setToast] = useState<{ m: string; n: number } | null>(null);
+  // The gift box shows once the reply step is done, so its button belongs to the next step.
+  const [showGift, setShowGift] = useState(santa);
+  const say = (m: string) => setToast((t) => ({ m, n: (t?.n ?? 0) + 1 }));
   const [note, setNote] = useState(data.replyNote);
   const [error, setError] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(
+    santa
+      ? "Thank you! Your reply was sent to your host. You can change it any time with this same link."
+      : null,
+  );
   const timers = useRef<number[]>([]);
   useEffect(
     () => () => timers.current.forEach((t) => window.clearTimeout(t)),
@@ -118,7 +130,10 @@ export function GuestInviteScreen({ data, update, act }: ScreenProps) {
     act({ on: "submit", target: "rsvp" });
     // A moment to read the thank-you before we go back to the organizer.
     timers.current.push(
-      window.setTimeout(() => act({ on: "event", target: "replied" }), 3200),
+      window.setTimeout(() => {
+        setShowGift(true);
+        act({ on: "event", target: "replied" });
+      }, 3200),
     );
   }
 
@@ -372,6 +387,19 @@ export function GuestInviteScreen({ data, update, act }: ScreenProps) {
               </button>
             </form>
           </div>
+
+          {data.secretSanta && message && showGift && (
+            <div className="mt-6">
+              <TourGuestGift
+                data={data}
+                update={update}
+                act={act}
+                mode={santa ? "santa" : "join"}
+                eligible={pick !== "declined"}
+                say={say}
+              />
+            </div>
+          )}
         </div>
       </div>
     </article>
@@ -390,14 +418,18 @@ export function GuestInviteScreen({ data, update, act }: ScreenProps) {
           data-tour="envelope"
           onClickCapture={onEnvelope}
         >
-          <EnvelopeReveal
-            recipientName={guestName}
-            hostName={data.hostName}
-            category="christmas"
-            effect="none"
-          >
-            {card}
-          </EnvelopeReveal>
+          {santa ? (
+            <div className="w-full max-w-[34rem]">{card}</div>
+          ) : (
+            <EnvelopeReveal
+              recipientName={guestName}
+              hostName={data.hostName}
+              category="christmas"
+              effect="none"
+            >
+              {card}
+            </EnvelopeReveal>
+          )}
         </div>
       </main>
       <footer className="relative flex justify-center pb-6">
@@ -405,7 +437,10 @@ export function GuestInviteScreen({ data, update, act }: ScreenProps) {
           Made with <Logo tone="light" size="sm" />
         </span>
       </footer>
-      {message && <TourToast message="Reply sent to your host" />}
+      {message && !santa && !toast && (
+        <TourToast message="Reply sent to your host" />
+      )}
+      {toast && <TourToast key={toast.n} message={toast.m} />}
     </div>
   );
 }

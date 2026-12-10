@@ -251,6 +251,11 @@ async function CardDetail({ params, searchParams }: PageProps) {
     giftV2 && card.ss_locked_at ? supabase.rpc("gift_progress_for_host", { p_card_id: id }) : Promise.resolve({ data: null, error: null }),
     loadJoiningUndo(supabase, id),
   ]);
+  // v6.10 (migration 013): who added a mailing address (ids only) and "matched on the spot".
+  // An error means the database hasn't had the update yet: both stay off.
+  const addressRes = giftV2 ? await supabase.rpc("gift_address_flags", { p_card_id: id }) : { data: null, error: null };
+  const instantMatch = Boolean(giftV2 && !addressRes.error && addressRes.data);
+  const addressIds = instantMatch ? ((addressRes.data as string[] | null) ?? []) : null;
   // v6.7 (migration 010): each read ignores errors so an older database still loads the page.
   // v6.8 (migration 011): Amazon gift ideas show when the card has a gift exchange.
   const amazonOn = amazonWishlistOn() && Boolean(card.gift_grab_bag || card.gift_secret_santa || card.gift_mode === "grab_bag" || card.gift_mode === "secret_santa");
@@ -754,6 +759,8 @@ async function CardDetail({ params, searchParams }: PageProps) {
             householdGroups={householdCount}
             showTip={!tipsSeen.has("gift")}
             hideProgress={Boolean(extras && extras.santa.length > 0)}
+            instant={instantMatch}
+            addressIds={addressIds}
           />
         ) : (
           <div id="gift" className="scroll-mt-24">

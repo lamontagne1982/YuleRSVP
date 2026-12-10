@@ -7,6 +7,8 @@ import { AmazonProductCard } from "@/components/amazon-product-card";
 import type { CatalogIdea } from "@/lib/gift-catalog";
 import { amazonProductHref, amazonSearchHref, asinFromStoredUrl, canonicalAmazonUrl, cleanPrice, looksLikeAmazon, type AmazonPick, type InviteShop } from "@/lib/amazon";
 import { AmazonIdeas } from "./amazon-ideas";
+import { BudgetPill, catalogFromWishId } from "@/components/gift-catalog";
+import { ideaImage } from "@/lib/gift-catalog";
 import { IDEA_CATEGORIES, ideasFor, MAX_WISHES, type IdeaCategory } from "@/lib/gift-ideas";
 import type { WishlistItem } from "@/lib/types";
 import { lookupAmazonLink, saveWishlist } from "./actions";
@@ -197,8 +199,13 @@ export function WishChips({
 
   return (
     <div className="mt-5" data-testid="wish-chips">
-      <p className="font-display text-lg font-semibold text-pine">Help your {giftWord} shop</p>
-      <p className="text-sm text-muted">Add two or three things you&apos;d love, or tap Add to my list on an idea below. Only your {giftWord} will see this.</p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="font-display text-lg font-semibold text-pine">
+          Your wish list <span className="font-sans text-sm font-normal text-muted">(optional)</span>
+        </p>
+        <BudgetPill label={limit} word={giftWord === "Secret Santa" ? "Secret Santa" : "Gift"} />
+      </div>
+      <p className="text-sm text-muted">Add two or three things you&apos;d love, or skip it. A good guess works too. Only your {giftWord} will see this.</p>
 
       {shop && catalog && (
         <AmazonIdeas
@@ -213,6 +220,7 @@ export function WishChips({
           forList
           catalogTitle="Ideas to add to your list"
           catalogSubtitle={"Tap Add to my list and your " + giftWord + " gets a link to it."}
+          word={giftWord === "Secret Santa" ? "Secret Santa" : "Gift"}
         />
       )}
 
@@ -279,6 +287,10 @@ export function WishChips({
               }
               return (
               <li key={`${p.idea_id ?? "c"}-${i}`} className="flex items-center gap-3 px-4 py-2.5">
+                {catalogFromWishId(p.idea_id) && (
+                  // eslint-disable-next-line @next/next/no-img-element -- small static illustration
+                  <img src={ideaImage(catalogFromWishId(p.idea_id)!.id)} alt="" className="h-11 w-14 shrink-0 rounded-lg bg-[#f7f1e6] object-cover" />
+                )}
                 <span className="min-w-0 flex-1 text-sm">
                   <span className="text-pine">{p.label}</span>
                   {p.note && <span className="block text-xs text-muted">{p.note}</span>}

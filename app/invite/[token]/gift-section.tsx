@@ -15,6 +15,8 @@ import { AmazonNote, ShopDisclosure, ShopLinkButton } from "@/components/shop-li
 import { AmazonDisclosureLine, AmazonProductCard } from "@/components/amazon-product-card";
 import { AMAZON_DISCLOSURE_LINE, asinFromStoredUrl, type InviteShop } from "@/lib/amazon";
 import { AmazonIdeas } from "./amazon-ideas";
+import { CopyButton } from "@/components/copy-button";
+import { GiftIdeaCard, catalogFromWishId } from "@/components/gift-catalog";
 
 /* -------------------------------------------------------------------------- */
 
@@ -139,10 +141,20 @@ function Reveal({ token }: { token: string }) {
                   <span className="h-px w-10 bg-gold/60" />
                 </div>
                 {match.ship_to && (
-                  <div className="mb-3 rounded-xl bg-white px-3 py-2.5 text-left text-sm ring-1 ring-line/50">
-                    <p className="text-[10px] font-semibold tracking-[0.2em] text-muted uppercase">Mail the gift to</p>
-                    <p className="mt-0.5 whitespace-pre-wrap">{match.ship_to}</p>
-                    <p className="mt-1 text-[11px] text-muted">Only you can see this address.</p>
+                  <div className="mb-4 rounded-2xl bg-white p-4 text-left text-sm shadow-sm ring-1 ring-gold/50" data-testid="ship-to">
+                    <p className="flex items-center gap-1.5 text-[10px] font-semibold tracking-[0.2em] text-berry uppercase">
+                      <Icon name="pin" className="h-3.5 w-3.5" />
+                      Ship the gift to
+                    </p>
+                    <p className="mt-1.5 font-display text-lg leading-tight font-semibold">{match.recipient_name}</p>
+                    <p className="mt-1 leading-snug whitespace-pre-wrap">{match.ship_to}</p>
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      <CopyButton text={match.ship_to} label="Copy address" toastMessage="Address copied" className="btn btn-sm btn-pine" iconClassName="h-3.5 w-3.5" />
+                      <span className="flex items-center gap-1 text-[11px] text-muted">
+                        <Icon name="lock" className="h-3 w-3" />
+                        Only you can see this.
+                      </span>
+                    </div>
                   </div>
                 )}
                 {match.shop?.some(Boolean) && <div className="mb-2"><ShopDisclosure /></div>}
@@ -152,8 +164,24 @@ function Reveal({ token }: { token: string }) {
                   </div>
                 )}
                 {match.wishlist.length ? (
+                  <>
+                  <p className="mb-2 text-left text-[10px] font-semibold tracking-[0.2em] text-muted uppercase">{match.recipient_name}&apos;s wish list</p>
+                  {match.wishlist.some((w) => catalogFromWishId(w.idea_id)) && (
+                    <ul className="mb-2 grid grid-cols-2 gap-2 text-left" data-testid="match-wish-cards">
+                      {match.wishlist.map((w, i) => {
+                        const idea = catalogFromWishId(w.idea_id);
+                        if (!idea) return null;
+                        return (
+                          <li key={"c" + i}>
+                            <GiftIdeaCard idea={idea} tag={match.amazon?.tag ?? null} limit={Number(match.budget) || null} note={w.note ?? null} size="sm" />
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
                   <ul className="space-y-1.5 text-left">
                     {match.wishlist.map((w, i) => {
+                      if (catalogFromWishId(w.idea_id)) return null;
                       const asin = w.url && match.amazon?.links[w.url] ? asinFromStoredUrl(w.url) : null;
                       if (asin && w.url && match.amazon) {
                         return (
@@ -194,6 +222,7 @@ function Reveal({ token }: { token: string }) {
                       );
                     })}
                   </ul>
+                  </>
                 ) : (
                   <>
                     <p className="rounded-xl bg-parchment/70 px-4 py-3 text-sm text-muted">
@@ -265,7 +294,7 @@ function ShippingForm({ token, initial, hint }: { token: string; initial: string
       </label>
       <p className="mt-1.5 flex items-start gap-1.5 text-xs text-muted">
         <Icon name="lock" className="mt-0.5 h-3 w-3 shrink-0" />
-        {hint ?? "Since you're joining from afar, your Secret Santa can mail your gift. Only the person who draws you sees this, after names are locked. Your host doesn't."}
+        {hint ?? "Only your Secret Santa will see this, so they can mail your gift. Your host won't."}
       </p>
       <button type="submit" disabled={pending || !dirty} className="btn btn-sm btn-outline mt-3">
         {pending ? "Saving…" : saved && !value.trim() ? "Remove address" : "Save address"}
@@ -312,9 +341,10 @@ export function GiftSection({
   const santa = word === "Secret Santa" ? "Secret Santa" : "gift giver";
   const mailing = v2?.handoff === "mail";
   // v6.6: who is asked for a mailing address depends on how gifts are handed over.
-  const askAddress = v2 ? v2.handoff === "mail" || v2.handoff === "mixed" : remote;
+  // v6.10: in a mixed party only guests joining online are asked (in-person guests swap at the party).
+  const askAddress = v2 ? v2.handoff === "mail" || (v2.handoff === "mixed" && remote) : remote;
   const addressHint = v2
-    ? `Mailing address${v2.handoff === "mail" ? "" : " (optional)"}. Only your ${santa} will see this, and only after names are drawn. It's deleted 30 days after the party.`
+    ? `Only your ${santa} will see this, so they can mail your gift. Your host won't. It's deleted 30 days after the party.`
     : undefined;
   const drawDay = v2?.join_by ? longDay(addDays(v2.join_by, 1)) : null;
   // Server truth wins after a refresh (e.g. a decline removes the opt-in).
@@ -390,12 +420,28 @@ export function GiftSection({
             )}
           </>
         ) : (
+          v2?.instant && !v2.closed && eligible && !v2.excluded ? (
+            <button
+              type="button"
+              onClick={toggle}
+              disabled={pending}
+              className="mt-4 flex w-full items-center gap-4 rounded-2xl bg-white px-4 py-3.5 text-left ring-1 ring-line/70 transition hover:ring-gold disabled:opacity-70"
+              data-testid="join-instant"
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block text-[15px] font-semibold text-pine">{pending ? "Finding your person…" : `Join the ${word}`}</span>
+                <span className="block text-xs text-muted">Names are already drawn. Join now and you&apos;ll see who you&apos;re shopping for right away.</span>
+              </span>
+              <Icon name="gift" className="h-5 w-5 shrink-0 text-berry" />
+            </button>
+          ) : (
           <>
             <p className="mt-4 rounded-xl bg-white/70 px-4 py-3 text-sm text-muted">
               Names have been drawn. You&apos;re not in this year&apos;s {word}, but there&apos;s plenty of cocoa.
             </p>
             {v2 && v2.join_request !== undefined && eligible && !v2.excluded && <AskToJoin token={token} status={v2.join_request ?? null} host={host} word={word} />}
           </>
+          )
         )
       ) : v2?.excluded ? (
         <p className="mt-4 rounded-xl bg-white/70 px-4 py-3 text-sm text-muted">
@@ -447,9 +493,11 @@ export function GiftSection({
               {v2
                 ? v2.closed || gift.drawn
                   ? "Joining has closed. Names are drawn soon. We'll email you."
-                  : drawDay && v2.auto_draw
-                    ? `Names are drawn on ${drawDay}. We'll email you.`
-                    : `${host} draws names after ${v2.join_by ? monthDay(v2.join_by) : "everyone joins"}. We'll email you.`
+                  : v2.instant
+                    ? `You'll see who you're shopping for right here the moment ${host} draws names${drawDay && v2.auto_draw ? `, by ${drawDay} at the latest` : ""}. We'll email you too.`
+                    : drawDay && v2.auto_draw
+                      ? `Names are drawn on ${drawDay}. We'll email you.`
+                      : `${host} draws names after ${v2.join_by ? monthDay(v2.join_by) : "everyone joins"}. We'll email you.`
                 : gift.delivery === "automatic"
                   ? `You'll get your match by email or text about ${gift.send_days_before} days before the party, and you can always reveal it here.`
                   : "Come back here after names are drawn to see who you're shopping for."}

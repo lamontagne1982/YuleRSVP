@@ -26,10 +26,57 @@ export function chosenGuests(data: TourData): TourContact[] {
   return data.contacts.filter((c) => data.guestIds.includes(c.id));
 }
 
-/** The guest whose side we watch: Aunt Linda when she's invited, otherwise the first guest. */
+/**
+ * The guest whose side we watch. By email: Aunt Linda when she's invited, otherwise the
+ * first guest. By group chat: the friend who taps the link (Uncle Joe), when invited.
+ */
 export function featuredGuest(data: TourData): TourContact | null {
   const guests = chosenGuests(data);
-  return guests.find((g) => g.id === "linda") ?? guests[0] ?? null;
+  const want = data.path === "link" ? data.friendId : "linda";
+  return (
+    guests.find((g) => g.id === want) ??
+    guests.find((g) => g.id === "linda") ??
+    guests[0] ??
+    null
+  );
+}
+
+/** "her" / "his" for the example contacts. */
+export function pronoun(
+  data: TourData,
+  c: TourContact | null = featuredGuest(data),
+): "her" | "his" {
+  return ["joe", "chris", "sam"].includes(c?.id ?? "") ? "his" : "her";
+}
+
+/**
+ * Who our guest shops for in the Secret Santa: someone joining online (so the mailing
+ * address shows), never themselves. Maya when she's invited.
+ */
+export function giftRecipient(data: TourData): TourContact | null {
+  const me = featuredGuest(data);
+  const others = chosenGuests(data).filter((g) => g.id !== me?.id);
+  return (
+    others.find((g) => g.id === data.giftRecipientId) ??
+    others.find((g) => g.id === "maya") ??
+    others[0] ??
+    null
+  );
+}
+
+/**
+ * Who's in the Secret Santa on the organizer's card page: our guest (once they join)
+ * plus everyone with a pretend reply of Coming (in person or online).
+ */
+export function santaPlayers(data: TourData): TourContact[] {
+  const me = featuredGuest(data);
+  return guestReplies(data)
+    .filter((r) =>
+      r.contact.id === me?.id
+        ? data.giftJoined
+        : r.reply === "in_person" || r.reply === "virtual",
+    )
+    .map((r) => r.contact);
 }
 
 /** First name of a contact ("Aunt Linda" stays "Aunt Linda"; "Maya Chen" -> "Maya"). */
@@ -63,8 +110,18 @@ export type TourGuestReply = {
  */
 export function guestReplies(data: TourData): TourGuestReply[] {
   const featured = featuredGuest(data);
+  const recipient = data.secretSanta ? giftRecipient(data) : null;
   let other = 0;
   return chosenGuests(data).map((contact) => {
+    if (contact.id !== featured?.id && contact.id === recipient?.id) {
+      // The person our guest shops for is joining online (so their address shows).
+      return {
+        contact,
+        reply: data.virtual ? "virtual" : "in_person",
+        note: "",
+        simulated: true,
+      };
+    }
     if (contact.id === featured?.id) {
       return {
         contact,
@@ -81,8 +138,13 @@ export function guestReplies(data: TourData): TourGuestReply[] {
         note: "So sorry, we're away that week. Have a wonderful time!",
         simulated: true,
       };
-    if (other === 2 && data.virtual)
-      return { contact, reply: "virtual", note: "", simulated: true };
+    if (other === 2)
+      return {
+        contact,
+        reply: "in_person",
+        note: "Count us in!",
+        simulated: true,
+      };
     return { contact, reply: "pending", note: "", simulated: true };
   });
 }

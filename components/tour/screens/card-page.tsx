@@ -18,6 +18,10 @@ import {
   tallyOf,
 } from "@/lib/tour/helpers";
 import type { TourReply } from "@/lib/tour/types";
+import {
+  TourGiftPanel,
+  TourShareLinkPanel,
+} from "@/components/tour/screens/gift-panel";
 import type { AttendMode, RsvpStatus } from "@/lib/types";
 
 /** components/guest-share-links.tsx */
@@ -80,7 +84,9 @@ export function CardPageScreen({ data, update, act, props }: ScreenProps) {
   const counts = tallyOf(replies.map((r) => r.reply));
   const replied = counts.total - counts.pending;
   const featured = featuredGuest(data);
-  const [sent, setSent] = useState(data.sent || later);
+  const [sent, setSent] = useState(
+    data.sent || (later && data.path !== "link"),
+  );
   const [sending, setSending] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [toast, setToast] = useState<{ text: string; n: number } | null>(
@@ -287,6 +293,13 @@ export function CardPageScreen({ data, update, act, props }: ScreenProps) {
           </div>
         </section>
       </div>
+
+      {data.secretSanta && (
+        <TourGiftPanel data={data} update={update} act={act} canDraw={later} />
+      )}
+
+      {/* components/share-link-panel.tsx */}
+      <TourShareLinkPanel act={act} />
 
       <section className="mt-10 scroll-mt-28" id="guests">
         <div className="flex flex-wrap items-end justify-between gap-3">

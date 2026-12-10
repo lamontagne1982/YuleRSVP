@@ -32,7 +32,10 @@ export function AmazonIdeas({
   forList = false,
   catalogTitle,
   catalogSubtitle,
+  word = "Secret Santa",
 }: {
+  /** "Secret Santa" or "gift exchange", for the budget pill (v6.10). */
+  word?: string;
   shop: InviteShop;
   hostFirst: string | null;
   budget?: number | string | null;
@@ -98,6 +101,8 @@ export function AmazonIdeas({
         added={addedIdeas}
         title={catalogTitle}
         subtitle={catalogSubtitle}
+        word={word}
+        pill={!forList}
       />
     </div>
   );

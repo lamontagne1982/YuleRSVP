@@ -27,11 +27,22 @@ export type TourAction = { on: "click" | "submit" | "event"; target?: string };
  * - auto:     move on by itself, afterMs after the narration finishes
  */
 export type TourTrigger =
+  | { on: "choice"; options: TourChoice[] }
   | { on: "click"; target: string }
   | { on: "submit"; target?: string }
   | { on: "event"; target: string }
   | { on: "continue"; label?: string }
   | { on: "auto"; afterMs?: number };
+
+/**
+ * A fork in the story: the subtitle bar shows one button per option. Picking one
+ * saves `set` into the tour data, and later steps use `when` to follow that path.
+ */
+export type TourChoice = {
+  label: string;
+  icon?: string;
+  set: Partial<TourData>;
+};
 
 /**
  * The ring around the control to use. Each target is either a data-tour id on the
@@ -93,6 +104,8 @@ export type TourBeat = {
 export type TourStep = {
   /** Stable id, e.g. "sign-in". Used in tests. */
   id: string;
+  /** Only play this step when this is true (e.g. `(d) => d.path === "link"`). Skipped otherwise, both ways. */
+  when?: (data: TourData) => boolean;
   /** Short scene title shown in the subtitle bar, e.g. "Party details". */
   title: string;
   screen: TourScreen;
@@ -155,6 +168,25 @@ export type TourData = {
   /** The guest's reply on the invitation. */
   reply: TourReply;
   replyNote: string;
+  /** How the invitations go out: by email, or one link pasted in a group chat. "" until chosen. */
+  path: "" | "email" | "link";
+  /** The friend who taps the link in the group chat. */
+  friendId: string;
+  /** The group chat's name. */
+  chatName: string;
+  /** Secret Santa on the card, its spending limit (dollars, as typed) and join-by date. */
+  secretSanta: boolean;
+  budget: string;
+  joinBy: string;
+  /** The guest we follow joined the Secret Santa. */
+  giftJoined: boolean;
+  /** The organizer drew names. */
+  drawn: boolean;
+  /** Who our guest shops for, and that person's mailing address (they added it themselves). */
+  giftRecipientId: string;
+  recipientAddress: string;
+  /** Gift ideas our guest put on their own wish list (catalog ids). */
+  wishIds: string[];
 };
 
 export type TourDefinition = {
@@ -211,7 +243,12 @@ export function triggerMatches(
   action: TourAction,
 ): boolean {
   if (!trigger) return false;
-  if (trigger.on === "continue" || trigger.on === "auto") return false;
+  if (
+    trigger.on === "continue" ||
+    trigger.on === "auto" ||
+    trigger.on === "choice"
+  )
+    return false;
   if (trigger.on !== action.on) return false;
   if (trigger.on === "submit")
     return !trigger.target || trigger.target === action.target;

@@ -6,7 +6,9 @@ import { GuestInviteScreen } from "@/components/tour/screens/guest-invite";
 import { HomeScreen } from "@/components/tour/screens/home";
 import { SignInScreen } from "@/components/tour/screens/login";
 import { MailScreen } from "@/components/tour/screens/mail";
+import { MessagesScreen } from "@/components/tour/screens/messages";
 import { NewCardScreen } from "@/components/tour/screens/new-card";
+import { ShareConfirmScreen } from "@/components/tour/screens/share-confirm";
 import type { ScreenProps } from "@/components/tour/screens/screen-props";
 
 /**
@@ -21,6 +23,8 @@ export const SCREENS: Record<string, ComponentType<ScreenProps>> = {
   cardPage: CardPageScreen,
   mail: MailScreen,
   guestInvite: GuestInviteScreen,
+  messages: MessagesScreen,
+  shareConfirm: ShareConfirmScreen,
   finish: FinishScreen,
 };
 
@@ -37,5 +41,7 @@ export const SCREEN_BG: Record<string, string> = {
   cardPage: "bg-cream-50",
   mail: "bg-[#f4f1ea]",
   guestInvite: "bg-pine-950",
+  messages: "bg-[#0e1f19]",
+  shareConfirm: "bg-cream",
   finish: "bg-pine-950",
 };

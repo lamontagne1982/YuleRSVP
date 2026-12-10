@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Avatar } from "@/components/avatar";
-import { Icon } from "@/components/icons";
+import { Icon, type IconName } from "@/components/icons";
 import { LogoMark } from "@/components/logo";
 import { Snowfall } from "@/components/snowfall";
 import { HighlightLayer } from "@/components/tour/highlight-layer";
@@ -88,6 +88,16 @@ export function TourPlayer({ slug }: { slug: string }) {
   const timers = useRef<number[]>([]);
   const nonce = useRef(0);
   const coachRef = useRef<HTMLDivElement>(null);
+  // The gift browser opens in a portal on <body>; it reads these to fit between the bars.
+  useEffect(() => {
+    const root = document.documentElement.style;
+    root.setProperty("--yt-top", BAR_PX + "px");
+    root.setProperty("--yt-coach", coachH + "px");
+    return () => {
+      root.removeProperty("--yt-top");
+      root.removeProperty("--yt-coach");
+    };
+  }, [coachH]);
 
   useEffect(() => {
     live.current = { index, beat, phase };
@@ -159,12 +169,22 @@ export function TourPlayer({ slug }: { slug: string }) {
     later(() => setArrivedOn(false), 3200);
   }
 
+  /** Steps for another path (`when`) are skipped, both ways. */
+  function active(k: number): boolean {
+    const st = steps[k];
+    const d = dataRef.current;
+    return !st || !st.when || !d || st.when(d);
+  }
+
   function goTo(next: number, direction: "fwd" | "back") {
     stop();
     clearTimers();
     setTrans(null);
     setCaptionOn(false);
-    const target = Math.max(0, next);
+    let target = Math.max(0, next);
+    if (direction === "fwd")
+      while (target < steps.length && !active(target)) target++;
+    else while (target > 0 && !active(target)) target--;
     const s: TourStep | undefined = steps[target];
     const d = dataRef.current;
     const kind =
@@ -302,6 +322,15 @@ export function TourPlayer({ slug }: { slug: string }) {
 
   const step: TourStep | null = phase === "running" ? steps[index] : null;
   const activeBeat = step && beat > 0 ? step.beats?.[beat - 1] : undefined;
+  // "Step 9 of 17": counts only the steps on the path being played.
+  // Before the fork is chosen, count the first path.
+  const countData =
+    data && !data.path ? { ...data, path: "email" as const } : data;
+  const activeIdx = steps
+    .map((_, k) => k)
+    .filter((k) => !steps[k].when || !countData || steps[k].when!(countData));
+  const stepNo = Math.max(1, activeIdx.filter((k) => k <= index).length);
+  const stepCount = activeIdx.length;
   const highlight = activeBeat ? activeBeat.highlight : step?.highlight;
   const prompt = activeBeat
     ? (activeBeat.prompt ?? step?.prompt)
@@ -498,7 +527,7 @@ export function TourPlayer({ slug }: { slug: string }) {
                 <span className="text-cream/60">
                   {phase === "done"
                     ? "Tour finished"
-                    : `Step ${index + 1} of ${steps.length}`}
+                    : `Step ${stepNo} of ${stepCount}`}
                   {step && (
                     <span className="text-cream/90"> · {step.title}</span>
                   )}
@@ -508,7 +537,12 @@ export function TourPlayer({ slug }: { slug: string }) {
             {step && index < steps.length - 1 && (
               <button
                 type="button"
-                onClick={() => goTo(index + 1, "fwd")}
+                onClick={() => {
+                  // Skipping a fork takes its first path.
+                  if (step.advanceOn.on === "choice")
+                    update(step.advanceOn.options[0].set);
+                  goTo(index + 1, "fwd");
+                }}
                 className="shrink-0 text-xs font-semibold text-cream/60 underline-offset-2 hover:text-cream hover:underline"
               >
                 Skip ahead
@@ -570,6 +604,35 @@ export function TourPlayer({ slug }: { slug: string }) {
                   </>
                 )}
               </div>
+              {step?.advanceOn.on === "choice" && (
+                <div
+                  className="mt-2.5 flex flex-wrap gap-2"
+                  role="group"
+                  aria-label="Choose a path"
+                  data-testid="tour-choices"
+                >
+                  {step.advanceOn.options.map((o) => (
+                    <button
+                      key={o.label}
+                      type="button"
+                      onClick={() => {
+                        update(o.set);
+                        goTo(index + 1, "fwd");
+                      }}
+                      className="btn btn-gold btn-sm"
+                      data-testid="tour-choice"
+                    >
+                      {o.icon && (
+                        <Icon
+                          name={o.icon as IconName}
+                          className="h-3.5 w-3.5"
+                        />
+                      )}
+                      {o.label}
+                    </button>
+                  ))}
+                </div>
+              )}
               {(prompt || step?.advanceOn.on === "continue") && (
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
                   {prompt ? (

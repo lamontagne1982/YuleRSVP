@@ -83,6 +83,13 @@
   pointer-events: none;
 }
 
+/* ---------- The real gift browser (a portal on body) fits between the tour bars ---------- */
+
+html:has(.yt-root) .gb-overlay {
+  top: var(--yt-top, 0px);
+  bottom: var(--yt-coach, 0px);
+}
+
 /* ---------- The ring and the hand ---------- */
 
 .yt-spot-layer {

@@ -8,7 +8,18 @@
  * "popular" marks the evergreen best sellers of the season (editorial, not live data).
  * Departments lean to Kitchen, Cozy clothes, Home, and Toys & games.
  */
-import type { AmazonCategory } from "@/lib/amazon";
+/** Catalog departments (v6.10 adds treats, self-care and gadgets). */
+export type CatalogDept = "kitchen" | "treats" | "apparel" | "home" | "toys" | "selfcare" | "gadgets";
+
+export const DEPTS: { id: CatalogDept; label: string }[] = [
+  { id: "kitchen", label: "Kitchen" },
+  { id: "treats", label: "Treats" },
+  { id: "apparel", label: "Cozy clothes" },
+  { id: "home", label: "Home" },
+  { id: "toys", label: "Games & toys" },
+  { id: "selfcare", label: "Self-care" },
+  { id: "gadgets", label: "Gadgets" },
+];
 
 export type BudgetBand = "under15" | "15to25" | "25to50" | "50plus";
 export type Recipient = "anyone" | "family" | "coworker" | "kid" | "teen";
@@ -21,7 +32,7 @@ export type CatalogIdea = {
   /** Typical low and high price in US dollars (for the band and the limit filter). */
   low: number;
   high: number;
-  dept: AmazonCategory;
+  dept: CatalogDept;
   recipients: Recipient[];
   /** "Best for" in everyday words. */
   bestFor: string;
@@ -48,7 +59,7 @@ export const RECIPIENTS: { id: Recipient; label: string }[] = [
   { id: "teen", label: "Teen" },
 ];
 
-const K = "kitchen", A = "fashion", H = "garden", T = "toys-and-games";
+const K = "kitchen", A = "fashion", H = "garden", T = "toys-and-games", G = "grocery", B = "beauty", E = "electronics";
 
 export const CATALOG: CatalogIdea[] = [
   // Kitchen
@@ -90,6 +101,24 @@ export const CATALOG: CatalogIdea[] = [
   { id: "plush", title: "Holiday plush toy", blurb: "A soft friend for the season.", low: 10, high: 20, dept: "toys", recipients: ["kid"], bestFor: "Little ones", search: "christmas plush toy", amazonDept: T },
   { id: "stem-kit", title: "Science kit", blurb: "Hands-on experiments for curious kids.", low: 20, high: 40, dept: "toys", recipients: ["kid", "teen"], bestFor: "Curious minds", search: "science kit for kids", amazonDept: T },
   { id: "fidget-puzzle", title: "Brain-teaser puzzles", blurb: "Metal or wooden puzzles to fiddle with.", low: 10, high: 20, dept: "toys", recipients: ["teen", "coworker", "anyone"], bestFor: "Puzzle fans", search: "brain teaser puzzles set", amazonDept: T },
+  // Treats (v6.10)
+  { id: "cookie-tin", title: "Butter cookie tin", blurb: "A classic blue tin of crisp butter cookies.", low: 10, high: 20, dept: "treats", recipients: ["anyone", "coworker", "family"], bestFor: "A sweet, easy win", popular: true, search: "danish butter cookies tin", amazonDept: G },
+  { id: "chocolate-box", title: "Chocolate gift box", blurb: "An assortment of truffles to share or not.", low: 15, high: 30, dept: "treats", recipients: ["anyone", "coworker", "family"], bestFor: "Chocolate lovers", popular: true, search: "chocolate truffle gift box", amazonDept: G },
+  { id: "popcorn-tin", title: "Gourmet popcorn tin", blurb: "Caramel, cheddar and kettle corn in one tin.", low: 20, high: 40, dept: "treats", recipients: ["family", "coworker", "anyone"], bestFor: "Office sharing", search: "gourmet popcorn tin", amazonDept: G },
+  { id: "hot-sauce", title: "Hot sauce sampler", blurb: "A few small bottles from mild to wild.", low: 20, high: 35, dept: "treats", recipients: ["anyone", "coworker", "teen"], bestFor: "People who like it spicy", search: "hot sauce gift set", amazonDept: G },
+  { id: "coffee-sampler", title: "Coffee sampler", blurb: "Small bags of beans from around the world.", low: 20, high: 35, dept: "treats", recipients: ["anyone", "coworker", "family"], bestFor: "Coffee lovers", search: "coffee sampler gift set", amazonDept: G },
+  { id: "peppermint-bark", title: "Peppermint bark", blurb: "Layers of chocolate and crushed candy cane.", low: 12, high: 25, dept: "treats", recipients: ["anyone", "family", "coworker", "kid"], bestFor: "Holiday sweet tooth", search: "peppermint bark gift", amazonDept: G },
+  // Self-care (v6.10)
+  { id: "bath-set", title: "Bath and body gift set", blurb: "Bath salts, lotion and a fizzy bath bomb.", low: 15, high: 30, dept: "selfcare", recipients: ["anyone", "family", "coworker", "teen"], bestFor: "A night off", popular: true, search: "bath and body gift set", amazonDept: B },
+  { id: "sleep-mask", title: "Silk sleep mask", blurb: "Soft, light and kind to tired eyes.", low: 10, high: 20, dept: "selfcare", recipients: ["anyone", "coworker", "family"], bestFor: "Light sleepers", search: "silk sleep mask", amazonDept: B },
+  { id: "hand-cream", title: "Hand cream trio", blurb: "Three rich creams for dry winter hands.", low: 12, high: 25, dept: "selfcare", recipients: ["anyone", "coworker", "family"], bestFor: "Easy office swap", search: "hand cream gift set", amazonDept: B },
+  { id: "neck-massager", title: "Neck and shoulder massager", blurb: "Gentle heat and kneading after a long day.", low: 30, high: 50, dept: "selfcare", recipients: ["family", "anyone"], bestFor: "Desk workers", search: "neck shoulder massager with heat", amazonDept: B },
+  // Gadgets (v6.10)
+  { id: "power-bank", title: "Portable phone charger", blurb: "A slim battery for long days out.", low: 20, high: 35, dept: "gadgets", recipients: ["anyone", "teen", "coworker", "family"], bestFor: "People on the go", popular: true, search: "slim portable charger power bank", amazonDept: E },
+  { id: "mini-speaker", title: "Mini Bluetooth speaker", blurb: "Small, loud and splash-proof.", low: 25, high: 50, dept: "gadgets", recipients: ["teen", "anyone", "family"], bestFor: "Music in any room", search: "mini bluetooth speaker waterproof", amazonDept: E },
+  { id: "phone-stand", title: "Phone stand", blurb: "Holds a phone up for calls and recipes.", low: 10, high: 20, dept: "gadgets", recipients: ["coworker", "anyone", "family"], bestFor: "Video calls", search: "adjustable phone stand desk", amazonDept: E },
+  { id: "book-light", title: "Clip-on book light", blurb: "A warm light for reading in bed.", low: 10, high: 20, dept: "gadgets", recipients: ["anyone", "family", "teen", "kid"], bestFor: "Bedtime readers", search: "clip on book light rechargeable", amazonDept: E },
+  { id: "wireless-charger", title: "Wireless charging pad", blurb: "Set the phone down and it charges.", low: 15, high: 30, dept: "gadgets", recipients: ["anyone", "coworker", "teen"], bestFor: "Nightstands and desks", search: "wireless charging pad", amazonDept: E },
   { id: "rc-car", title: "Remote control car", blurb: "Fast, sturdy and fun indoors or out.", low: 25, high: 50, dept: "toys", recipients: ["kid"], bestFor: "Kids with energy to spare", search: "remote control car kids", amazonDept: T },
 ];
 
@@ -127,6 +156,45 @@ export function catalogFor(f: CatalogFilter): CatalogIdea[] {
   const fitsWho = (i: CatalogIdea) => f.recipient === "anyone" || i.recipients.includes(f.recipient);
   const score = (i: CatalogIdea) => (i.popular ? 100 : 0) + (f.limit ? 50 - Math.min(50, Math.abs(f.limit - i.high)) : 0);
   return CATALOG.filter((i) => fitsBand(i) && fitsWho(i)).sort((a, b) => score(b) - score(a) || a.low - b.low);
+}
+
+/** The picture for an idea (an illustration of the kind of gift, never a specific product). */
+export function ideaImage(id: string): string {
+  return "/gifts/" + id + ".webp";
+}
+
+/**
+ * v6.10 price chips for the gift browser: the party's budget first (the default),
+ * then a few simple ranges. An idea fits a range when its typical price (the middle of
+ * its low-high range) does, so "Under $25" never shows a $20-35 idea.
+ */
+export type PriceChip = "limit" | "under15" | "under25" | "25to50" | "all";
+
+export function priceChips(limit: number | null, limitLabel?: string | null): { id: PriceChip; label: string }[] {
+  const chips: { id: PriceChip; label: string }[] = [];
+  if (limit) chips.push({ id: "limit", label: "Up to " + (limitLabel || "$" + limit) });
+  if (!limit || limit > 15) chips.push({ id: "under15", label: "Under $15" });
+  if (!limit || limit > 25) chips.push({ id: "under25", label: "Under $25" });
+  chips.push({ id: "25to50", label: "$25–50" });
+  chips.push({ id: "all", label: "Any price" });
+  return chips;
+}
+
+export function fitsPrice(idea: Pick<CatalogIdea, "low" | "high">, chip: PriceChip, limit: number | null): boolean {
+  if (chip === "all") return true;
+  const mid = (idea.low + idea.high) / 2;
+  if (chip === "limit") return limit === null || mid <= limit;
+  if (chip === "under15") return mid <= 15;
+  if (chip === "under25") return mid <= 25;
+  return mid >= 25 && mid <= 50;
+}
+
+/** Ideas for the browser, best first (popular, then closest to the budget). */
+export function browseCatalog(f: { price: PriceChip; dept: CatalogDept | "all"; recipient: Recipient; limit: number | null }): CatalogIdea[] {
+  const score = (i: CatalogIdea) => (i.popular ? 100 : 0) + (f.limit ? 50 - Math.min(50, Math.abs(f.limit - i.high)) : 0);
+  return CATALOG.filter(
+    (i) => fitsPrice(i, f.price, f.limit) && (f.dept === "all" || i.dept === f.dept) && (f.recipient === "anyone" || i.recipients.includes(f.recipient)),
+  ).sort((a, b) => score(b) - score(a) || a.low - b.low);
 }
 
 export function catalogIdea(id: string | null | undefined): CatalogIdea | null {

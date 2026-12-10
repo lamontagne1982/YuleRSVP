@@ -13,7 +13,7 @@ import { ideaById, ideasFor, MAX_WISHES } from "@/lib/gift-ideas";
 import { affiliateOn, partnerLink } from "@/lib/affiliate";
 import { canonicalAmazonUrl, cleanPrice, parseAmazonLink } from "@/lib/amazon";
 import { amazonImagesOn, amazonLinksFor, resolveAmazonLink, siteAmazonTag, type ShopRow } from "@/lib/amazon-server";
-import { sendJoinRequestNotice, sendQuestionNotice } from "@/lib/messaging/gift-sends";
+import { runGiftSends, sendJoinRequestNotice, sendQuestionNotice } from "@/lib/messaging/gift-sends";
 import { isUuid } from "@/lib/validation";
 import { isSchemaOutdated } from "@/lib/db-error";
 import type { PublicRsvpResult, RsvpPick, SecretSantaMatch, WishlistItem } from "@/lib/types";
@@ -97,8 +97,13 @@ function guestError(error: { code?: string; message?: string }): string {
 export async function setGiftOptIn(token: string, optIn: boolean): Promise<GuestResult<boolean>> {
   if (badToken(token)) return { data: null, error: "Invite not found." };
   const supabase = await createClient();
-  const { error } = await supabase.rpc("set_gift_opt_in", { p_token: token, p_opt_in: optIn === true });
+  const { data, error } = await supabase.rpc("set_gift_opt_in", { p_token: token, p_opt_in: optIn === true });
   if (error) return { data: null, error: guestError(error) };
+  // v6.10 (migration 013): joined after the draw and matched on the spot. Send the
+  // new match email (and the "your match changed" email to the one giver affected).
+  if ((data as { matched?: boolean } | null)?.matched) {
+    after(() => runGiftSends().catch((e) => console.error("gift sends after instant match", e)));
+  }
   revalidatePath(`/invite/${token}`);
   return { data: optIn === true, error: null };
 }

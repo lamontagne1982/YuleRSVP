@@ -31,6 +31,13 @@ export function NewCardScreen({ data, update, act }: ScreenProps) {
     live_room_enabled: data.virtual,
     contact_ids: data.guestIds,
     new_guest_join: "either",
+    gift_secret_santa: data.secretSanta,
+    gift_budget: data.budget,
+    ss_join_by: data.joinBy,
+    ss_handoff:
+      data.inPerson && data.virtual ? "mixed" : data.virtual ? "mail" : "party",
+    ss_auto_draw: true,
+    ss_wishlists: true,
   }));
   const [hint, setHint] = useState<{ text: string; n: number } | null>(null);
 
@@ -83,6 +90,9 @@ export function NewCardScreen({ data, update, act }: ScreenProps) {
       address: text("party_address").trim(),
       instructions: text("special_instructions").trim(),
       guestIds: order.filter((id) => ids.includes(id)),
+      secretSanta: fd.get("gift_secret_santa") !== null,
+      budget: text("gift_budget").replace(/[^0-9.]/g, "") || data.budget,
+      joinBy: text("ss_join_by") || data.joinBy,
     });
     act({ on: "submit", target: "create-card" });
   }
@@ -109,7 +119,7 @@ export function NewCardScreen({ data, update, act }: ScreenProps) {
             phone: null,
           }))}
           joining
-          giftV2={false}
+          giftV2
           morningReady
           quickStart={null}
           initialValues={initial}
