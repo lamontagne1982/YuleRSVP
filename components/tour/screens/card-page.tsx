@@ -89,6 +89,12 @@ export function CardPageScreen({ data, update, act, props }: ScreenProps) {
   );
   const [sending, setSending] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  // v6.12: the fork's "Send by email" button opens the check-who-gets-it dialog straight away.
+  const [seenOpen, setSeenOpen] = useState(false);
+  if (props.confirmOpen === true && !seenOpen && !sent) {
+    setSeenOpen(true);
+    setConfirming(true);
+  }
   const [toast, setToast] = useState<{ text: string; n: number } | null>(
     later ? null : { text: "Card created. Now share each guest's link.", n: 1 },
   );

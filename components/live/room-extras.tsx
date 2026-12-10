@@ -2,7 +2,6 @@
 
 import { useDataChannel, useRoomContext } from "@livekit/components-react";
 import { RoomEvent, type RemoteParticipant } from "livekit-client";
-import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { addBreakout } from "@/app/cards/[id]/breakout-actions";
 import { Icon } from "@/components/icons";
@@ -10,13 +9,14 @@ import { toast } from "@/components/toaster";
 import { useNow } from "@/components/use-now";
 import { RECALL_TOPIC, type BreakoutPublic } from "@/lib/breakouts";
 import { HOST_IDENTITY_PREFIX } from "@/lib/live-config";
-import { clockForRoom, type SantaClock } from "@/lib/santa/clock";
+import { clockFarSide, type SantaClock } from "@/lib/santa/clock";
+import { RoomGlobe } from "@/components/santa/room-globe";
+import { amountParts } from "@/lib/recipe-import";
 import { useSantaSnapshot } from "@/lib/santa/use-santa";
 import { listLines, type SharedItem } from "@/lib/shared-items";
 
 /* v6.7 video room extras: breakout rooms, the Santa tracker panel and Cook together. */
 
-const FlatMap = dynamic(() => import("@/components/santa/flat-map"), { ssr: false });
 const isHostId = (identity: string | undefined) => Boolean(identity?.startsWith(HOST_IDENTITY_PREFIX));
 
 /* -------------------------------------------------------------------------- */
@@ -361,18 +361,23 @@ export function RecallBanner({ active, onReturn }: { active: boolean; onReturn: 
 /* Santa tracker                                                               */
 /* -------------------------------------------------------------------------- */
 
-function useRoomClock(takeoffAt: number | null): SantaClock | null {
+function useRoomClock(takeoffAt: number | null, timeZone: string | null): SantaClock | null {
   const [clock, setClock] = useState<SantaClock | null>(null);
   useEffect(() => {
-    const id = window.setTimeout(() => setClock(clockForRoom(Date.now(), performance.now(), takeoffAt)), 0);
+    // v6.12: Santa stays over the far side of the Earth from the party (the middle of the night there).
+    // Guests' pages don't know the party's zone; their own zone is close enough.
+    const id = window.setTimeout(() => {
+      const zone = timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone;
+      setClock(clockFarSide(Date.now(), performance.now(), zone, takeoffAt));
+    }, 0);
     return () => window.clearTimeout(id);
-  }, [takeoffAt]);
+  }, [takeoffAt, timeZone]);
   return clock;
 }
 
 /** The 2D map and a compact panel, the same on every screen in this room. */
-export function SantaPanel({ takeoffAt, isHost, onClose, onStop }: { takeoffAt: number | null; isHost: boolean; onClose: () => void; onStop: () => void }) {
-  const clock = useRoomClock(takeoffAt);
+export function SantaPanel({ takeoffAt, isHost, onClose, onStop, timeZone = null }: { takeoffAt: number | null; isHost: boolean; onClose: () => void; onStop: () => void; timeZone?: string | null }) {
+  const clock = useRoomClock(takeoffAt, timeZone);
   const reduced = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const snap = useSantaSnapshot(clock, reduced ? 1 : 4);
   const santa = snap?.santa;
@@ -403,7 +408,7 @@ export function SantaPanel({ takeoffAt, isHost, onClose, onStop }: { takeoffAt: 
           <Icon name="x" className="h-4 w-4" />
         </button>
       </div>
-      <div className="relative min-h-0 flex-1">{clock && <FlatMap clock={clock} reducedMotion={reduced} insets={{ top: 0, bottom: 0 }} />}</div>
+      <div className="relative min-h-0 flex-1">{clock && <RoomGlobe clock={clock} className="absolute inset-0" />}</div>
       <p className="sr-only" aria-live="polite">
         {said}
       </p>
@@ -787,7 +792,10 @@ export function CookPanel({
               aria-live="polite"
               data-testid="cook-step"
             >
-              {steps[step]}
+              {/* v6.12: amounts highlighted so they're easy to spot from across the kitchen. */}
+              {amountParts(steps[step] ?? "").map((p, i) =>
+                p.amount ? <mark key={i} className="rounded bg-gold/35 px-1 text-pine-950">{p.text}</mark> : <span key={i}>{p.text}</span>,
+              )}
             </p>
             {group && !isHost && followGroup && (
               <div className="mt-3 grid grid-cols-2 gap-3" data-testid="cook-react">

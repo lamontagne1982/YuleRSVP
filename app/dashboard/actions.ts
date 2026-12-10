@@ -10,3 +10,9 @@ export async function signOut() {
   revalidatePath("/", "layout");
   redirect("/login");
 }
+
+/** v6.12: the first-sign-in tour prompt was dismissed or the tour started. It never shows again. */
+export async function dismissTourPrompt(): Promise<void> {
+  const supabase = await createClient();
+  await supabase.rpc("tour_prompt_done");
+}

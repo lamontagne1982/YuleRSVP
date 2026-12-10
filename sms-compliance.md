@@ -62,45 +62,57 @@ agent, and the card and invitation it came from; every opt-in/opt-out is also lo
 6. STOP opts the number out of all YuleRSVP texts, for every host. START resubscribes. The guest can
    also turn texts off on the invitation page or the preferences page (site-wide, same as STOP).
 
-## The four messages (verbatim)
+## The registered messages (verbatim, v6.12)
+
+v6.12 matches the app to the samples registered with the campaign (Customer Care use case). Every
+text ends with **" Sent via YuleRSVP by <host name>."**: the party host's name (for the opt-in
+confirmation, the host of the invitation the guest opted in on; for HELP, the host who last texted
+that number). The name is trimmed, at most 40 characters, GSM-7 letters only (accents outside GSM-7
+become the plain letter, emoji and symbols are dropped) and becomes **your host** when the host has
+no usable name. Straight ASCII apostrophes keep every message GSM-7. `sendSms()` refuses any body
+that isn't one of messages 1-4 with a valid host name (`isRegisteredSms`), and
+`smoke/sms612.mjs` checks each builder against the registered samples character for character.
 
 **1. Opt-in confirmation** (automatic, once per number, right after the checkbox submit)
 ```
-You’re opted in to YuleRSVP texts. You’ll receive party invitations and optional reminders. Msg & data rates may apply. Reply STOP to cancel. Reply HELP for help.
+You're opted in to YuleRSVP texts. You'll receive party invitations and optional reminders. Msg & data rates may apply. Reply STOP to cancel. Reply HELP for help. Sent via YuleRSVP by Daniel LaMontagne.
 ```
-(162 characters; the curly ’ forces UCS-2: **3 segments**, 2 with straight apostrophes.)
 
-**2. Invitation** (host taps Text invitation; opted-in, not-STOPped numbers only)
+**2. Invitation** (host taps Text from YuleRSVP; opted-in, not-STOPped numbers only)
 ```
-You’re invited to a party. Details: https://www.yulersvp.com/invite/[token] Reply STOP to opt out.
+You're invited to a party. Details: https://www.yulersvp.com/invite/your-private-link Reply STOP to opt out. Sent via YuleRSVP by Daniel LaMontagne.
 ```
-(115 characters with a real 24-character token; UCS-2 because of ’: **2 segments**, 1 with a straight apostrophe.)
 
 **3. Party-day reminder** (host-triggered, party day only, time from the card such as 7pm or 7:30pm; off if the card has no time)
 ```
-Reminder: The party is today at [time]. Details: https://www.yulersvp.com/invite/[token] Reply STOP to opt out.
+Reminder: The party is today at 7pm. Details: https://www.yulersvp.com/invite/your-private-link Reply STOP to opt out. Sent via YuleRSVP by Daniel LaMontagne.
 ```
-(127–128 characters, GSM-7, **1 segment**)
 
 **4. Secret Santa notice** (host-triggered, only once that guest has a locked match)
 ```
-Your Secret Santa match is ready! View details: https://www.yulersvp.com/invite/[token] Reply STOP to opt out.
+Your Secret Santa match is ready! View details: https://www.yulersvp.com/invite/your-private-link Reply STOP to opt out. Sent via YuleRSVP by Daniel LaMontagne.
 ```
-(127 characters, GSM-7, **1 segment**)
 
-### Segments and cost
+**5. HELP reply** (keyword reply, app mode)
+```
+YuleRSVP: Reply HELP for help or contact support@yulersvp.com. Reply STOP to cancel. Sent via YuleRSVP by Daniel LaMontagne.
+```
+(The contact is `SUPPORT_EMAIL`, default support@yulersvp.com.)
 
-| Message | Encoding | Segments |
+### Segments and cost (all GSM-7)
+
+| Message | Registered sample | Real text (24-character token, "Daniel LaMontagne") |
 | --- | --- | --- |
-| 1 Opt-in confirmation | UCS-2 (’) | 3 (2 with straight apostrophes) |
-| 2 Invitation | UCS-2 (’) | 2 (1 with a straight apostrophe) |
-| 3 Reminder | GSM-7 | 1 |
-| 4 Secret Santa | GSM-7 | 1 |
+| 1 Opt-in confirmation | 202 chars, 2 segments | 2 segments (any name) |
+| 2 Invitation | 148 chars, 1 segment | 155 chars, 1 segment (2 with a name over 22 characters) |
+| 3 Reminder | 158 chars, 1 segment | 165-168 chars, 2 segments |
+| 4 Secret Santa | 160 chars, 1 segment | 167 chars, 2 segments |
+| 5 HELP | 124 chars, 1 segment | 1 segment |
 
-A guest who opts in and then gets one invitation text, a reminder and a Santa notice uses about
-7 segments the first party (3 + 2 + 1 + 1) and 4 for each later party. The wording is kept exactly
-as registered. If **Smart Encoding** is on in the Messaging Service, Twilio swaps ’ for ' itself
-(fewer segments, but the delivered text shows a straight apostrophe).
+The real private link is longer than the sample's "your-private-link", so messages 3 and 4 usually
+take 2 segments. A guest who opts in and gets one invitation, a reminder and a Santa notice uses
+about 7 segments the first party (2 + 1 + 2 + 2) and 5 each later party. Straight apostrophes
+(v6.12) avoid UCS-2, which would roughly double these.
 
 ### Rate limits (enforced in the database)
 
@@ -119,7 +131,7 @@ Any other inbound text (including YES) gets **no reply** and changes nothing.
 
 **HELP / INFO**
 ```
-YuleRSVP: Texts about party invitations you signed up for. Help: https://www.yulersvp.com/sms-terms or support@yulersvp.com. Message and data rates may apply. Reply STOP to opt out.
+YuleRSVP: Reply HELP for help or contact support@yulersvp.com. Reply STOP to cancel. Sent via YuleRSVP by Daniel LaMontagne.
 ```
 
 **STOP and the standard opt-out keywords**: recorded immediately, site-wide; Twilio Advanced Opt-Out

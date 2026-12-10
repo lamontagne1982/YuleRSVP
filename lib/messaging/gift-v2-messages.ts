@@ -254,3 +254,45 @@ export function joinRequestEmail(n: JoinRequestNotice): SimpleEmail {
     footer: "Sent by YuleRSVP.",
   };
 }
+
+/** v6.12: the day before the party, to guests who said yes or maybe. Email only (free). */
+export function partyTomorrowEmail(s: DueSend): SimpleEmail {
+  const party = partyOf(s.title, s.host_name);
+  const win = partyWindow({ party_date: s.party_date, party_time: s.party_time, party_end_time: s.party_end_time ?? null, timezone: s.timezone });
+  const time = win ? formatZonedTime(win.startsAt, s.timezone) : null;
+  const zone = win ? timeZoneAbbreviation(s.timezone, win.startsAt) : "";
+  const host = publicHostName(s.host_name);
+  const online = s.attend_mode === "virtual";
+  const where = online ? "Your invitation has the Join the room button." : s.party_address?.trim() ? `The address: ${s.party_address.trim()}.` : "";
+  return {
+    subject: `Tomorrow: ${cap(party)}${time ? ` at ${time}` : ""}`,
+    preheader: time ? `See you tomorrow at ${time}${zone ? ` ${zone}` : ""}.` : "See you tomorrow.",
+    eyebrow: "Tomorrow",
+    heading: `${cap(party)} is tomorrow`,
+    paragraphs: [
+      `Hi ${firstName(s.guest_name)}, just a heads-up: ${party} is tomorrow${time ? ` at ${time}${zone ? ` ${zone}` : ""}` : ""}.`,
+      [where, "If your plans changed, you can update your reply on your invitation."].filter(Boolean).join(" "),
+    ],
+    button: "Open my invitation",
+    footer: `Sent by ${host ?? "your host"} via YuleRSVP because you replied to ${party}.`,
+  };
+}
+
+export { groupTextReminder } from "@/lib/group-text";
+
+/** v6.12: once a year in early November, to past hosts with accounts (never guests). Off unless NOVEMBER_HOST_EMAIL=on. */
+export function novemberHostEmail(name: string | null): SimpleEmail {
+  const year = new Date().getUTCFullYear();
+  return {
+    subject: `Planning a holiday party for ${year}?`,
+    preheader: "Your guest list and last year's card are ready to copy.",
+    eyebrow: "YuleRSVP",
+    heading: "Party season is coming",
+    paragraphs: [
+      `${name ? `Hi ${name.trim().split(/\s+/)[0]},` : "Hi,"} it's almost party season again. If you're hosting this year, your contacts and last year's card are waiting in YuleRSVP, so a new invitation takes a few minutes.`,
+      "This is the only note we send about it this year.",
+    ],
+    button: "Start this year's card",
+    footer: "You're getting this because you hosted a party with YuleRSVP.",
+  };
+}

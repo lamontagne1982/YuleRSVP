@@ -3,6 +3,11 @@
  * registered with the Twilio A2P 10DLC campaign (web-form checkbox opt-in):
  * do not change the wording. sms-compliance.md quotes them verbatim.
  *
+ * v6.12: matched to the registered samples exactly. Every text ends with
+ * " Sent via YuleRSVP by <host name>." (the party host's name; the opt-in welcome
+ * uses the host of the invitation the guest opted in on). Plain ASCII apostrophes
+ * keep every text GSM-7 (fewer billed segments); see smsSegments.
+ *
  * App-sent texts (only to numbers that opted in with the checkbox):
  *   1. optInWelcomeSms  right after the guest ticks the box and submits (once per number)
  *   2. invitationSms    host-triggered
@@ -31,29 +36,58 @@ export function smsInviteLink(token: string): string {
   return `${SMS_SITE}/invite/${encodeURIComponent(token)}`;
 }
 
+/** Used when the host has no usable name. */
+export const SMS_HOST_FALLBACK = "your host";
+const SMS_HOST_MAX = 40;
+/** Letters that don't decompose to a GSM-7 base letter. */
+const NAME_TRANSLIT: Record<string, string> = { "Ł": "L", "ł": "l", "Đ": "D", "đ": "d", "ı": "i", "Ħ": "H", "ħ": "h", "ŀ": "l", "Ŀ": "L" };
+
+/**
+ * The host's name as it goes in a text: trimmed, at most 40 characters, GSM-7 letters only
+ * (accents outside GSM-7 are dropped to their base letter, other symbols removed), with no
+ * trailing dot (the text adds its own). Falls back to "your host".
+ */
+export function smsHostName(raw: string | null | undefined): string {
+  let out = "";
+  for (const ch0 of (raw ?? "").replace(/[\u2018\u2019\u02bc]/g, "'").replace(/[\u2010-\u2015]/g, "-")) {
+    let ch = ch0;
+    if (/\s/.test(ch)) ch = " ";
+    else if (!GSM7_NAME.includes(ch)) {
+      const base = NAME_TRANSLIT[ch] ?? ch.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+      ch = base.length === 1 && GSM7_NAME.includes(base) ? base : "";
+    }
+    out += ch;
+  }
+  out = out.replace(/\s+/g, " ").trim();
+  if (out.length > SMS_HOST_MAX) {
+    const cut = out.slice(0, SMS_HOST_MAX);
+    const sp = cut.lastIndexOf(" ");
+    out = (sp >= 20 ? cut.slice(0, sp) : cut).trim();
+  }
+  out = out.replace(/[\s.,;:!?'-]+$/, "").replace(/^[\s.,;:!?'-]+/, "");
+  return /[A-Za-z\u00c0-\u00ff\u0394-\u03a9]/.test(out) ? out : SMS_HOST_FALLBACK;
+}
+
+const sentBy = (host: string | null | undefined) => ` Sent via YuleRSVP by ${smsHostName(host)}.`;
+
 /** 1. Sent once per number, right after the guest opts in on the invitation page. */
-export function optInWelcomeSms(): string {
-  return "You\u2019re opted in to YuleRSVP texts. You\u2019ll receive party invitations and optional reminders. Msg & data rates may apply. Reply STOP to cancel. Reply HELP for help.";
+export function optInWelcomeSms(host: string | null | undefined): string {
+  return "You're opted in to YuleRSVP texts. You'll receive party invitations and optional reminders. Msg & data rates may apply. Reply STOP to cancel. Reply HELP for help." + sentBy(host);
 }
 
 /** 2. Host-triggered invitation link. */
-export function invitationSms(token: string): string {
-  return `You\u2019re invited to a party. Details: ${smsInviteLink(token)} Reply STOP to opt out.`;
+export function invitationSms(token: string, host: string | null | undefined): string {
+  return `You're invited to a party. Details: ${smsInviteLink(token)} Reply STOP to opt out.` + sentBy(host);
 }
 
 /** 3. Host-triggered on the day of the party. `time` like "7pm" or "7:30pm" (see smsTime). */
-export function reminderSms(time: string, token: string): string {
-  return `Reminder: The party is today at ${time}. Details: ${smsInviteLink(token)} Reply STOP to opt out.`;
+export function reminderSms(time: string, token: string, host: string | null | undefined): string {
+  return `Reminder: The party is today at ${time}. Details: ${smsInviteLink(token)} Reply STOP to opt out.` + sentBy(host);
 }
 
 /** 4. Host-triggered once the guest has a Secret Santa match. */
-export function santaSms(token: string): string {
-  return `Your Secret Santa match is ready! View details: ${smsInviteLink(token)} Reply STOP to opt out.`;
-}
-
-/** 5. v6.11: host-triggered "Remind people to shop" (still needs to buy a gift). */
-export function shopSms(token: string): string {
-  return `Reminder: your party gift. Gift ideas and details: ${smsInviteLink(token)} Reply STOP to opt out.`;
+export function santaSms(token: string, host: string | null | undefined): string {
+  return `Your Secret Santa match is ready! View details: ${smsInviteLink(token)} Reply STOP to opt out.` + sentBy(host);
 }
 
 /** "19:00" / "19:00:00" -> "7pm", "19:30" -> "7:30pm", "00:15" -> "12:15am". Null if unparseable. */
@@ -67,10 +101,11 @@ export function smsTime(partyTime: string | null | undefined): string | null {
   return `${h12}${min ? `:${String(min).padStart(2, "0")}` : ""}${h < 12 ? "am" : "pm"}`;
 }
 
-/* ---- Standard keyword replies (unchanged from v6.1) ---------------------- */
+/* ---- Standard keyword replies -------------------------------------------- */
 
-export function helpSms(siteUrl: string, contact: string): string {
-  return `${SMS_BRAND}: Texts about party invitations you signed up for. Help: ${siteUrl}/sms-terms or ${contact}. Message and data rates may apply. Reply STOP to opt out.`;
+/** 5. HELP reply, as registered (v6.12). `host`: the host who last texted this number, if known. */
+export function helpSms(contact: string, host: string | null | undefined): string {
+  return `${SMS_BRAND}: Reply HELP for help or contact ${contact}. Reply STOP to cancel.` + sentBy(host);
 }
 
 export function stopSms(): string {
@@ -116,6 +151,8 @@ export function classifyKeyword(body: string): Keyword {
 const GSM7 =
   "@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !\"#¤%&'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà";
 const GSM7_EXT = "^{}\\[~]|€\f";
+/** Characters allowed in a host name in a text: GSM-7 basic set without line breaks or quotes. */
+const GSM7_NAME = GSM7.replace(/[\n\r"]/g, "");
 
 /** SMS encoding and segment count (Twilio bills per segment). */
 export function smsSegments(body: string): { encoding: "GSM-7" | "UCS-2"; units: number; segments: number } {
@@ -138,16 +175,19 @@ export function smsSegments(body: string): { encoding: "GSM-7" | "UCS-2"; units:
 /* ---- Allow-list ----------------------------------------------------------- */
 
 /**
- * True only for the four registered texts. sendSms() refuses anything else, so
- * no code path can send an unregistered message.
+ * True only for the four registered app-sent texts, each ending in
+ * " Sent via YuleRSVP by <host name>." with a host name smsHostName() would produce.
+ * sendSms() refuses anything else, so no code path can send an unregistered message.
  */
 export function isRegisteredSms(body: string): boolean {
-  if (body === optInWelcomeSms()) return true;
+  const host = /^[\s\S]* Sent via YuleRSVP by ([^\n]{1,40})\.$/.exec(body)?.[1];
+  if (!host || smsHostName(host) !== host) return false;
+  if (body === optInWelcomeSms(host)) return true;
   const token = /\/invite\/([A-Za-z0-9_-]{16,200}) /.exec(body)?.[1];
   if (!token) return false;
-  if (body === invitationSms(token) || body === santaSms(token)) return true;
+  if (body === invitationSms(token, host) || body === santaSms(token, host)) return true;
   const time = /^Reminder: The party is today at ((?:1[0-2]|[1-9])(?::[0-5]\d)?(?:am|pm))\. /.exec(body)?.[1];
-  return Boolean(time && body === reminderSms(time, token));
+  return Boolean(time && body === reminderSms(time, token, host));
 }
 
 /** US/Canada number to E.164 (+1XXXXXXXXXX), or null. */

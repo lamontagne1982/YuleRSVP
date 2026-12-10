@@ -72,8 +72,12 @@ function measure(targets: string[]): Box[] {
       fixed,
       // Document coordinates: the ring is part of the page, so it scrolls with the target.
       top: r.top + hit.dy - PAD + (fixed ? 0 : window.scrollY),
-      left: r.left + hit.dx - PAD + (fixed ? 0 : window.scrollX),
-      width: r.width + PAD * 2,
+      // v6.12: never wider than the screen (the glow is 5px past the box), so no sideways scroll.
+      left: Math.max(5, r.left + hit.dx - PAD) + (fixed ? 0 : window.scrollX),
+      width: Math.max(
+        20,
+        Math.min(r.left + hit.dx - PAD + r.width + PAD * 2, document.documentElement.clientWidth - 5) - Math.max(5, r.left + hit.dx - PAD),
+      ),
       height: r.height + PAD * 2,
       radius: px >= r.height / 2 - 1 ? "9999px" : `${px + PAD}px`,
     });

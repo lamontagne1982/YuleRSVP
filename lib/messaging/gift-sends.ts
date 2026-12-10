@@ -1,7 +1,7 @@
 import "server-only";
 import { emailConfigured, emailSiteUrl, sendEmail, type SendResult } from "@/lib/email/resend";
 import { giftEmailHtml, giftEmailText, giftHost, giftSubject, type DueSend } from "@/lib/messaging/gift-messages";
-import { dueSendEmail, hostNoticeEmail, joinRequestEmail, partyMorningEmail, questionEmail, simpleEmailHtml, simpleEmailText, type HostNotice, type JoinRequestNotice, type QuestionNotice } from "@/lib/messaging/gift-v2-messages";
+import { dueSendEmail, hostNoticeEmail, joinRequestEmail, partyMorningEmail, partyTomorrowEmail, questionEmail, simpleEmailHtml, simpleEmailText, type HostNotice, type JoinRequestNotice, type QuestionNotice } from "@/lib/messaging/gift-v2-messages";
 import { createJobClient } from "@/lib/supabase/job";
 import { dialinConfig, dialinFor, dialinSentence } from "@/lib/dialin";
 
@@ -55,6 +55,9 @@ export async function runGiftSends(opts: { autoDraw?: boolean } = {}): Promise<G
     return { ok: false, error: "Could not load due sends", drawn, ...empty, notices };
   }
   const due = (data ?? []) as DueSend[];
+  // v6.12 (015): "The party is tomorrow" emails. Missing RPC before 015: skip quietly.
+  const tm = await supabase.rpc("party_claim_tomorrow", { p_secret: secret });
+  if (!tm.error) due.push(...((tm.data ?? []) as DueSend[]));
   let sent = 0;
   let failed = 0;
   for (const item of due) {
@@ -63,6 +66,20 @@ export async function runGiftSends(opts: { autoDraw?: boolean } = {}): Promise<G
     let result: SendResult;
     if (item.channel !== "email" || item.kind === "party_day" || !item.to_email) {
       result = { ok: false, error: "Texts are not sent by the scheduled job" };
+    } else if (item.kind === "party_tomorrow") {
+      const e = partyTomorrowEmail(item);
+      result = await sendEmail(
+        {
+          to: item.to_email,
+          subject: e.subject,
+          fromName: giftHost(item) ? `${giftHost(item)} via YuleRSVP` : null,
+          html: simpleEmailHtml(e, link, unsubscribe),
+          text: `${simpleEmailText(e, link)}\n\nUnsubscribe: ${unsubscribe}`,
+          tags: [{ name: "category", value: "party_tomorrow" }],
+          unsubscribeUrl: unsubscribe,
+        },
+        `gift-${item.send_id}`,
+      );
     } else if (item.kind === "party_morning") {
       // v6.7 (010): email only, never a text.
       const e = partyMorningEmail(item);

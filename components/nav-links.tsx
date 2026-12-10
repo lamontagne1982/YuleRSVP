@@ -7,6 +7,8 @@ const NAV = [
   { href: "/dashboard", label: "Dashboard" },
   { href: "/cards", label: "Cards" },
   { href: "/contacts", label: "Contacts" },
+  // v6.12: the full tour and the refreshers, easy to find.
+  { href: "/demo", label: "Demo" },
 ];
 
 export function NavLinks() {

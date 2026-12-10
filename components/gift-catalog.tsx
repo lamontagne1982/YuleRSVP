@@ -5,10 +5,14 @@ import { createPortal } from "react-dom";
 import { Icon } from "@/components/icons";
 import { AMAZON_DISCLOSURE_LINE, amazonSearchHref } from "@/lib/amazon";
 import {
+  AGES,
   CATALOG,
   DEPTS,
   RECIPIENTS,
+  SORTS,
   browseCatalog,
+  type AgeBand,
+  type CatalogSort,
   ideaImage,
   priceBand,
   priceChips,
@@ -138,7 +142,60 @@ export function GiftIdeaCard({
   );
 }
 
-type Filters = { price: PriceChip; dept: CatalogDept | "all"; who: Recipient };
+export type Filters = { price: PriceChip; dept: CatalogDept | "all"; who: Recipient; age: AgeBand | "all"; sort: CatalogSort };
+const browse = (f: Filters, limit: number | null, dept: CatalogDept | "all" = f.dept) =>
+  browseCatalog({ price: f.price, dept, recipient: f.who, limit, age: f.age, sort: f.sort });
+
+/** v6.12: the small selects (kind, who, age, sort) shared by the inline list and the big view. */
+function MoreFilters({ filters, setFilters, limit, showKind = true }: { filters: Filters; setFilters: (f: Filters) => void; limit: number | null; showKind?: boolean }) {
+  const sel = "input h-9 w-auto max-w-full py-0 text-xs";
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2" data-tour="catalog-more-filters" data-testid="catalog-more-filters">
+      {showKind && (
+        <label className="flex items-center gap-1.5 text-xs font-semibold text-muted">
+          Kind
+          <select value={filters.dept} onChange={(e) => setFilters({ ...filters, dept: e.target.value as CatalogDept | "all" })} className={sel} data-testid="filter-kind">
+            {[{ id: "all" as const, label: "All gifts" }, ...DEPTS].map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.label} ({browse(filters, limit, d.id).length})
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <label className="flex items-center gap-1.5 text-xs font-semibold text-muted">
+        For
+        <select value={filters.who} onChange={(e) => setFilters({ ...filters, who: e.target.value as Recipient })} className={sel} data-testid="filter-who">
+          {RECIPIENTS.map((r) => (
+            <option key={r.id} value={r.id}>
+              {r.id === "anyone" ? "Anyone" : r.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="flex items-center gap-1.5 text-xs font-semibold text-muted">
+        Age
+        <select value={filters.age} onChange={(e) => setFilters({ ...filters, age: e.target.value as AgeBand | "all" })} className={sel} data-testid="filter-age">
+          {AGES.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="flex items-center gap-1.5 text-xs font-semibold text-muted">
+        Sort
+        <select value={filters.sort} onChange={(e) => setFilters({ ...filters, sort: e.target.value as CatalogSort })} className={sel} data-testid="filter-sort">
+          {SORTS.map((o) => (
+            <option key={o.id} value={o.id}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </label>
+    </div>
+  );
+}
 
 function PriceChips({ limit, limitLabel, value, onChange }: { limit: number | null; limitLabel?: string | null; value: PriceChip; onChange: (p: PriceChip) => void }) {
   return (
@@ -182,6 +239,7 @@ export function GiftBrowser({
   word: string;
 }) {
   const closeRef = useRef<HTMLButtonElement>(null);
+  const [page, setPage] = useState(20);
   useEffect(() => {
     if (!open) return;
     const prev = document.body.style.overflow;
@@ -198,9 +256,10 @@ export function GiftBrowser({
   }, [open, onClose]);
   if (!open || typeof document === "undefined") return null;
 
-  const ideas = browseCatalog({ price: filters.price, dept: filters.dept, recipient: filters.who, limit });
-  const countIn = (d: CatalogDept | "all") => browseCatalog({ price: filters.price, dept: d, recipient: filters.who, limit }).length;
+  const ideas = browse(filters, limit);
+  const countIn = (d: CatalogDept | "all") => browse(filters, limit, d).length;
   const listCount = added?.size ?? 0;
+  const shown = ideas.slice(0, page);
 
   return createPortal(
     <div className="gb-overlay fixed inset-0 z-50 flex flex-col bg-cream-50 text-pine" role="dialog" aria-modal="true" aria-label={title} data-testid="gift-browser">
@@ -231,16 +290,7 @@ export function GiftBrowser({
           </div>
           <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1.5">
             <PriceChips limit={limit} limitLabel={limitLabel} value={filters.price} onChange={(price) => setFilters({ ...filters, price })} />
-            <label className="flex items-center gap-2 text-xs font-semibold text-muted">
-              For
-              <select value={filters.who} onChange={(e) => setFilters({ ...filters, who: e.target.value as Recipient })} className="input h-9 w-auto py-0 text-xs">
-                {RECIPIENTS.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.id === "anyone" ? "Anyone" : r.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <MoreFilters filters={filters} setFilters={setFilters} limit={limit} showKind={false} />
           </div>
         </div>
       </header>
@@ -250,12 +300,19 @@ export function GiftBrowser({
             <p className="rounded-2xl bg-white px-4 py-6 text-center text-sm text-muted ring-1 ring-line/60">Nothing here at that price. Try another price or kind of gift.</p>
           ) : (
             <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5">
-              {ideas.map((idea, i) => (
-                <li key={idea.id} className="gb-in" style={{ animationDelay: Math.min(i, 12) * 35 + "ms" }}>
+              {shown.map((idea, i) => (
+                <li key={idea.id} className="gb-in" style={{ animationDelay: Math.min(i % 20, 12) * 35 + "ms" }}>
                   <GiftIdeaCard idea={idea} tag={tag} limit={limit} onAdd={onAdd} added={added?.has(idea.id)} />
                 </li>
               ))}
             </ul>
+          )}
+          {ideas.length > shown.length && (
+            <div className="mt-5 text-center">
+              <button type="button" className="btn btn-outline" onClick={() => setPage((p) => p + 20)} data-testid="gift-browser-more">
+                Show more ({ideas.length - shown.length} left)
+              </button>
+            </div>
           )}
           <div className="mt-6 space-y-1.5 pb-4">
             <p className="text-[11px] text-muted">Pictures show the kind of gift. Prices are typical ranges; Amazon shows today&apos;s products and prices.</p>
@@ -269,9 +326,9 @@ export function GiftBrowser({
 }
 
 /**
- * Gift ideas inline (v6.10): the budget, price chips and a row of big picture cards,
- * with "See all" opening the full-screen browser. With onAdd (a wish list), each idea
- * can go on the guest's list in one tap.
+ * Gift ideas inline. v6.12: a compact filter bar (price chips, then "More filters" for
+ * kind, who it's for, age and sort), six ideas at a time with "Show more", and "See all"
+ * for the big view. 122 ideas; prices are typical ranges, never live prices.
  */
 export function GiftCatalog({
   tag,
@@ -283,6 +340,10 @@ export function GiftCatalog({
   subtitle,
   word = "Secret Santa",
   pill = true,
+  initialPrice,
+  pageSize = 6,
+  onOpenIdea,
+  onFilter,
 }: {
   /** Show the budget pill (off when the wish list above already shows it). */
   pill?: boolean;
@@ -298,16 +359,32 @@ export function GiftCatalog({
   subtitle?: string;
   /** "Secret Santa" or "gift exchange", for the budget pill. */
   word?: string;
-  /** Kept for older callers (the row shows the best eight). */
+  /** Kept for older callers. */
   start?: number;
+  /** v6.12: the starting price chip (default: the budget). */
+  initialPrice?: PriceChip;
+  /** v6.12: ideas shown before "Show more". */
+  pageSize?: number;
+  /** v6.12 (tour): called instead of opening Amazon. */
+  onOpenIdea?: (idea: CatalogIdea) => void;
+  /** v6.12 (tour): a filter changed. */
+  onFilter?: (f: Filters) => void;
 }) {
-  const [filters, setFilters] = useState<Filters>({ price: limit ? "limit" : "all", dept: "all", who: "anyone" });
+  const [filters, setFiltersRaw] = useState<Filters>({ price: initialPrice ?? (limit ? "limit" : "all"), dept: "all", who: "anyone", age: "all", sort: "best" });
   const [open, setOpen] = useState(false);
-  const ideas = browseCatalog({ price: filters.price, dept: filters.dept, recipient: filters.who, limit });
-  const row = ideas.slice(0, 8);
+  const [more, setMore] = useState(false);
+  const [count, setCount] = useState(pageSize);
+  const setFilters = (f: Filters) => {
+    setFiltersRaw(f);
+    setCount(pageSize);
+    onFilter?.(f);
+  };
+  const ideas = browse(filters, limit);
+  const row = ideas.slice(0, count);
+  const extra = (filters.dept !== "all" ? 1 : 0) + (filters.who !== "anyone" ? 1 : 0) + (filters.age !== "all" ? 1 : 0) + (filters.sort !== "best" ? 1 : 0);
 
   return (
-    <section className="@container mt-4 min-w-0 rounded-2xl bg-white/70 p-3 ring-1 ring-line/60 sm:p-4" data-testid="gift-catalog" aria-label={title}>
+    <section className="@container mt-4 min-w-0 rounded-2xl bg-white/70 p-3 ring-1 ring-line/60 sm:p-4" data-testid="gift-catalog" data-tour="gift-catalog" aria-label={title}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <h3 className="flex items-center gap-2 font-display text-lg font-semibold text-pine">
@@ -319,26 +396,56 @@ export function GiftCatalog({
         {pill && <BudgetPill label={limitLabel ?? null} word={word} />}
       </div>
 
-      <div className="mt-3">
-        <PriceChips limit={limit} limitLabel={limitLabel} value={filters.price} onChange={(price) => setFilters({ ...filters, price })} />
+      <div className="mt-3 flex flex-wrap items-center gap-2" data-tour="catalog-filters" data-testid="catalog-filters">
+        <div className="min-w-0 flex-1">
+          <PriceChips limit={limit} limitLabel={limitLabel} value={filters.price} onChange={(price) => setFilters({ ...filters, price })} />
+        </div>
+        <button type="button" onClick={() => setMore((m) => !m)} aria-expanded={more} className={chipClass(more || extra > 0)} data-tour="catalog-more" data-testid="catalog-more">
+          <Icon name="settings" className="mr-1 inline h-3.5 w-3.5" />
+          {more ? "Fewer filters" : extra ? "Filters · " + extra : "More filters"}
+        </button>
       </div>
+      {more && (
+        <div className="mt-2 rounded-xl bg-cream/60 p-2.5">
+          <MoreFilters filters={filters} setFilters={setFilters} limit={limit} />
+        </div>
+      )}
+      <p className="mt-2 text-xs text-muted" data-testid="catalog-count">
+        {ideas.length} {ideas.length === 1 ? "idea" : "ideas"}
+        {extra || filters.price !== (limit ? "limit" : "all") ? " match" : ""}
+      </p>
 
       {row.length === 0 ? (
-        <p className="mt-3 text-sm text-muted">No ideas at that price yet. Try another price.</p>
+        <p className="mt-3 text-sm text-muted">No ideas match. Try another price, or fewer filters.</p>
       ) : (
-        <ul className="-mx-3 mt-2 flex snap-x snap-mandatory gap-3 overflow-x-auto px-3 pt-1 pb-3 sm:-mx-4 sm:px-4 [scrollbar-width:thin]" data-testid="gift-row">
+        <ul className="mt-2 grid grid-cols-2 gap-2.5 @md:grid-cols-3" data-testid="gift-row" data-tour="catalog-list">
           {row.map((idea) => (
-            <li key={idea.id} className="w-[11.5rem] shrink-0 snap-start @md:w-[13rem]">
-              <GiftIdeaCard idea={idea} tag={tag} limit={limit} onAdd={onAdd} added={added?.has(idea.id)} />
+            <li key={idea.id} className="gb-in min-w-0">
+              {onOpenIdea ? (
+                <button type="button" className="block h-full w-full text-left" onClick={() => onOpenIdea(idea)} data-tour={"idea-" + idea.id}>
+                  <GiftIdeaCard idea={idea} tag={null} limit={limit} size="sm" />
+                </button>
+              ) : (
+                <GiftIdeaCard idea={idea} tag={tag} limit={limit} onAdd={onAdd} added={added?.has(idea.id)} size="sm" />
+              )}
             </li>
           ))}
         </ul>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <button type="button" onClick={() => setOpen(true)} className="btn btn-sm btn-outline" data-testid="gift-browse-all">
-          <Icon name="grid" className="h-3.5 w-3.5" />
-          See all {ideas.length} gift ideas
-        </button>
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap gap-2">
+          {ideas.length > row.length && (
+            <button type="button" onClick={() => setCount((c) => c + pageSize)} className="btn btn-sm btn-outline" data-testid="catalog-show-more" data-tour="catalog-show-more">
+              Show {Math.min(pageSize, ideas.length - row.length)} more
+            </button>
+          )}
+          {!onOpenIdea && ideas.length > pageSize && (
+            <button type="button" onClick={() => setOpen(true)} className="btn btn-sm btn-ghost" data-testid="gift-browse-all">
+              <Icon name="grid" className="h-3.5 w-3.5" />
+              See all {ideas.length} in a big view
+            </button>
+          )}
+        </div>
         <p className="text-[11px] text-muted">Typical prices. Amazon shows today&apos;s.</p>
       </div>
       {tag && (
@@ -346,19 +453,21 @@ export function GiftCatalog({
           <AmazonDisclosureLine text={AMAZON_DISCLOSURE_LINE} />
         </div>
       )}
-      <GiftBrowser
-        open={open}
-        onClose={() => setOpen(false)}
-        tag={tag}
-        limit={limit}
-        limitLabel={limitLabel}
-        filters={filters}
-        setFilters={setFilters}
-        onAdd={onAdd}
-        added={added}
-        title={onAdd ? "Pick a few things you'd love" : title}
-        word={word}
-      />
+      {!onOpenIdea && (
+        <GiftBrowser
+          open={open}
+          onClose={() => setOpen(false)}
+          tag={tag}
+          limit={limit}
+          limitLabel={limitLabel}
+          filters={filters}
+          setFilters={setFilters}
+          onAdd={onAdd}
+          added={added}
+          title={onAdd ? "Pick a few things you'd love" : title}
+          word={word}
+        />
+      )}
     </section>
   );
 }

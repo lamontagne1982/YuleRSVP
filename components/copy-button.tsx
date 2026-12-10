@@ -10,7 +10,10 @@ export function CopyButton({
   className = "",
   iconClassName = "h-3.5 w-3.5",
   toastMessage = "Invite link copied",
+  onCopied,
 }: {
+  /** v6.12: called after a copy (e.g. to note a group-text reminder). */
+  onCopied?: () => void;
   text: string;
   label?: string;
   className?: string;
@@ -43,6 +46,7 @@ export function CopyButton({
     }
     setCopied(true);
     toast(toastMessage);
+    onCopied?.();
     if (timer.current) window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => setCopied(false), 2000);
   }

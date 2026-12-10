@@ -12,6 +12,9 @@ import type { Profile } from "@/lib/types";
 import { suggestUsername } from "@/lib/username";
 import { FlashToast } from "@/components/flash-toast";
 import { HostTour } from "@/components/host-tour";
+import { TourPrompt } from "@/components/tour-prompt";
+import { lengthLabel, tourLength } from "@/lib/tour/length";
+import { sendAnInvitation } from "@/lib/tour/tours/send-an-invitation";
 import { UsernamePrompt } from "./username-prompt";
 import { HostNameForm } from "@/components/host-name-form";
 import { resolveHostName, nameLaterActive } from "@/lib/host-name";
@@ -33,12 +36,15 @@ async function Dashboard({ searchParams }: { searchParams: Promise<{ notice?: st
   const { notice, tour } = await searchParams;
   const { supabase, email } = await requireUser();
 
-  const [{ data: profile }, { cards, error }, contactsRes, activity] = await Promise.all([
+  const [{ data: profile }, { cards, error }, contactsRes, activity, promptRes] = await Promise.all([
     supabase.from("profiles").select("*").maybeSingle<Profile>(),
     listCardsWithTallies(supabase),
     supabase.from("contacts").select("id", { count: "exact", head: true }),
     loadActivity(supabase, { limit: 12 }),
+    // v6.12 (015): the optional full-tour prompt, until dismissed or started. Off on an older database.
+    supabase.rpc("tour_prompt_state"),
   ]);
+  const offerTour = !promptRes.error && promptRes.data === true && tour !== "1";
 
   const host = resolveHostName({ firstName: profile?.first_name, lastName: profile?.last_name, displayName: profile?.display_name, username: profile?.username, email });
   const contactCount = contactsRes.count ?? 0;
@@ -47,7 +53,8 @@ async function Dashboard({ searchParams }: { searchParams: Promise<{ notice?: st
   // v6.6: "Later" hides the name prompt here for 14 days (sending still asks).
   const laterAt = profile != null && "name_prompt_later_at" in profile ? (profile as { name_prompt_later_at?: string | null }).name_prompt_later_at : null;
   const nameLaterRecent = nameLaterActive(laterAt);
-  const showTour = tour === "1" || (profile != null && "tutorial_done_at" in profile && !profile.tutorial_done_at);
+  // v6.12: the full-tour prompt replaces the first-run checklist tour on the first visit (one prompt, never both).
+  const showTour = tour === "1" || (!offerTour && profile != null && "tutorial_done_at" in profile && !profile.tutorial_done_at);
   const askForUsername =
     profile != null && "username" in profile && !profile.username && !profile.username_prompt_dismissed_at;
   const overall = tallies(cards.flatMap((card) => card.invitations ?? []));
@@ -108,6 +115,7 @@ async function Dashboard({ searchParams }: { searchParams: Promise<{ notice?: st
       }
     >
       {notice === "welcome" && <FlashToast message="You're all set. Welcome to YuleRSVP!" tone="success" />}
+      {offerTour && <TourPrompt length={lengthLabel(tourLength(sendAnInvitation).seconds)} />}
       {showTour && <HostTour initiallyOpen />}
       {host.neutral && !showTour && !nameLaterRecent && (
         <div className="mb-6">

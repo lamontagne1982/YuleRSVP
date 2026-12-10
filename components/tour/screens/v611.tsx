@@ -1,15 +1,21 @@
 "use client";
 
+import { RoomGlobe } from "@/components/santa/room-globe";
+
 import { useEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/avatar";
 import { GiftAddressConfirm } from "@/components/gift-address-confirm";
-import { BudgetPill } from "@/components/gift-catalog";
+import { BudgetPill, GiftCatalog } from "@/components/gift-catalog";
 import { GiftShopView, ShipDetails, type ShipField, type ShipParts, type ShopWish } from "@/components/gift-shop-view";
 import { Icon } from "@/components/icons";
 import { MomentCelebration, MomentCountdown, PartyLights, PartySnow, WhosIn, type WhoPerson } from "@/components/party-day";
 import { catalogIdea, ideaImage } from "@/lib/gift-catalog";
 import { addDays, monthDay } from "@/lib/gift-v2";
+import { groupTextReminder } from "@/lib/group-text";
+import { TourHostShell } from "@/components/tour/screens/parts";
 import { parseRecipeText } from "@/lib/shared-items";
+import { amountParts, recipeFromHtml, tidySteps } from "@/lib/recipe-import";
+import { RecipePreview } from "@/components/recipe-preview";
 import { featuredGuest, giftRecipient, shortName } from "@/lib/tour/helpers";
 import type { TourData } from "@/lib/tour/types";
 import type { ScreenProps } from "@/components/tour/screens/screen-props";
@@ -34,7 +40,6 @@ const wish = (id: string): ShopWish => ({ label: catalogIdea(id)?.title ?? id, k
 const MAYA_WISHES: ShopWish[] = ["book-light", "bath-set", "tea-sampler", "dutch-oven"].map(wish);
 const MAYA_LAST_YEAR: ShopWish[] = ["cozy-socks", "scarf"].map(wish);
 /** Ideas Joe can save (three is the gentle target). */
-const JOE_IDEAS = ["slippers", "pour-over", "scarf", "cocoa-set", "cast-iron", "tea-sampler"];
 
 export const PEOPLE_IN: WhoPerson[] = [
   { name: "Grandma Rose", phone: true },
@@ -53,8 +58,10 @@ function useToast() {
   }, [toast]);
   const say = (m: string) => setToast((t) => ({ m, n: (t?.n ?? 0) + 1 }));
   const node = toast ? (
-    <div key={toast.n} className="arrive-toast fixed top-20 left-1/2 z-40 -translate-x-1/2 rounded-full bg-pine px-4 py-2 text-sm font-semibold text-cream shadow-lift ring-1 ring-gold/40" role="status" data-testid="tour-toast">
-      {toast.m}
+    <div className="pointer-events-none fixed inset-x-0 top-20 z-40 flex justify-center px-3">
+      <div key={toast.n} className="arrive-toast max-w-full rounded-full bg-pine px-4 py-2 text-center text-sm font-semibold text-cream shadow-lift ring-1 ring-gold/40" role="status" data-testid="tour-toast">
+        {toast.m}
+      </div>
     </div>
   ) : null;
   return { say, node };
@@ -193,38 +200,20 @@ export function JoeGiftScreen({ data, update, act, props }: ScreenProps) {
               <p className="font-display text-lg font-semibold text-pine">Your wish list</p>
               <BudgetPill label={Number(data.budget) ? D + Number(data.budget) : null} />
             </div>
-            <ul className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3" data-tour="wish-ideas">
-              {JOE_IDEAS.map((id) => {
-                const idea = catalogIdea(id);
-                if (!idea) return null;
-                const on = saved.includes(id);
-                return (
-                  <li key={id}>
-                    <button
-                      type="button"
-                      onClick={() => toggle(id)}
-                      aria-pressed={on}
-                      data-tour={"wish-" + id}
-                      className={"relative flex w-full flex-col overflow-hidden rounded-xl bg-white text-left ring-1 transition " + (on ? "ring-2 ring-pine" : "ring-line/70 hover:ring-gold")}
-                    >
-                      {/* eslint-disable-next-line @next/next/no-img-element -- small static illustration */}
-                      <img src={ideaImage(id)} alt="" className="h-20 w-full bg-[#f7f1e6] object-cover" />
-                      <span className="px-2.5 py-2 text-xs">
-                        <span className="block font-semibold text-pine">{idea.title}</span>
-                        <span className="text-muted">{D + idea.low + "–" + idea.high}</span>
-                      </span>
-                      {on ? (
-                        <span className="yt-pop absolute top-1.5 right-1.5 rounded-full bg-pine px-2 py-0.5 text-[11px] font-bold text-cream" data-testid="wish-saved">
-                          Saved ✓
-                        </span>
-                      ) : (
-                        <span className="absolute top-1.5 right-1.5 rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-semibold text-pine ring-1 ring-line/70">+ Add</span>
-                      )}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+            {/* v6.12: the real wish catalog (price, kind, who it's for, age, sort; 6 at a time). */}
+            <div data-tour="wish-ideas">
+              <GiftCatalog
+                tag={null}
+                limit={Number(data.budget) || null}
+                limitLabel={Number(data.budget) ? D + Number(data.budget) : null}
+                pill={false}
+                title="Pick a few things you'd love"
+                subtitle="Filter by price, kind, who it's for and age."
+                added={new Set(saved)}
+                onAdd={(idea) => toggle(idea.id)}
+                onFilter={() => act({ on: "click", target: "catalog-filter" })}
+              />
+            </div>
             <p className="mt-3 text-sm" data-testid="wish-summary" data-tour="wish-summary">
               {saved.length === 0 ? (
                 <span className="text-muted">Tap an idea to save it. Three gives your Secret Santa a nice choice.</span>
@@ -305,7 +294,10 @@ export function ShopScreen({ data, update, act, props }: ScreenProps) {
                 say(on ? "Shopping done ✓" : "Marked as not bought yet");
                 if (on) later(() => act({ on: "event", target: "bought" }), 1800);
               }}
-              onOpenStore={() => act({ on: "event", target: "open-store" })}
+              onOpenStore={() => {
+                update({ pickedIdea: "book-light" });
+                act({ on: "event", target: "open-store" });
+              }}
               onCopy={() => say("Copied")}
               chip={chip}
               onChip={(c) => {
@@ -313,6 +305,21 @@ export function ShopScreen({ data, update, act, props }: ScreenProps) {
                 act({ on: "click", target: "chip" });
               }}
             />
+            {!data.bought && !back && (
+              <GiftCatalog
+                tag={null}
+                limit={budget}
+                limitLabel={budget ? D + budget : null}
+                pill={false}
+                title={"More ideas in your budget"}
+                subtitle={"If nothing on " + name + "'s list grabs you."}
+                onOpenIdea={(idea) => {
+                  update({ pickedIdea: idea.id });
+                  act({ on: "event", target: "open-store" });
+                }}
+                onFilter={() => act({ on: "click", target: "catalog-filter" })}
+              />
+            )}
           </div>
         )}
       </GiftBox>
@@ -336,7 +343,8 @@ export function StoreScreen({ data, update, act }: ScreenProps) {
   const later = useLater();
   const [filled, setFilled] = useState<string[]>(data.storeFilled);
   const [ordered, setOrdered] = useState(false);
-  const idea = catalogIdea("book-light");
+  const ideaId = data.pickedIdea ?? "book-light";
+  const idea = catalogIdea(ideaId);
   const who = giftRecipient(data);
   const name = who ? shortName(who.name) : "Maya";
   const all = STORE_FIELDS.filter((f) => MAYA_SHIP[f.id]).every((f) => filled.includes(f.id));
@@ -387,11 +395,11 @@ export function StoreScreen({ data, update, act }: ScreenProps) {
         <aside className="h-fit rounded-xl bg-white p-4 ring-1 ring-[#e3e6ea]">
           <div className="flex gap-3">
             {/* eslint-disable-next-line @next/next/no-img-element -- small static illustration */}
-            <img src={ideaImage("book-light")} alt="" className="h-16 w-16 rounded-lg bg-[#f7f1e6] object-cover" />
+            <img src={ideaImage(ideaId)} alt="" className="h-16 w-16 rounded-lg bg-[#f7f1e6] object-cover" />
             <div className="text-sm">
               <p className="font-semibold">{idea?.title ?? "Book light"}</p>
               <p className="text-[#6b7480]">Gift wrap · ships to {name}</p>
-              <p className="mt-1 font-semibold">{D}22.99</p>
+              <p className="mt-1 font-semibold">{idea ? D + idea.low + "–" + D + idea.high : D + "22.99"} <span className="text-xs font-normal text-[#5f6b76]">example price</span></p>
             </div>
           </div>
           <button type="button" onClick={order} disabled={!all} className={"mt-4 w-full rounded-full px-4 py-2.5 text-sm font-bold transition " + (all ? "bg-[#f2b632] text-[#1d2733] hover:brightness-95" : "bg-[#e3e6ea] text-[#8a939d]")} data-tour="place-order">
@@ -409,82 +417,85 @@ export function StoreScreen({ data, update, act }: ScreenProps) {
 
 const NEED_BUY = ["Chris", "Sam", "Grandma Rose", "Linda"];
 
+/**
+ * v6.12: the host's card page inside the real signed-in frame (nav with the page you're on,
+ * "Your cards" above the card title), so every host step shows where you are.
+ */
 function HostFrame({ data, children }: { data: TourData; children: React.ReactNode }) {
   return (
-    <div className="min-h-[calc(100dvh-52px)] bg-cream-50 px-4 py-6 text-pine sm:px-8">
-      <div className="mx-auto max-w-3xl">
-        <p className="text-sm text-muted">Your cards ›</p>
-        <h1 className="mt-1 font-display text-3xl font-semibold">{data.title}</h1>
-        <p className="text-sm text-muted">
-          {partyDay(data)}
-          {data.time ? " · " + timeLabel(data.time) : ""}
-        </p>
-        <div className="mt-5 space-y-5">{children}</div>
-      </div>
-    </div>
+    <TourHostShell
+      hostName={data.hostName}
+      active="Cards"
+      eyebrow={<span data-tour="page-crumb">Your cards › {data.title}</span>}
+      title={<span data-tour="page-title">{data.title}</span>}
+      subtitle={partyDay(data) + (data.time ? " · " + timeLabel(data.time) : "")}
+    >
+      <div className="space-y-5">{children}</div>
+    </TourHostShell>
   );
 }
 
-export function HostCheckScreen({ data, update, act, props }: ScreenProps) {
-  const mode = (props.mode as "status" | "own") ?? "status";
+/** v6.12 check-in: one reminder action (a once-only email + a message for the host's own group text). */
+export function HostCheckScreen({ data, update, act }: ScreenProps) {
   const later = useLater();
   const { say, node } = useToast();
-  const [confirm, setConfirm] = useState(false);
-  const [sentAt, setSentAt] = useState<string | null>(data.reminded ? "today at 10:14 AM" : null);
+  const [emailed, setEmailed] = useState(Boolean(data.reminded));
+  const [copied, setCopied] = useState(Boolean(data.groupTextCopied));
   const remind = () => {
-    if (!confirm) {
-      setConfirm(true);
-      act({ on: "click", target: "remind-shop" });
-      return;
-    }
-    setConfirm(false);
-    setSentAt("just now");
+    if (emailed) return;
+    setEmailed(true);
     update({ reminded: true });
-    say("Reminder sent: 4 emails, 2 texts");
-    act({ on: "click", target: "remind-send" });
-    later(() => act({ on: "event", target: "reminded" }), 1800);
+    say("Reminder emailed to 4 people.");
+    act({ on: "click", target: "remind-shop" });
+  };
+  const copy = () => {
+    setCopied(true);
+    update({ groupTextCopied: true });
+    say("Copied. Paste it into your group text.");
+    act({ on: "click", target: "copy-group" });
+    later(() => act({ on: "event", target: "group-copied" }), 900);
   };
   return (
     <HostFrame data={data}>
       {node}
-      {mode === "status" ? (
-        <section className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-line/60" data-tour="gift-status">
-          <h2 className="flex items-center gap-2 font-display text-xl font-semibold">
-            <Icon name="gift" className="h-5 w-5 text-berry" /> Secret Santa
-          </h2>
-          <p className="mt-2 text-lg font-semibold" data-testid="gift-status-line" data-tour="gift-status-line">
-            7 days to go. 4 of 9 still need to buy a gift.
-          </p>
-          <p className="mt-1 text-sm text-muted">Still shopping: {NEED_BUY.join(", ")}. You see who has bought, never who they&apos;re buying for.</p>
-          <div className="mt-4 flex flex-wrap items-center gap-3">
-            <button type="button" className="btn btn-pine" onClick={remind} data-tour={confirm ? "remind-send" : "remind-shop"}>
-              <Icon name="mail" className="h-4 w-4" />
-              {confirm ? "Send to the 4 still shopping" : "Remind people to shop"}
-            </button>
-            {confirm && (
-              <button type="button" className="btn btn-outline btn-sm" onClick={() => setConfirm(false)}>
-                Cancel
-              </button>
-            )}
-          </div>
-          {confirm && <p className="mt-2 text-sm text-muted">An email to each, and a text to the 2 who said texts are OK. At most once a day.</p>}
-          <p className="mt-3 text-xs text-muted" data-tour="remind-last">
-            {sentAt ? "Last reminder sent " + sentAt + ". The next one can go tomorrow." : "No reminder sent yet."}
-          </p>
-        </section>
-      ) : (
-        <section className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-gold/50" data-testid="own-invitation" data-tour="own-invitation">
-          <h2 className="font-display text-xl font-semibold">Your own invitation</h2>
-          <p className="mt-1 text-sm text-muted">
-            You&apos;re in the gift exchange too. Open your own invitation to see who you&apos;re shopping for and add your wish list, just like everyone else.
-          </p>
-          <button type="button" className="btn btn-gold mt-3" onClick={() => act({ on: "click", target: "open-own" })} data-tour="open-own">
-            Open my invitation <Icon name="arrowRight" className="h-4 w-4" />
+      <section className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-line/60" data-tour="gift-status">
+        <h2 className="flex items-center gap-2 font-display text-xl font-semibold">
+          <Icon name="gift" className="h-5 w-5 text-berry" /> Secret Santa
+        </h2>
+        <p className="mt-2 text-lg font-semibold" data-testid="gift-status-line" data-tour="gift-status-line">
+          7 days to go. 4 of 9 still need to buy a gift.
+        </p>
+        <p className="mt-1 text-sm text-muted">Still shopping: {NEED_BUY.join(", ")}. You see who has bought, never who they&apos;re buying for.</p>
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <button type="button" className="btn btn-pine" onClick={remind} disabled={emailed} data-tour="remind-shop">
+            <Icon name="mail" className="h-4 w-4" />
+            {emailed ? "Reminder emailed" : "Remind the 4 still shopping"}
           </button>
-        </section>
-      )}
+          <button type="button" className={"btn " + (emailed ? "btn-gold" : "btn-outline")} onClick={copy} data-tour="copy-group">
+            <Icon name="copy" className="h-4 w-4" />
+            {copied ? "Copied" : "Copy a message for your group text"}
+          </button>
+        </div>
+        <p className="mt-2 text-sm text-muted" data-tour="remind-note">
+          {emailed
+            ? "Emailed the 4 still shopping. Each person gets one reminder email per party, so nobody is nagged."
+            : "Emails each of them once (one reminder per person per party). Or paste the message into your own group text, free."}
+        </p>
+      </section>
     </HostFrame>
   );
+}
+
+/** The same message the card page copies (lib/group-text.ts), for the tour's party. */
+export function tourGroupText(data: TourData): string {
+  return groupTextReminder({
+    title: data.title,
+    partyDate: data.date,
+    today: addDays(data.date, -7),
+    hostFirst: data.hostName,
+    link: "https://www.yulersvp.com/i/Hx7Kq2Pm",
+    santaWord: "Secret Santa",
+  });
 }
 
 /** The host's own invitation: same page guests get, with "you're the host". */
@@ -538,9 +549,24 @@ export function PartyDayScreen({ data, act, props }: ScreenProps) {
     </div>
   );
   if (!host) return <InviteFrame data={data} status={online || joeOnline ? "✓ You're joining online" : "✓ You're coming in person"}>{panel}</InviteFrame>;
+  const opted = data.smsOptIn ? 2 : 1;
   return (
     <HostFrame data={data}>
       {panel}
+      {!online && (
+        <section className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-line/60" data-tour="party-day-text">
+          <h3 className="flex items-center gap-2 font-display text-lg font-semibold">
+            <Icon name="phone" className="h-5 w-5 text-berry" /> Texts
+          </h3>
+          <div className="mt-3 flex flex-wrap items-center gap-3 rounded-2xl bg-pine/5 px-4 py-3 ring-1 ring-pine/20" data-testid="party-day-text-all">
+            <button type="button" className="btn btn-sm btn-pine h-auto whitespace-normal text-left" onClick={() => act({ on: "click", target: "party-day-text-all" })}>
+              <Icon name="clock" className="h-3.5 w-3.5" />
+              Text the party-day reminder to the {opted} who opted in
+            </button>
+            <span className="text-xs text-muted">Says &ldquo;The party is today at {timeLabel(start).replace(":00 ", "").replace(" PM", "pm").replace(" AM", "am").toLowerCase()}&rdquo; with their link. Once per guest.</span>
+          </div>
+        </section>
+      )}
       {!online && (
         <section className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-line/60" data-tour="moment-counts">
           <h3 className="font-display text-lg font-semibold">Who&apos;s joining online, moment by moment</h3>
@@ -601,7 +627,7 @@ const RECIPE = {
   ],
 };
 
-export function RoomScreen({ data, act, props }: ScreenProps) {
+export function RoomScreen({ data, act, props, settled = true }: ScreenProps) {
   const mode = (props.mode as "arrive" | "moment" | "santa" | "cook" | "cookHost") ?? "arrive";
   const hostView = mode === "cookHost" || props.host === true || !data.joeOnline;
   const later = useLater();
@@ -614,7 +640,11 @@ export function RoomScreen({ data, act, props }: ScreenProps) {
   const [big, setBig] = useState(false);
   const [step, setStep] = useState(1);
   const [counts, setCounts] = useState({ ready: 3, wait: 1 });
+  // v6.12: arrivals and the celebration start once the transition card is gone, so they're seen.
+  const started = useRef<string | null>(null);
   useEffect(() => {
+    if (!settled || started.current === mode) return;
+    started.current = mode;
     if (mode === "arrive") {
       later(() => {
         setArrived(true);
@@ -632,7 +662,7 @@ export function RoomScreen({ data, act, props }: ScreenProps) {
     }
     if (mode === "cookHost") later(() => setCounts({ ready: 4, wait: 1 }), 2200);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per mode (the room stays on screen between steps)
-  }, [mode]);
+  }, [mode, settled]);
   const tiles: Tile[] = [
     { name: data.hostName + "'s living room", host: true },
     ...(arrived ? [{ name: "Grandma Rose", phone: true }] : []),
@@ -645,7 +675,8 @@ export function RoomScreen({ data, act, props }: ScreenProps) {
   return (
     <div className="relative min-h-[calc(100dvh-52px)] overflow-hidden bg-pine-950 text-cream" data-testid="tour-room">
       {node}
-      {celebrate && <MomentCelebration key={celebrate} label="Gift exchange" />}
+      {/* The celebration belongs to the gift-exchange step only (no banner over later steps). */}
+      {celebrate && mode === "moment" && <MomentCelebration key={celebrate} label="Gift exchange" />}
       <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-2.5">
         <p className="truncate font-display text-lg font-semibold">{data.title}</p>
         <p className="shrink-0 rounded-full bg-white/10 px-3 py-1 text-xs">{tiles.length} here · 1 by phone</p>
@@ -681,14 +712,7 @@ export function RoomScreen({ data, act, props }: ScreenProps) {
         </div>
       )}
       {santa && !cook && (
-        <div className="absolute inset-x-3 bottom-4 z-30 mx-auto max-w-lg rounded-3xl bg-cream p-5 text-pine shadow-lift ring-1 ring-gold/50" data-tour="santa-panel">
-          <p className="text-[11px] font-semibold tracking-[0.3em] text-berry uppercase">Where&apos;s Santa?</p>
-          <div className="mt-2 h-32 rounded-2xl bg-[linear-gradient(160deg,#bcd6e6,#e9f1f5)] ring-1 ring-line/60" aria-hidden="true">
-            <span className="relative top-12 left-[58%] text-2xl motion-safe:animate-pulse">🛷</span>
-          </div>
-          <p className="mt-3 font-display text-xl font-semibold">Santa is over Reykjavík, heading west</p>
-          <p className="text-sm text-muted">Everyone in the room sees the same map. Kids love calling it out.</p>
-        </div>
+        <TourSantaPanel />
       )}
       {cook && (
         <aside className="absolute inset-x-0 bottom-0 z-20 flex max-h-[70dvh] flex-col rounded-t-3xl bg-cream text-pine shadow-lift sm:inset-y-3 sm:right-3 sm:left-auto sm:max-h-none sm:w-[30rem] sm:rounded-3xl" data-tour="cook-panel">
@@ -707,7 +731,7 @@ export function RoomScreen({ data, act, props }: ScreenProps) {
               {hostView ? ", everyone follows you" : ", following " + data.hostName}
             </span>
             <p className={"mt-3 rounded-3xl bg-white p-5 font-display leading-snug ring-2 ring-gold shadow-[0_0_0_6px_rgb(244_201_93/0.25)] transition " + (big ? "text-[2.1rem]" : "text-2xl")} data-tour="cook-step">
-              {RECIPE.steps[step]}
+              {amountParts(RECIPE.steps[step]).map((p, i) => (p.amount ? <mark key={i} className="rounded bg-gold/35 px-1 text-pine-950">{p.text}</mark> : <span key={i}>{p.text}</span>))}
             </p>
             {hostView ? (
               <>
@@ -742,42 +766,105 @@ export function RoomScreen({ data, act, props }: ScreenProps) {
 
 const PASTED = "Grandma's gingerbread\n\nIngredients\n" + RECIPE.ingredients.join("\n") + "\n\nSteps\n" + RECIPE.steps.join("\n");
 
+/** A recipe page's schema.org data, as a recipe site publishes it (parsed by the real importer). */
+const SAMPLE_RECIPE_PAGE =
+  '<script type="application/ld+json">' +
+  JSON.stringify({
+    "@context": "https://schema.org",
+    "@type": "Recipe",
+    name: "Grandma's gingerbread",
+    recipeIngredient: RECIPE.ingredients,
+    // Three long paragraphs, as many recipe sites write them; the importer splits them into six steps.
+    recipeInstructions: [
+      { "@type": "HowToStep", text: RECIPE.steps[0] + " " + RECIPE.steps[1] },
+      { "@type": "HowToStep", text: RECIPE.steps[2] + " " + RECIPE.steps[3] },
+      { "@type": "HowToStep", text: RECIPE.steps[4] + " " + RECIPE.steps[5] },
+    ],
+  }) +
+  "</script>";
+
 export function RecipeAddScreen({ data, update, act }: ScreenProps) {
   const later = useLater();
+  const [link, setLink] = useState("https://www.example-recipes.test/grandmas-gingerbread");
   const [title, setTitle] = useState("");
   const [ing, setIng] = useState("");
   const [steps, setSteps] = useState("");
-  const [reading, setReading] = useState(false);
+  const [reading, setReading] = useState<null | "link" | "pdf">(null);
   const [shared, setShared] = useState(data.recipeAdded);
+  const fillFromPage = () => {
+    const r = recipeFromHtml(SAMPLE_RECIPE_PAGE);
+    if (!r) return;
+    setTitle(r.title);
+    setIng(r.ingredients.join("\n"));
+    setSteps(tidySteps(r.steps).join("\n"));
+  };
   const fillFrom = (text: string) => {
     const p = parseRecipeText(text);
     if (!p) return;
     setTitle(p.title);
     setIng(p.ingredients);
-    setSteps(p.steps);
+    setSteps(tidySteps(p.steps.split("\n")).join("\n"));
   };
   return (
     <HostFrame data={data}>
-      <section className="rounded-2xl bg-pine p-5 text-cream shadow-lift ring-1 ring-gold/40" data-tour="recipe-add">
+      <section className="rounded-2xl bg-pine p-4 text-cream shadow-lift ring-1 ring-gold/40 sm:p-5" data-tour="recipe-add">
         <h2 className="font-display text-xl font-semibold">Share a recipe for the party</h2>
         <p className="text-sm text-cream/70">Everyone can open it on party day and cook along, one big step at a time.</p>
-        <div className="mt-4 grid gap-2 sm:grid-cols-2">
-          <button type="button" className="btn btn-outline-light" onClick={() => { fillFrom(PASTED); act({ on: "click", target: "recipe-paste" }); }} data-tour="recipe-paste">
-            <Icon name="copy" className="h-4 w-4" /> Paste the recipe text
-          </button>
-          <button type="button" className="btn btn-outline-light" onClick={() => { setReading(true); act({ on: "click", target: "recipe-pdf" }); later(() => { setReading(false); fillFrom(PASTED); }, 1300); }} data-tour="recipe-pdf">
-            <Icon name="book" className="h-4 w-4" /> {reading ? "Reading gingerbread.pdf…" : "Upload a recipe PDF"}
+        <div className="mt-4 flex gap-2" data-tour="recipe-link-row">
+          <input value={link} onChange={(e) => setLink(e.target.value)} aria-label="Link to a recipe page" className="min-w-0 flex-1 rounded-xl bg-white/10 px-3 py-2 text-sm text-cream ring-1 ring-white/15" />
+          <button
+            type="button"
+            className="btn btn-sm btn-gold shrink-0"
+            onClick={() => {
+              setReading("link");
+              act({ on: "click", target: "recipe-link-load" });
+              later(() => {
+                setReading(null);
+                fillFromPage();
+                act({ on: "event", target: "recipe-loaded" });
+              }, 1100);
+            }}
+            data-tour="recipe-link-load"
+          >
+            {reading === "link" ? "Loading…" : "Load recipe"}
           </button>
         </div>
-        <div className="mt-4 space-y-3 text-sm" data-tour="recipe-fields">
-          <label className="block font-semibold">Recipe name<input readOnly value={title} className="mt-1 block w-full rounded-xl bg-white/10 px-3 py-2 text-cream ring-1 ring-white/15" /></label>
-          <label className="block font-semibold">Ingredients<textarea readOnly value={ing} className="mt-1 block min-h-24 w-full rounded-xl bg-white/10 px-3 py-2 text-cream ring-1 ring-white/15" /></label>
-          <label className="block font-semibold">Steps<textarea readOnly value={steps} className="mt-1 block min-h-24 w-full rounded-xl bg-white/10 px-3 py-2 text-cream ring-1 ring-white/15" /></label>
+        <div className="mt-2 flex flex-wrap gap-2 text-sm">
+          <button type="button" className="btn btn-sm btn-outline-light" onClick={() => { fillFrom(PASTED); act({ on: "click", target: "recipe-paste" }); act({ on: "event", target: "recipe-loaded" }); }} data-tour="recipe-paste">
+            <Icon name="copy" className="h-4 w-4" /> Or paste the text
+          </button>
+          <button type="button" className="btn btn-sm btn-outline-light" onClick={() => { setReading("pdf"); act({ on: "click", target: "recipe-pdf" }); later(() => { setReading(null); fillFrom(PASTED); act({ on: "event", target: "recipe-loaded" }); }, 1300); }} data-tour="recipe-pdf">
+            <Icon name="book" className="h-4 w-4" /> {reading === "pdf" ? "Reading gingerbread.pdf…" : "Or upload a PDF"}
+          </button>
         </div>
+        {title && (
+          <div className="mt-4 space-y-3 text-sm" data-tour="recipe-fields">
+            <label className="block font-semibold">Recipe name<input value={title} onChange={(e) => setTitle(e.target.value)} className="mt-1 block w-full rounded-xl bg-white/10 px-3 py-2 text-cream ring-1 ring-white/15" /></label>
+            <RecipePreview ingredients={ing} steps={steps} />
+          </div>
+        )}
         <button type="button" disabled={!title} className="btn btn-gold mt-4 w-full" onClick={() => { setShared(true); update({ recipeAdded: true }); act({ on: "click", target: "recipe-share" }); later(() => act({ on: "event", target: "recipe-shared" }), 1200); }} data-tour="recipe-share">
           {shared ? "Shared ✓" : "Share the recipe"}
         </button>
       </section>
     </HostFrame>
+  );
+}
+
+/** v6.12: the real Where's Santa globe, over the far side of the Earth from the party. */
+function TourSantaPanel() {
+  const [where, setWhere] = useState<{ city: string; country: string; next: string | null } | null>(null);
+  return (
+    <aside
+      className="absolute inset-x-0 bottom-0 z-30 flex h-[62dvh] flex-col overflow-hidden rounded-t-3xl bg-[#071a33]/95 text-cream shadow-lift ring-1 ring-white/10 sm:inset-y-3 sm:right-3 sm:left-auto sm:h-auto sm:w-[min(48vw,40rem)] sm:rounded-3xl"
+      data-tour="santa-panel"
+    >
+      <h2 className="border-b border-white/10 px-4 py-2.5 font-display text-base font-semibold">🛷 Santa tracker</h2>
+      <RoomGlobe timeZone="America/New_York" className="min-h-0 flex-1" onState={setWhere} />
+      <div className="border-t border-white/10 px-4 py-3" data-tour="santa-where">
+        <p className="font-display text-lg font-semibold">{where ? "Santa is over " + [where.city, where.country].filter(Boolean).join(", ") : "Santa is getting ready"}</p>
+        <p className="text-sm text-cream/70">It&apos;s the middle of the night there, on the far side of the world. Everyone in the room sees the same globe.</p>
+      </div>
+    </aside>
   );
 }

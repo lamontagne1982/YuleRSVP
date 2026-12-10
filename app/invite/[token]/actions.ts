@@ -5,6 +5,7 @@ import { cookies, headers } from "next/headers";
 import { after } from "next/server";
 import { VIA_COOKIE } from "@/lib/share-link";
 import { canText, sendSms, smsConfigured } from "@/lib/messaging/providers";
+import { publicHostName } from "@/lib/host-name";
 import { CONSENT_LABEL, CONSENT_VERSION, optInWelcomeSms, toUsE164 } from "@/lib/messaging/sms-copy";
 import { createJobClient } from "@/lib/supabase/job";
 import { createClient } from "@/lib/supabase/server";
@@ -326,7 +327,9 @@ export async function joinTexts(
 
   let welcomeSent = false;
   if (r.send_id) {
-    const sent = await sendSms({ to: e164, body: optInWelcomeSms() });
+    // v6.12: signed with the name of the host whose invitation the guest opted in on.
+    const { data: hostRaw } = await job.rpc("sms_host_name", { p_secret: secret, p_token: token, p_phone: null });
+    const sent = await sendSms({ to: e164, body: optInWelcomeSms(publicHostName(typeof hostRaw === "string" ? hostRaw : null)) });
     welcomeSent = sent.ok;
     const { error: finishError } = await job.rpc("sms_finish_send", {
       p_send_id: r.send_id,
@@ -340,6 +343,9 @@ export async function joinTexts(
   }
   revalidatePath(`/invite/${token}`);
   revalidatePath(`/optout/${token}`);
+  // v6.12: the number opts in for every host, so refresh every card page (the guest row then
+  // shows "Opted in" and "Text from YuleRSVP" on the host's next load, never a stale state).
+  revalidatePath("/cards/[id]", "page");
   return { data: { opted_in: true, phone_last4: r.phone_last4, already: r.already, welcome_sent: welcomeSent }, error: null };
 }
 
@@ -359,6 +365,7 @@ export async function setSmsConsent(
   const result = data as { phone_last4: string | null };
   revalidatePath(`/invite/${token}`);
   revalidatePath(`/optout/${token}`);
+  revalidatePath("/cards/[id]", "page");
   return { data: { opted_in: false, phone_last4: result?.phone_last4 ?? null }, error: null };
 }
 

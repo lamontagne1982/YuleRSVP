@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { emailSiteUrl } from "@/lib/email/resend";
 import { toE164, validTwilioSignature } from "@/lib/messaging/providers";
+import { publicHostName } from "@/lib/host-name";
 import { classifyKeyword, helpSms, isStandardStop, startSms, stopSms, supportContact } from "@/lib/messaging/sms-copy";
 import { createJobClient } from "@/lib/supabase/job";
 
@@ -68,9 +68,11 @@ export async function POST(request: NextRequest) {
   // revocations ("please stop texting me") aren't seen by Twilio, so we confirm.
   if (keyword === "stop") return twiml(appReplies && !isStandardStop(params.Body ?? "") ? stopSms() : null);
   if (!appReplies) return twiml(null);
-  const site = emailSiteUrl();
-  const origin = site.ok ? site.url : "https://www.yulersvp.com";
-  if (keyword === "help") return twiml(helpSms(origin, supportContact()));
+  if (keyword === "help") {
+    // v6.12: the registered HELP reply, signed with the host who last texted this number.
+    const { data: hostRaw } = from ? await job.rpc("sms_host_name", { p_secret: secret, p_token: null, p_phone: from }) : { data: null };
+    return twiml(helpSms(supportContact(), publicHostName(typeof hostRaw === "string" ? hostRaw : null)));
+  }
   if (keyword === "start") return twiml(startSms());
   // Any other text: no reply.
   return twiml(null);

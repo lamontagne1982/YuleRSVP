@@ -7,7 +7,8 @@ import { toast } from "@/components/toaster";
 import { smsHref } from "@/lib/share";
 
 /**
- * v6.8: the "Text" button in a guest's row.
+ * v6.8: the text button in a guest's row. v6.12: the label says which one it is
+ * ("Text from YuleRSVP" or "Text from my phone"); before, both said "Text".
  * - Guest opted in to YuleRSVP texts (and texting is set up): sends the registered
  *   invitation text from YuleRSVP, after a confirm, with a clear success or error message.
  * - Otherwise: opens Messages on your phone, iPad or Mac with the note filled in.
@@ -56,7 +57,7 @@ export function GuestTextLink({
         }}
       >
         <Icon name={sent ? "check" : "message"} className="h-3.5 w-3.5 max-[400px]:hidden" />
-        {pending ? "Sending…" : sent ? "Texted" : "Text"}
+        {pending ? "Sending…" : sent ? "Texted from YuleRSVP" : "Text from YuleRSVP"}
       </button>
     );
   }
@@ -67,7 +68,8 @@ export function GuestTextLink({
     <a
       href={href}
       className={className}
-      title={"Text " + phone + " from your own phone (opens Messages)"}
+      title={"Not opted in to YuleRSVP texts: opens Messages on your own phone to text " + phone}
+      data-testid="guest-text-phone"
       onClick={async (event) => {
         const coarse = window.matchMedia?.("(pointer: coarse)").matches ?? false;
         const apple = /Macintosh|Mac OS X|iPhone|iPad/.test(navigator.userAgent);
@@ -82,8 +84,8 @@ export function GuestTextLink({
         }
       }}
     >
-      <Icon name="message" className="h-3.5 w-3.5 max-[400px]:hidden" />
-      Text
+      <Icon name="phone" className="h-3.5 w-3.5 max-[400px]:hidden" />
+      Text from my phone
     </a>
   );
 }

@@ -10,6 +10,7 @@ import { shortDay } from "@/lib/gift-v2";
 import { shareWhen } from "@/lib/share-link";
 import { chosenGuests, featuredGuest, shortName } from "@/lib/tour/helpers";
 import type { TourData } from "@/lib/tour/types";
+import { tourGroupText } from "@/components/tour/screens/v611";
 
 const ME_BLUE = "bg-[#2f6fb3] text-white";
 
@@ -108,9 +109,12 @@ function Bubble({
  * A phone's messaging app with the family group chat (not part of YuleRSVP).
  * props.as: "host" (the organizer pastes the card's invite link and sends it) or
  * "friend" (the friend sees it in the same chat and taps the preview).
+ * v6.12 props.kind "shop": a week later the host pastes the shop reminder copied from the card
+ * page (the invite from last week is higher up in the thread).
  */
 export function MessagesScreen({ data, act, props }: ScreenProps) {
   const as = (props.as as string) ?? "host";
+  const shop = props.kind === "shop";
   const friend = featuredGuest(data);
   const people = chosenGuests(data);
   const others = people.filter((p) => p.id !== friend?.id).slice(0, 2);
@@ -129,10 +133,11 @@ export function MessagesScreen({ data, act, props }: ScreenProps) {
 
   const linkText = "https://" + TOUR_SHARE_URL;
   const myLine = "Party at my place! Here's the invite, tap to RSVP.";
+  const shopText = shop ? tourGroupText(data) : "";
 
   function paste() {
     setPasteShown(false);
-    setDraft(myLine + " " + linkText);
+    setDraft(shop ? shopText : myLine + " " + linkText);
     act({ on: "click", target: "paste" });
   }
   function send() {
@@ -183,14 +188,30 @@ export function MessagesScreen({ data, act, props }: ScreenProps) {
           className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto px-3 py-4"
           data-testid="chat-thread"
         >
-          <p className="text-center text-[10px] text-black/40">Today 9:41 AM</p>
+          <p className="text-center text-[10px] text-black/40">{shop ? "Last week" : "Today 9:41 AM"}</p>
           <Bubble from={others[0] ? shortName(others[0].name) : "Aunt Linda"}>
             Who&apos;s hosting this year?
           </Bubble>
           <Bubble from={others[1] ? shortName(others[1].name) : "Grandma Rose"}>
             {data.hostName}, you said you would!
           </Bubble>
-          {as === "friend" ? (
+          {shop ? (
+            <>
+              <Bubble mine>{myLine}</Bubble>
+              <div className="flex flex-col items-end">
+                <LinkPreview data={data} mine />
+              </div>
+              <p className="text-center text-[10px] text-black/40">Today 10:02 AM</p>
+              {sent && (
+                <div className="yt-pop flex flex-col items-end" data-tour="shop-text-sent">
+                  <Bubble mine>
+                    <span className="whitespace-pre-line">{shopText}</span>
+                  </Bubble>
+                  <span className="mt-0.5 mr-1 text-[10px] text-black/40">Delivered</span>
+                </div>
+              )}
+            </>
+          ) : as === "friend" ? (
             <>
               <Bubble from={data.hostName}>{myLine}</Bubble>
               <div className="flex flex-col items-start">

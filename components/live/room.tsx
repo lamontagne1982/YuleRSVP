@@ -131,7 +131,10 @@ export function PartyRoom({
   onHop,
   santa = false,
   moments = [],
+  timeZone = null,
 }: {
+  /** v6.12: the party's time zone (Where's Santa stays on the far side of the Earth). */
+  timeZone?: string | null;
   /** v6.11: moments the host can start ("Gift exchange"): everyone sees a small celebration. */
   moments?: { key: string; label: string }[];
   title: string;
@@ -770,6 +773,7 @@ export function PartyRoom({
       {overlay === "santa" && (
         <SantaPanel
           takeoffAt={show.countdownTo}
+          timeZone={timeZone}
           isHost={isHost}
           onClose={() => setOverlay(null)}
           onStop={() => {

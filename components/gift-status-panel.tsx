@@ -2,15 +2,12 @@
 
 import { useState, useTransition } from "react";
 import { ShowMeHow } from "@/components/show-me-how";
-import { sendGiftReminder } from "@/app/cards/[id]/v69-actions";
+import { recordGroupTextReminder, sendGiftReminder } from "@/app/cards/[id]/v69-actions";
 import { Icon } from "@/components/icons";
 import { toast } from "@/components/toaster";
+import { CopyButton } from "@/components/copy-button";
 
 type Person = { id: string; name: string; ready: boolean };
-
-function dayIn(iso: string | number, timeZone: string): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso));
-}
 
 function whenText(iso: string, timeZone: string): string {
   return new Intl.DateTimeFormat("en-US", { timeZone, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
@@ -51,9 +48,10 @@ function Group({ title, people, testid }: { title: string; people: Person[]; tes
 
 /**
  * v6.9: who has their gift (Secret Santa givers once names go out, and grab bag
- * players), without showing who is buying for whom, plus one reminder a day for the
- * people who don't have it yet. v6.11: "Remind people to shop" also texts guests who
- * opted in to YuleRSVP texts, and a status line ("7 days to go. 4 of 9 still need to buy").
+ * players), without showing who is buying for whom. v6.12: ONE reminder action,
+ * "Remind the 4 still shopping": a once-only email per person (the database enforces it),
+ * with "Copy a message for your group text" beside it (free, sent from the host's own
+ * phone, like the invitation's Copy link). Never a paid text.
  */
 export function GiftStatusPanel({
   cardId,
@@ -65,12 +63,15 @@ export function GiftStatusPanel({
   santaWord = "Secret Santa",
   today,
   partyDate = null,
-  textReady = false,
+  groupText = null,
+  emailedIds = [],
 }: {
+  /** v6.12: the ready-to-paste group-text reminder (built on the server). */
+  groupText?: string | null;
+  /** v6.12: people who already had their one reminder email. */
+  emailedIds?: string[];
   /** v6.11: the party date, for "7 days to go". */
   partyDate?: string | null;
-  /** v6.11: texts are set up (reminders also text guests who opted in). */
-  textReady?: boolean;
   /** Today in the party's time zone (YYYY-MM-DD), from the server. */
   today: string;
   cardId: string;
@@ -83,13 +84,14 @@ export function GiftStatusPanel({
 }) {
   const [pending, start] = useTransition();
   const [last, setLast] = useState(nudgedAt);
-  const waiting = new Set([...santa, ...grab].filter((p) => !p.ready).map((p) => p.id)).size;
-  const sentToday = last ? dayIn(last, timeZone) === today : false;
+  const [emailed, setEmailed] = useState<Set<string>>(() => new Set(emailedIds));
+  const waitingIds = [...new Set([...santa, ...grab].filter((p) => !p.ready).map((p) => p.id))];
+  const waiting = waitingIds.length;
+  const toEmail = waitingIds.filter((id) => !emailed.has(id)).length;
   if (santa.length === 0 && grab.length === 0) return null;
   const everyone = new Set([...santa, ...grab].map((p) => p.id)).size;
   const days = partyDate ? Math.round((Date.parse(partyDate + "T12:00:00Z") - Date.parse(today + "T12:00:00Z")) / 86_400_000) : null;
   const daysText = days === null || days < 0 ? "" : days === 0 ? "Party day. " : days === 1 ? "1 day to go. " : days + " days to go. ";
-  const canSend = emailReady || textReady;
   return (
     <section id="gift-status" className="surface scroll-mt-24 p-5 sm:p-6" data-testid="gift-status">
       <h2 className="flex items-center gap-2 font-display text-xl font-semibold">
@@ -105,37 +107,51 @@ export function GiftStatusPanel({
       <Group title={santaWord} people={santa} testid="gift-status-santa" />
       <Group title="Grab bag" people={grab} testid="gift-status-grab" />
 
-      <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-line/50 pt-4">
+      <div className="mt-5 border-t border-line/50 pt-4" data-testid="gift-remind">
         {waiting > 0 ? (
           <>
-            <button
-              type="button"
-              className="btn btn-pine"
-              disabled={pending || sentToday || !canSend}
-              data-testid="send-gift-reminder"
-              onClick={() =>
-                start(async () => {
-                  const r = await sendGiftReminder(cardId);
-                  if (!r.ok) {
-                    toast(r.error ?? "The reminder didn't go out.", "error");
-                    return;
-                  }
-                  setLast(new Date().toISOString());
-                  toast(r.message ?? "Reminder sent");
-                })
-              }
-            >
-              <Icon name="mail" className="h-4 w-4" />
-              {pending ? "Sending…" : "Remind people to shop"}
-            </button>
-            <p className="min-w-[12rem] flex-1 text-xs text-muted" data-testid="gift-reminder-note">
-              {!canSend
-                ? "Email isn't set up for this site yet."
-                : sentToday
-                  ? "Reminder sent today. You can send another tomorrow."
-                  : (waiting === 1 ? "Reminds the 1 person who still needs to buy a gift" : "Reminds the " + waiting + " people who still need to buy a gift") +
-                    (textReady ? " by email, and by text where they opted in." : " by email.") + " Once a day at most."}
-              {last ? <span className="block">Last reminder sent {whenText(last, timeZone)}.</span> : null}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                className="btn btn-pine"
+                disabled={pending || toEmail === 0 || !emailReady}
+                data-testid="send-gift-reminder"
+                onClick={() =>
+                  start(async () => {
+                    const r = await sendGiftReminder(cardId);
+                    if (!r.ok) {
+                      toast(r.error ?? "The reminder didn't go out.", "error");
+                      return;
+                    }
+                    setLast(new Date().toISOString());
+                    setEmailed(new Set(waitingIds));
+                    toast(r.message ?? "Reminder sent");
+                  })
+                }
+              >
+                <Icon name="mail" className="h-4 w-4" />
+                {pending ? "Sending…" : toEmail === waiting || toEmail === 0 ? "Remind the " + waiting + " still shopping" : "Remind the " + toEmail + " not reminded yet"}
+              </button>
+              {groupText && (
+                <CopyButton
+                  text={groupText}
+                  label="Copy a message for your group text"
+                  toastMessage="Copied. Paste it into your group text."
+                  className="btn btn-outline"
+                  iconClassName="h-4 w-4"
+                  onCopied={() => {
+                    void recordGroupTextReminder(cardId);
+                  }}
+                />
+              )}
+            </div>
+            <p className="mt-2 text-xs text-muted" data-testid="gift-reminder-note">
+              {!emailReady
+                ? "Email isn't set up for this site yet. The group-text message is free: paste it from your own phone."
+                : toEmail === 0
+                  ? "Everyone still shopping already had their one reminder email. The group-text message is free to send from your own phone."
+                  : "Emails each of them once (one reminder per person per party). Or paste the message into your own group text, free."}
+              {last ? <span className="block">Last reminder {whenText(last, timeZone)}.</span> : null}
             </p>
           </>
         ) : (

@@ -143,14 +143,31 @@ export function TourPlayer({ slug, part: partId = null }: { slug: string; part?:
     timers.current = [];
   }
 
+  /** v6.12: the voice is speaking this step's line; a screen-driven advance waits for it. */
+  const voice = useRef<{ step: TourStep | null; speaking: boolean }>({ step: null, speaking: false });
+  const pendingAdvance = useRef<{ step: TourStep; next: number } | null>(null);
+
+  function waitsForVoice(s: TourStep): boolean {
+    if (s.waitForVoice !== undefined) return s.waitForVoice;
+    return s.advanceOn.on === "event" && !s.prompt;
+  }
+
   function say(s: TourStep) {
     const d = dataRef.current;
     if (!d) return;
     setCaptionOn(true);
     if (s.music === "lift") music.current?.lift();
     if (!muted) music.current?.duck(true);
+    voice.current = { step: s, speaking: true };
     void speak(narrationOf(s, d), s.audioSrc).then(() => {
       music.current?.duck(false);
+      if (voice.current.step === s) voice.current = { step: s, speaking: false };
+      const pending = pendingAdvance.current;
+      if (pending && pending.step === s && live.current.phase === "running" && steps[live.current.index] === s) {
+        pendingAdvance.current = null;
+        later(() => goTo(pending.next, "fwd"), 500);
+        return;
+      }
       // "auto" steps move on by themselves once the line ends.
       if (s.advanceOn.on !== "auto") return;
       const wait = s.advanceOn.afterMs ?? 600;
@@ -196,6 +213,8 @@ export function TourPlayer({ slug, part: partId = null }: { slug: string; part?:
 
   function goTo(next: number, direction: "fwd" | "back") {
     stop();
+    pendingAdvance.current = null;
+    voice.current = { step: null, speaking: false };
     clearTimers();
     setTrans(null);
     setCaptionOn(false);
@@ -295,6 +314,12 @@ export function TourPlayer({ slug, part: partId = null }: { slug: string; part?:
       live.current = { ...live.current, beat: nextBeat + 1 };
     }
     if (triggerMatches(s.advanceOn, action)) {
+      // v6.12: a screen timer finishing the step waits for the line to end (never cuts the voice).
+      // Before the line has started (transition still playing), it waits too.
+      if (action.on === "event" && waitsForVoice(s) && !muted && (voice.current.step !== s || voice.current.speaking)) {
+        pendingAdvance.current = { step: s, next: i + 1 };
+        return;
+      }
       goTo(i + 1, "fwd");
       return;
     }
@@ -421,6 +446,7 @@ export function TourPlayer({ slug, part: partId = null }: { slug: string; part?:
         beat={inert ? 0 : beat}
         props={sc.props ?? {}}
         restart={restart}
+        settled={!inert && !busy}
       />
     );
   };
@@ -614,6 +640,13 @@ export function TourPlayer({ slug, part: partId = null }: { slug: string; part?:
                 </span>
               )}
             </p>
+            {/* v6.12: which fork you're on, kept visible even while "how you got here" shows. */}
+            {step?.pathLabel && data && resolve(step.pathLabel, data) && (
+              <span className="max-w-[45%] shrink-0 truncate rounded-full bg-gold-300/15 px-2 py-0.5 text-[10px] font-semibold tracking-[0.08em] text-gold-300 uppercase ring-1 ring-gold-300/30" data-testid="tour-path">
+                <span className="hidden sm:inline">Your path: </span>
+                {resolve(step.pathLabel, data)}
+              </span>
+            )}
             {step && index < steps.length - 1 && (
               <button
                 type="button"
@@ -731,16 +764,19 @@ export function TourPlayer({ slug, part: partId = null }: { slug: string; part?:
                         update(o.set);
                         goTo(index + 1, "fwd");
                       }}
-                      className="btn btn-gold btn-sm"
+                      className="btn btn-gold btn-sm h-auto flex-col items-start gap-0.5 py-2 text-left"
                       data-testid="tour-choice"
                     >
-                      {o.icon && (
-                        <Icon
-                          name={o.icon as IconName}
-                          className="h-3.5 w-3.5"
-                        />
-                      )}
-                      {o.label}
+                      <span className="inline-flex items-center gap-1.5">
+                        {o.icon && (
+                          <Icon
+                            name={o.icon as IconName}
+                            className="h-3.5 w-3.5"
+                          />
+                        )}
+                        {o.label}
+                      </span>
+                      {o.detail && <span className="text-[11px] font-normal leading-snug opacity-80">{o.detail}</span>}
                     </button>
                   ))}
                 </div>

@@ -118,7 +118,10 @@ export function GuestTextsPanel({
   partyOver,
   secretSanta,
   now,
+  hostName = null,
 }: {
+  /** v6.12: the host's name as texts sign it ("Sent via YuleRSVP by …"). */
+  hostName?: string | null;
   cardId: string;
   rows: GuestTextRow[];
   configured: boolean;
@@ -139,6 +142,8 @@ export function GuestTextsPanel({
     {} as Partial<Record<TextStatus, number>>,
   );
   const notYetTexted = rows.filter((r) => r.status === "opted_in" && r.invitationCount === 0);
+  // v6.12: one click on party day, the registered "The party is today at 7pm" text to everyone opted in.
+  const notReminded = isPartyDay && partyTime ? rows.filter((r) => r.status === "opted_in" && !r.reminderSentAt) : [];
   const optedRows = rows.filter((r) => r.status === "opted_in");
   const notChosen = rows.filter((r) => r.status === "not_opted_in");
   const unsubscribed = rows.filter((r) => r.status === "unsubscribed");
@@ -200,10 +205,10 @@ export function GuestTextsPanel({
         </summary>
         <ol className="grid gap-3 px-4 pb-4 text-sm">
           {[
-            ["Once, right after a guest opts in (sent by YuleRSVP)", optInWelcomeSms()],
-            ["Invitation text (you choose to send)", invitationSms("their-private-link")],
-            ["Party-day reminder (you choose to send)", reminderSms(partyTime ?? "[start time]", "their-private-link")],
-            ...(secretSanta ? [["Secret Santa notice (you choose to send)", santaSms("their-private-link")]] : []),
+            ["Once, right after a guest opts in (sent by YuleRSVP)", optInWelcomeSms(hostName)],
+            ["Invitation text (you choose to send)", invitationSms("their-private-link", hostName)],
+            ["Party-day reminder (you choose to send)", reminderSms(partyTime ?? "[start time]", "their-private-link", hostName)],
+            ...(secretSanta ? [["Secret Santa notice (you choose to send)", santaSms("their-private-link", hostName)]] : []),
           ].map(([label, body]) => (
             <li key={label}>
               <p className="text-[11px] font-semibold tracking-[0.14em] text-muted uppercase">{label}</p>
@@ -225,6 +230,24 @@ export function GuestTextsPanel({
             {pendingKey === "all" ? "Sending…" : `Text the invitation to ${notYetTexted.length} opted-in guests`}
           </button>
           <span className="text-xs text-muted">Only guests who opted in and haven&apos;t been texted for this party.</span>
+        </div>
+      )}
+
+      {notReminded.length > 0 && (
+        <div className="mt-4 flex flex-wrap items-center gap-3 rounded-2xl bg-pine/5 px-4 py-3 ring-1 ring-pine/20" data-testid="party-day-text-all">
+          <button
+            type="button"
+            className="btn btn-sm btn-pine h-auto whitespace-normal text-left"
+            disabled={blocked || pendingKey !== null}
+            onClick={() => {
+              if (!window.confirm("Text “The party is today at " + partyTime + "” to " + notReminded.length + (notReminded.length === 1 ? " guest" : " guests") + " who opted in?")) return;
+              send("remind-all", notReminded.map((r) => ({ invitationId: r.invitationId, kind: "reminder" as const })));
+            }}
+          >
+            <Icon name="clock" className="h-3.5 w-3.5" />
+            {pendingKey === "remind-all" ? "Sending…" : `Text the party-day reminder to the ${notReminded.length} who opted in`}
+          </button>
+          <span className="text-xs text-muted">Says “The party is today at {partyTime}” with their link. Once per guest.</span>
         </div>
       )}
 

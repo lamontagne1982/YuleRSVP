@@ -69,7 +69,8 @@ import { TrackSantaCompactLink } from "@/components/track-santa-compact";
 import { WhenText } from "@/components/when-text";
 import { requireUser } from "@/lib/auth";
 import { emailConfigured, formatFrom } from "@/lib/email/resend";
-import { resolveHostName, viaDisplayName } from "@/lib/host-name";
+import { hostFirstName, resolveHostName, viaDisplayName } from "@/lib/host-name";
+import { groupTextReminder } from "@/lib/messaging/gift-v2-messages";
 import { formatPartyWhen } from "@/lib/format";
 import { isSchemaOutdated } from "@/lib/db-error";
 import { isLiveConfigured } from "@/lib/live-config";
@@ -285,7 +286,9 @@ async function CardDetail({ params, searchParams }: PageProps) {
     (g) => ({ id: g.id, name: g.name, members: (g.gift_group_members ?? []).map((m) => m.invitation_id) }),
   );
   const giftProgress = (progressRes.data ?? null) as GiftV2Progress | null;
-  const smsReadyForCard = smsConfigured();
+  // v6.12 (015): who already had their one reminder email. Ignored on an older database.
+  const remindRes = await supabase.rpc("gift_remind_status", { p_card_id: id });
+  const emailedIds = remindRes.error ? [] : (((remindRes.data as { emailed_ids?: string[] } | null)?.emailed_ids ?? []) as string[]);
   // v6.11 (migration 014): the host's own invitation, if made. Ignored on an older database.
   const ownRes = await supabase.from("invitations").select("id, gift_opt_in").eq("card_id", id).eq("is_host", true).maybeSingle<{ id: string; gift_opt_in: boolean }>();
   const ownInvite = ownRes.error ? undefined : (ownRes.data ?? undefined);
@@ -816,7 +819,15 @@ async function CardDetail({ params, searchParams }: PageProps) {
             santaWord={giftWord}
             today={todayInZone}
             partyDate={card.party_date}
-            textReady={smsReadyForCard}
+            emailedIds={emailedIds}
+            groupText={groupTextReminder({
+              title: card.title,
+              partyDate: card.party_date,
+              today: todayInZone,
+              hostFirst: hostInfo.neutral ? null : hostFirstName(hostInfo.name),
+              link: card.share_code ? shareBase + "/i/" + card.share_code : "",
+              santaWord: giftWord,
+            })}
           />
         </div>
       )}
@@ -1087,6 +1098,7 @@ async function CardDetail({ params, searchParams }: PageProps) {
 
       {guests.length > 0 && (
         <GuestTextsPanel
+          hostName={hostInfo.neutral ? null : hostInfo.name}
           cardId={card.id}
           rows={textRows}
           configured={smsConfigured()}

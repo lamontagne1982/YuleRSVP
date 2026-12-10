@@ -26,10 +26,12 @@ const RSVP_WORD: Record<Exclude<TourReply, "pending">, string> = {
  * - "new":      a host with contacts but no cards yet (Get your party ready shows 1 of 4)
  * - "replies":  after sending: the card, its replies, and Recent activity
  * - "epilogue": the same, after the tour ends
+ * - "week":     v6.12, a week before the party: the card shows who still needs a gift
  */
 export function DashboardScreen({ data, act, props }: ScreenProps) {
   const variant = (props.variant as string) ?? "new";
   const fresh = variant === "new";
+  const week = variant === "week";
   const replies = fresh ? [] : guestReplies(data);
   const overall = tallyOf(replies.map((r) => r.reply));
   const repliedCount = overall.total - overall.pending;
@@ -124,7 +126,7 @@ export function DashboardScreen({ data, act, props }: ScreenProps) {
       active="Dashboard"
       eyebrow="Dashboard"
       title={`Welcome back, ${data.hostName}`}
-      subtitle="Here's how your invitations are doing."
+      subtitle={week ? "A week to go. Here's how your party is doing." : "Here's how your invitations are doing."}
       actions={
         <a
           href={site("/cards/new")}
@@ -282,6 +284,11 @@ export function DashboardScreen({ data, act, props }: ScreenProps) {
                     />
                     <WhenText date={data.date} time={data.time || null} />
                   </p>
+                  {week && data.secretSanta && (
+                    <p className="mt-2 inline-flex w-fit items-center gap-1.5 rounded-full bg-berry/10 px-2.5 py-0.5 text-xs font-semibold text-berry" data-tour="card-gift-badge">
+                      <Icon name="gift" className="h-3.5 w-3.5" /> 4 still need a gift
+                    </p>
+                  )}
                   <div className="mt-auto pt-3">
                     <RsvpBar counts={overall} />
                     <p className="mt-1.5 flex flex-wrap justify-between gap-x-3 text-xs text-muted">

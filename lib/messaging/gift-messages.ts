@@ -8,7 +8,7 @@ import { giftName, mailByDate, monthDay } from "@/lib/gift-v2";
 
 export type DueSend = {
   send_id: string;
-  kind: "match" | "reminder" | "party_day" | "join_reminder" | "shop_nudge" | "party_morning";
+  kind: "match" | "reminder" | "party_day" | "join_reminder" | "shop_nudge" | "party_morning" | "party_tomorrow";
   channel: "email" | "sms";
   to_email: string | null;
   to_phone: string | null;
@@ -36,6 +36,8 @@ export type DueSend = {
   /** v6.7 (migration 010): the host fixed a match after names went out. */
   match_changed?: boolean;
   party_end_time?: string | null;
+  /** v6.12 (migration 015): the "party is tomorrow" email. */
+  party_address?: string | null;
 };
 
 /** "Grandma Rose's", "The Okafors'" */

@@ -6,6 +6,8 @@ import { CONSENT_LABEL, invitationSms, MAX_MESSAGES_PER_EVENT, optInWelcomeSms, 
 export const metadata: Metadata = { title: "SMS Terms" };
 
 const SAMPLE_TOKEN = "your-private-link";
+/** v6.12: the registered samples are signed with a host's name; texts use the party host's name. */
+const SAMPLE_HOST = "Daniel LaMontagne";
 
 export default function SmsTermsPage() {
   const contact = LEGAL.contact();
@@ -34,11 +36,11 @@ export default function SmsTermsPage() {
       </LegalSection>
       <LegalSection title="What we send">
         <p>Once, right after you opt in:</p>
-        <blockquote className={quote}>{optInWelcomeSms()}</blockquote>
+        <blockquote className={quote}>{optInWelcomeSms(SAMPLE_HOST)}</blockquote>
         <p>Then, only when a host chooses to send them:</p>
-        <blockquote className={quote}>{invitationSms(SAMPLE_TOKEN)}</blockquote>
-        <blockquote className={quote}>{reminderSms("7pm", SAMPLE_TOKEN)}</blockquote>
-        <blockquote className={quote}>{santaSms(SAMPLE_TOKEN)}</blockquote>
+        <blockquote className={quote}>{invitationSms(SAMPLE_TOKEN, SAMPLE_HOST)}</blockquote>
+        <blockquote className={quote}>{reminderSms("7pm", SAMPLE_TOKEN, SAMPLE_HOST)}</blockquote>
+        <blockquote className={quote}>{santaSms(SAMPLE_TOKEN, SAMPLE_HOST)}</blockquote>
         <p>These are the only texts {LEGAL.brand} sends, apart from the standard replies to STOP, START and HELP.</p>
       </LegalSection>
       <LegalSection title="Frequency and cost">

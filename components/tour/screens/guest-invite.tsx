@@ -1,5 +1,7 @@
 "use client";
 
+import { TourSmsOptIn } from "./tour-sms-opt-in";
+
 import { useEffect, useRef, useState } from "react";
 import { EnvelopeReveal } from "@/app/invite/[token]/envelope-reveal";
 import { CardArt } from "@/components/card-art";
@@ -88,10 +90,15 @@ export function GuestInviteScreen({ data, update, act, props }: ScreenProps) {
     [],
   );
   // v6.11: the tour's fork ("Joe joins online" / "Joe comes in person") picks the reply.
+  // v6.12: the fork button sends the reply straight away (no extra "Send my reply" step).
   const [seenReply, setSeenReply] = useState(data.reply);
+  const [autoSend, setAutoSend] = useState<Pick | null>(null);
   if (data.reply !== seenReply) {
     setSeenReply(data.reply);
-    if (data.reply !== "pending" && !message) setPick(data.reply);
+    if (data.reply !== "pending" && !message) {
+      setPick(data.reply);
+      if (!santa) setAutoSend(data.reply);
+    }
   }
 
   function onEnvelope(e: React.MouseEvent) {
@@ -116,6 +123,10 @@ export function GuestInviteScreen({ data, update, act, props }: ScreenProps) {
 
   function onSubmit(e: React.FormEvent) {
     e.preventDefault();
+    doSend(pick);
+  }
+
+  function doSend(pick: Pick | null) {
     if (message) return;
     if (!pick) {
       setError(
@@ -142,6 +153,13 @@ export function GuestInviteScreen({ data, update, act, props }: ScreenProps) {
       }, 3200),
     );
   }
+
+  useEffect(() => {
+    if (!autoSend) return;
+    const id = window.setTimeout(() => doSend(autoSend), 450);
+    return () => window.clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per fork choice
+  }, [autoSend]);
 
   const zone = data.timezone || browserZone();
   const card = (
@@ -393,6 +411,8 @@ export function GuestInviteScreen({ data, update, act, props }: ScreenProps) {
               </button>
             </form>
           </div>
+
+          {message && !santa && (props.optIn === true || data.smsOptIn) && <TourSmsOptIn data={data} update={update} act={act} />}
 
           {data.secretSanta && message && showGift && (
             <div className="mt-6">

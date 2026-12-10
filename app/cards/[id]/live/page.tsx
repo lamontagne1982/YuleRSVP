@@ -85,6 +85,7 @@ async function HostLive({ params }: PageProps) {
       backHref={backHref}
       backLabel="Back to card"
       category={card.category}
+      timeZone={card.timezone}
     />
   );
 }

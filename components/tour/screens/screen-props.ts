@@ -13,4 +13,6 @@ export type ScreenProps = {
   props: Record<string, unknown>;
   /** Start the tour over (finish and epilogue screens use this). */
   restart: () => void;
+  /** v6.12: the transition into this step is over (timed things on the screen start now). */
+  settled?: boolean;
 };

@@ -40,6 +40,8 @@ export type TourTrigger =
  */
 export type TourChoice = {
   label: string;
+  /** v6.12: one short line saying what's different about this path. */
+  detail?: string;
   icon?: string;
   set: Partial<TourData>;
 };
@@ -135,6 +137,14 @@ export type TourStep = {
   chapter?: string;
   /** v6.11: the background music lifts for a celebration as this step opens. */
   music?: "lift";
+  /**
+   * v6.12: when the screen (not the visitor) finishes the step, e.g. a timer that fires
+   * "arrived", wait for the narration to end first. Defaults to true for "event" steps
+   * without a prompt (nothing for the visitor to do), so the voice is never cut off.
+   */
+  waitForVoice?: boolean;
+  /** v6.12: the "Your path" pill in the subtitle bar ("Email", "Online"). Empty hides it. */
+  pathLabel?: string | ((data: TourData) => string);
 };
 
 /**
@@ -228,6 +238,14 @@ export type TourData = {
   storeFilled: string[];
   /** v6.11: a recipe was added (the online cooking party). */
   recipeAdded: boolean;
+  /** v6.12: the guest joined YuleRSVP texts (the existing, unchanged checkbox). */
+  smsOptIn?: boolean;
+  /** v6.12: the host copied the group-text shop reminder. */
+  groupTextCopied?: boolean;
+  /** v6.12: the fork's "Share a link" button already copied the invite link. */
+  linkCopied?: boolean;
+  /** v6.12: the gift Joe opened at the store (a wish or a catalog idea). */
+  pickedIdea?: string;
 };
 
 export type TourDefinition = {

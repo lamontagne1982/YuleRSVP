@@ -102,3 +102,54 @@ export function clockForRoom(nowMs: number, perfNow: number, takeoffAt?: number 
   const demoAt = ((((nowMs - anchor) % lapMs) + lapMs) % lapMs) / lapMs;
   return createClock({ demoAt: String(demoAt) }, perfNow, nowMs);
 }
+
+/** v6.12: hours ahead of UTC for an IANA zone right now (e.g. -5 for New York in December). */
+export function zoneOffsetHours(timeZone: string | null | undefined, atMs: number): number {
+  try {
+    const parts = new Intl.DateTimeFormat("en-US", { timeZone: timeZone || "UTC", timeZoneName: "longOffset" }).formatToParts(new Date(atMs));
+    const name = parts.find((p) => p.type === "timeZoneName")?.value ?? "GMT";
+    const m = /GMT([+-])(\d{1,2})(?::(\d{2}))?/.exec(name);
+    if (!m) return 0;
+    const h = Number(m[2]) + (m[3] ? Number(m[3]) / 60 : 0);
+    return m[1] === "-" ? -h : h;
+  } catch {
+    return 0;
+  }
+}
+
+/** Circular distance between two UTC offsets, in hours (0..12). */
+function offsetGap(a: number, b: number): number {
+  const d = Math.abs(a - b) % 24;
+  return d > 12 ? 24 - d : d;
+}
+
+/** One practice lap over the far side of the Earth, in real seconds. */
+export const FAR_SIDE_LAP_SECONDS = 150;
+
+/**
+ * v6.12 video room and tour: Santa flies only over time zones on the FAR side of the Earth
+ * from the party (where it's the middle of the night), so he's never "over us" during the
+ * party. A practice lap over those stops, anchored to the shared wall clock so every screen
+ * shows the same spot. On the real Christmas Eve night it shows the real flight instead.
+ */
+export function clockFarSide(nowMs: number, perfNow: number, partyTimeZone: string | null | undefined, takeoffAt?: number | null): SantaClock {
+  const live = createClock({}, perfNow, nowMs);
+  if (live.mode === "live") return live;
+  const tl = live.timeline;
+  const party = zoneOffsetHours(partyTimeZone, nowMs);
+  const far = party >= 0 ? party - 12 : party + 12;
+  let band = tl.stops.filter((s) => offsetGap(s.utcOffset, far) <= 3);
+  if (band.length < 4) band = tl.stops.filter((s) => offsetGap(s.utcOffset, far) <= 5);
+  if (band.length < 2) return live;
+  const start = Math.min(...band.map((s) => s.arrive)) - 10 * 60_000;
+  const end = Math.max(...band.map((s) => s.depart)) + 5 * 60_000;
+  const span = end - start;
+  const lapMs = FAR_SIDE_LAP_SECONDS * 1000;
+  const anchor = typeof takeoffAt === "number" && Number.isFinite(takeoffAt) ? takeoffAt : 0;
+  const startAt = ((((nowMs - anchor) % lapMs) + lapMs) % lapMs);
+  const sim = (p: number) => {
+    const lap = (((p - perfNow + startAt) % lapMs) + lapMs) % lapMs;
+    return start + (lap / lapMs) * span;
+  };
+  return { ...live, mode: "demo", sim, simulated: false };
+}

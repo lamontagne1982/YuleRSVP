@@ -29,6 +29,8 @@ export type LivePartyProps = {
   backLabel: string;
   /** Card category, for the greeting ("Merry Christmas", "Happy birthday"). */
   category?: string;
+  /** v6.12: the party's time zone, so Where's Santa flies over the far side of the Earth. */
+  timeZone?: string | null;
   /** v6.9: today's drop-in moments, the phone line, the laptop tip (shown before joining). */
   notice?: React.ReactNode;
   /** v6.11: moments the host can start in the room (a small celebration for everyone). */
@@ -161,6 +163,7 @@ export function LiveParty(props: LivePartyProps) {
             breakout={phase.conn.breakout}
             onHop={(target, media) => void hop(target, media)}
             santa={categoryOf(props.category ?? "").santaTracker}
+            timeZone={props.timeZone ?? null}
             moments={props.moments ?? []}
           />
           {moving && (

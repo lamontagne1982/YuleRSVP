@@ -3,7 +3,7 @@
 A guided, clickable walkthrough of the app that runs entirely in the browser.
 Nothing is sent or saved, and there's no real sign-in.
 
-- The whole walkthrough: https://www.yulersvp.com/tour/send-an-invitation ("Plan a party, start to finish", about 9 minutes)
+- The whole walkthrough: https://www.yulersvp.com/tour/send-an-invitation ("Plan a party, start to finish", about 7 minutes)
 - A refresher: https://www.yulersvp.com/tour/send-an-invitation?part=shop (each part has its own address, listed below)
 - All tours and refreshers: https://www.yulersvp.com/tour ("Watch the whole thing" and "Just show me how to…")
 - In the app, small **▸ Show me how** links open the matching refresher in a new tab (see "Show me how links").
@@ -32,89 +32,73 @@ a **Chapters** menu, the **music** menu, and Back, Start over and Sound on/off. 
   says who we're watching and what kind of party it is (the small line under the name), e.g. "Uncle Joe tapped the link
   in the family group text and just replied." · "An in-person party, with a video call for family far away".
 
-## v6.11: one main story
+## v6.12: one main story (about 7 minutes)
 
-An in-person Christmas party at Jamie's, with a video call for family far away. Uncle Joe lives far away and joins
-online. The story follows Uncle Joe on both invite paths.
+One in-person Christmas party where Uncle Joe joins online, with two forks. **31–34 steps**:
+link + Joe online 34, email + Joe online 33, link + in person 32, email + in person 31.
 
-**At most two forks, both labelled, both rejoin on the very next step:**
-
-1. **Fork 1 of 2 (Invite):** "Share a link in a group chat" (first, and the path Skip ahead takes) or "Send by email".
-   Both end on Uncle Joe's invitation.
-2. **Fork 2 of 2 (the reply):** "Uncle Joe joins online" (default) or "Uncle Joe comes in person". The choice picks
-   his reply on the real reply form; the story carries on with Secret Santa either way. On party day, the in-person
-   branch shows his in-person party-day card and then the room from Jamie's party cam; both branches meet again at
-   "The gift exchange".
+**Forks (v6.12).** Each fork button goes straight into its path and says what's different:
+- Fork 1, "Share a link in a group chat" (*One link for everyone. You paste it in your family group text.*) copies the
+  link and opens Messages; "Send by email" (*Each guest gets their own private link by email.*) opens the
+  check-who-gets-it dialog directly.
+- Fork 2, "Uncle Joe joins online" / "comes in person" (each says what you'll see later) sends his reply at once.
+- The subtitle bar shows **Your path: …** on every forked step; where they meet again it says "(rejoins here)" and
+  the voice says it plainly ("Both ways end up here", "Online or in person, the next part is the same").
 
 | Chapter | # | Step (id) | What happens | How we get there |
 | --- | --- | --- | --- | --- |
-| **1. Make the card** | 1 | Start (`start`) | Scene-setter, then **Sign in** | scene-setter (person) |
-| | 2 | Sign in | Email and password | page |
-| | 3 | Dashboard | **New card** | page |
-| | 4 | Pick a design | Click a design | page |
-| | 5 | When, where and how (`details`) | Greeting, date, **party format** ("In person, with a video call for family far away" / "Online only"), address, **reply-by date** | stay |
-| | 6 | Secret Santa | Limit $30; "You're in it too. As soon as three people join, everyone sees their person." | stay |
-| | 7 | Guests | Quick add **Family**, **Create card** | stay |
-| **2. Invite** | 8 | Two ways to invite (`choose`) | **Fork 1 of 2** | page |
-| *group chat* | 9 | Copy the invite link | **Copy invite link**, and the phone opens | stay |
-| | 10 | Paste it in the group chat (`host-chat`) | Messages, "Family" group text: tap, **Paste**, send | window "Messages · Family" |
-| | 11 | Uncle Joe taps the link | His phone, same chat | person "Meanwhile, Uncle Joe sees it in the family group text…" |
-| | 12 | One quick check | /i/<code>: confirm email, **Continue** | window "Jamie invited you" |
-| | 13 | What your guest sees | The envelope (no ring on it; the prompt says "Tap the envelope") | page |
-| *email* | 9–11 | Send, Uncle Joe's inbox, the invitation | **Send invites** → confirm; mail; envelope | stay · person · window |
-| *both* | 14 | How is Uncle Joe coming? (`joe-reply`) | **Fork 2 of 2** (rings the three replies) | stay |
-| | 15 | Send the reply | **Send my reply** | stay |
-| **3. Secret Santa** | 16 | Join the gift exchange | "You're not in the gift exchange. You can join any time before …" → **Join** → "You're in!" | stay |
-| | 17 | Confirm the address | Prefilled from last year; **Yes, this is right** → **Address confirmed ✓ · Dec 10**; **Change my address** | stay |
-| | 18 | Three wishes | Each idea shows **Saved ✓**; "3 ideas saved. Your Secret Santa can see them." | stay |
-| **4. Shopping** | 19 | Who am I shopping for? | Unwrap: "You're shopping for Maya" | person "Two days later, Uncle Joe opens his invitation again…" |
-| | 20 | Their list, in budget | Budget pill, **Within the budget** (on), **Under $25**, This year / Last year | stay |
-| | 21 | Pick a gift | The book light → the store | stay |
-| | 22 | Checkout (an example store) | Labelled "Example checkout · a made-up store"; each **Copy** (or **Copy all**) fills the matching field; **Place order** | window "Example store · checkout" |
-| | 23 | Shopping done | Back on his invitation: **I bought the gift** → **Shopping done ✓** (Undo) | window "YuleRSVP · Your invitation" |
-| **5. Check in** | 24 | How's the shopping going? | "7 days to go. 4 of 9 still need to buy a gift." **Remind people to shop** → send → "Last reminder sent just now" | person "Jamie's card page, a week before the party" |
-| | 25 | Your own invitation | **Open my invitation** | stay |
-| | 26 | You're in too | The host's own invitation | window "YuleRSVP · Your own invitation" |
-| **6. Party day** | 27 | It's party day (host) | Lights, snow, countdown, who's in, glowing **Open the video room**, per-moment headcount, phone line. Music lifts. | person "Party day. Jamie opens the card that morning…" |
-| | 28 | Uncle Joe's party day | "It's party day!", "Gift exchange in 25 minutes", "Grandma Rose and 4 others are in (1 by phone)", glowing **Join the party** | person "Meanwhile, Uncle Joe's invitation lights up…" |
-| | 29 | The video party (lobby) | Warm lobby: camera, who's in, **Join now** | window "YuleRSVP · Video party" |
-| | 30 | Everyone arrives | "Grandma Rose just joined by phone", "Maya just arrived"; Grandma's phone tile | page |
-| | 31 | The gift exchange | "🎁 Gift exchange is starting!" with a small burst; music lifts | stay |
-| | 32 | Where's Santa? | One tap, everyone sees the map | stay |
-| | 33 | Cook together | Big highlighted step; **👍 Ready** / **✋ Need a minute**; Make text bigger, Print recipe | stay |
-| | 34 | Everyone ready? (host) | "👍 4 ready · ✋ 1 need a minute · Waiting on Grandma", **Next** | person "Meanwhile, in Jamie's kitchen…" |
-| | 35 | All done | "About an hour saved, and nobody was left out." Then **Want to see…** lists every refresher. | page |
+| **1. Make the card** | 1–7 | start, sign-in, dashboard, design, details, gift, guests | As in v6.11 | scene-setter, then page/stay |
+| **2. Invite** | 8 | Two ways to invite (`choose`) | **Fork 1 of 2**, options with a "what's different" line | page |
+| *link* | 9 | Paste it in the group chat (`host-chat`) | Link already copied by the fork button; tap, **Paste**, send | window "Messages · Family" |
+| | 10 | Uncle Joe taps the link | His phone, same chat | person |
+| | 11 | One quick check | /i/<code>: **Continue** | window |
+| *email* | 9–10 | Send (`send`), Uncle Joe's inbox | Confirm dialog already open → **Send**; the email | stay · person |
+| *both* | 11/12 | What your guest sees | "Both ways end up here." Envelope | page / window |
+| | 12/13 | How is Uncle Joe coming? (`joe-reply`) | **Fork 2 of 2**; the pick sends the reply | stay |
+| | 13/14 | Texts, if he wants them (`texts`) | The unchanged opt-in box: tick, **Join texts** → "Texts about parties are on". Voice: next time the host can text him the invitation and a party-day reminder (no other texts promised) | stay |
+| **3. Secret Santa** | +1 | Join the gift exchange | One tap; "Online or in person, the next part is the same." | stay |
+| | +2 | Confirm the address | **Yes, this is right** | stay |
+| | +3 | Three wishes (`wish`) | The real catalog: price chips, **More filters** (kind, who it's for, age, sort), 6 at a time, **Show more**; **Add to my list** ×3 | stay |
+| **4. Shopping** | +4 | Who am I shopping for? | Unwrap | person "Two days later…" |
+| | +5 | Their list, and more ideas (`shop-list`) | Maya's wishes in budget, then **More ideas in your budget** with the same filters; tap one → store | stay |
+| | +6 | Checkout (an example store) | Labelled example, **Copy all**, **Place order** | window |
+| | +7 | Shopping done | **I bought the gift** | window |
+| **5. Check in** | +8 | A week later (`check-dash`) | Dashboard: the card says "4 still need a gift"; click the card | person "A week before the party, Jamie signs in…" |
+| | +9 | Remind the ones still shopping (`check-in`) | Card page (nav, "Your cards › Christmas party"): **Remind the 4 still shopping** (email once each) → **Copy a message for your group text** | page |
+| | +10 | Paste it in the group text (`group-text`) | Same family thread (last week's invite above): **Paste**, send | window "Messages · Family" |
+| | +11 | Add a recipe from a link (`recipe`) | **Load recipe** → tidy preview: one action per step, amounts highlighted, timers; **Share the recipe** | window "YuleRSVP · Christmas party" |
+| **6. Party day** | +12 | It's party day (host) | Card page from the dashboard (title shown): countdown, who's in, **Text the party-day reminder to the 2 who opted in** | person "Party day. Jamie signs in and opens the card from the dashboard…" |
+| | +13 | Uncle Joe's party day | online: **Join the party** / in person: time and address | person |
+| | +14 | The video party (lobby, online only) | **Join now** | window |
+| | +15 | Everyone arrives | Phone arrival note (waits for the voice) | page / person |
+| | +16 | The gift exchange | Celebration (waits for the voice) | stay |
+| | +17 | Where's Santa? | The real 3D globe; Santa over the far side of the world from the party | stay |
+| | +18 | Cook together (online only) | Big step with amounts marked; **Ready** | stay |
+| | +19 | Everyone ready? (host) | **Next** | person |
+| | +20 | All done | **Want to see…** | page |
 
-**Step counts.** Group chat + online: **35** (Make the card 7, Invite 8, Secret Santa 3, Shopping 5, Check in 3,
-Party day 9). Email + online: **33** (Invite 6). Group chat + in person: **33** (Party day 7: host, Joe's in-person
-card, the party cam, gift exchange, Santa, host cooking, finish). The subtitle bar counts only the chosen path.
+**Narration cut-off (fixed).** Steps that move on by themselves (arrivals, the celebration) used to fire about 5.6 s
+after the screen appeared while the voice only started after the transition, so the line was cut. Now an
+event-driven step waits for the line to finish (`waitForVoice`, default for event steps without a prompt), then
+moves on half a second later. The walker (`smoke/shots/tour612.js`) fakes speech that lasts as long as the words
+take and fails on any line cut off.
 
 ## Refreshers ("Just show me how to…")
 
-Each refresher reuses the main story's steps and screens, starts from a ready-made state (`TourPart.data`),
-opens with its own scene-setter that says which kind of party it shows, and ends with **Watch the whole walkthrough**
-and **Back to the list**. Defined in `PARTS` in `lib/tour/tours/send-an-invitation.ts`.
+Listed on **/demo** (nav → Demo) with one sentence and the length, and at the end of the tour.
 
-| ?part= | Title | Party | Steps | Opens with |
-| --- | --- | --- | --- | --- |
-| `create-card` | Create a card | In person + video call | 7 | "Jamie sits down at the laptop to make the family Christmas card." |
-| `invite` | Send invitations (email or a group-chat link) | In person + video call | 8 (link) / 6 (email) | "Jamie's card is made. Time to invite everyone." |
-| `gift-exchange` | Join the gift exchange and make a wish list | In person + video call | 3 | "Uncle Joe tapped the link in the family group text and just replied." |
-| `shop` | Find your person and shop | In person + video call | 5 | "Uncle Joe is in the gift exchange. Two days later he opens his invitation to shop." |
-| `check-in` | Check in and send reminders | In person + video call | 3 | "Jamie's card page, a week before the party." |
-| `video-party` | Join the video party (video or phone) | In person + video call | 6 | "Party day. Uncle Joe lives far away, so he's joining on the video call." |
-| `cook-together` | Add a recipe and cook together | In person + video call | 3 | "Jamie is adding Grandma's gingerbread recipe to the card, for the video call." |
-| `online-cooking-party` | Host an online cooking party | Online only | 8 | "Jamie is hosting an online cookie night for friends in three cities." |
+| ?part= | Title | Steps | Length |
+| --- | --- | --- | --- |
+| `create-card` | Create a card | 7 | About 1 minute |
+| `invite` | Send invitations (email or a group-chat link) | 7 (link) / 6 (email) | About 1 minute |
+| `gift-exchange` | Join the gift exchange and make a wish list | 3 | Under a minute |
+| `shop` | Find your person and shop | 4 | About 1 minute |
+| `check-in` | Check in and remind the ones still shopping | 3 | Under a minute |
+| `video-party` | Join the video party (video or phone) | 6 | About 1 minute |
+| `cook-together` | Add a recipe and cook together | 3 | Under a minute |
+| `online-cooking-party` | Host an online cooking party | 8 | About 2 minutes |
 
-**Merged (too thin on their own):**
-- *Your own invitation* is in **Check in and send reminders** (one step alone).
-- *Join by phone* and *Where's Santa* are in **Join the video party** (one step each).
-- *Add a recipe (paste or PDF)* and *Cook together (highlight, 👍 ✋, print, bigger text)* are one refresher: adding
-  alone was one step, and the recipe only matters once you cook.
-
-The online cooking party has its own steps: Online only on the form → Copy invite link → Messages → Add a recipe
-(paste or PDF; window "YuleRSVP · Cookie night") → Uncle Joe's cookie night (one start time, no moments) → lobby →
-cook together → the host's counts.
+Lengths come from `lib/tour/length.ts` (2.6 spoken words a second plus 4 s per step).
 
 ## Show me how links (in the real app)
 

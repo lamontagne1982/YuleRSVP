@@ -22,7 +22,7 @@ export function TourHostShell({
   children,
 }: {
   hostName: string;
-  active: "Dashboard" | "Cards" | "Contacts";
+  active: "Dashboard" | "Cards" | "Contacts" | "Demo";
   eyebrow?: ReactNode;
   title: ReactNode;
   subtitle?: ReactNode;
@@ -46,7 +46,7 @@ export function TourHostShell({
               aria-label="Main"
               className="flex items-center gap-1 overflow-x-auto text-sm"
             >
-              {(["Dashboard", "Cards", "Contacts"] as const).map((item) => (
+              {(["Dashboard", "Cards", "Contacts", "Demo"] as const).map((item) => (
                 <a
                   key={item}
                   href={`/${item.toLowerCase()}`}

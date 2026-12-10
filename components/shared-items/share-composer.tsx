@@ -1,10 +1,13 @@
 "use client";
 
+import { RecipePreview } from "@/components/recipe-preview";
+import { tidySteps } from "@/lib/recipe-import";
+
 import { useRef, useState } from "react";
 import { Icon } from "@/components/icons";
 import { ShowMeHow } from "@/components/show-me-how";
 import { createClient } from "@/lib/supabase/client";
-import { isSlidesFile, LIMITS, onlyLink, parseRecipeText, PDF_MAX_BYTES, PHOTO_MAX_BYTES } from "@/lib/shared-items";
+import { isSlidesFile, LIMITS, onlyLink, parseRecipeText, PDF_MAX_BYTES, PHOTO_MAX_BYTES , listLines } from "@/lib/shared-items";
 
 type Tab = "recipe" | "photo" | "pdf" | "link";
 export type ShareActor = { token: string } | { cardId: string };
@@ -102,7 +105,33 @@ export function ShareComposer({ actor, onShared, onCancel }: { actor: ShareActor
     e.preventDefault();
     if (!title.trim() && parsed.title) setTitle(parsed.title);
     setIngredients(parsed.ingredients);
-    setSteps(parsed.steps);
+    setSteps(tidySteps(listLines(parsed.steps)).join("\n").slice(0, LIMITS.steps));
+  }
+
+  /** v6.12: load a recipe from a web link (the page's recipe data), then tidy it. */
+  const [recipeLink, setRecipeLink] = useState("");
+  const [loadingLink, setLoadingLink] = useState(false);
+  async function loadRecipeLink() {
+    setError(null);
+    if (!recipeLink.trim()) return setError("Paste a link to a recipe page first.");
+    setLoadingLink(true);
+    try {
+      const res = await fetch("/api/recipe-import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: recipeLink.trim(), ...("token" in actor ? { token: actor.token } : { cardId: actor.cardId }) }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { recipe?: { title: string; ingredients: string[]; steps: string[] }; error?: string };
+      if (!res.ok || !body.recipe) return setError(body.error ?? "Couldn't load that recipe. Paste the text instead.");
+      if (!title.trim() && body.recipe.title) setTitle(body.recipe.title.slice(0, LIMITS.title));
+      setIngredients(body.recipe.ingredients.join("\n").slice(0, LIMITS.ingredients));
+      setSteps(body.recipe.steps.join("\n").slice(0, LIMITS.steps));
+      if (!url.trim()) setUrl(recipeLink.trim());
+    } catch {
+      setError("Couldn't load that recipe. Paste the text instead.");
+    } finally {
+      setLoadingLink(false);
+    }
   }
 
   /** v6.11: read a recipe PDF in the browser (pdf.js) and lay it out as a recipe card. */
@@ -138,7 +167,7 @@ export function ShareComposer({ actor, onShared, onCancel }: { actor: ShareActor
       if (parsed) {
         if (!title.trim()) setTitle(parsed.title || file.name.replace(/\.pdf$/i, ""));
         setIngredients(parsed.ingredients);
-        setSteps(parsed.steps);
+        setSteps(tidySteps(listLines(parsed.steps)).join("\n").slice(0, LIMITS.steps));
       } else if (text.trim()) {
         if (!title.trim()) setTitle(file.name.replace(/\.pdf$/i, "").replace(/[_-]+/g, " ").slice(0, LIMITS.title));
         setSteps(text.slice(0, LIMITS.steps));
@@ -256,6 +285,20 @@ export function ShareComposer({ actor, onShared, onCancel }: { actor: ShareActor
 
         {tab === "recipe" && (
           <>
+            <div className="flex gap-2">
+              <input
+                className={`${field} min-w-0 flex-1`}
+                value={recipeLink}
+                onChange={(e) => setRecipeLink(e.target.value)}
+                placeholder="Paste a link to a recipe page"
+                aria-label="Link to a recipe page"
+                inputMode="url"
+                data-testid="recipe-link"
+              />
+              <button type="button" className="btn btn-sm btn-outline-light shrink-0" disabled={loadingLink} onClick={() => void loadRecipeLink()} data-testid="recipe-link-load">
+                {loadingLink ? "Loading…" : "Load recipe"}
+              </button>
+            </div>
             <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-white/20 px-3 py-2.5 text-sm font-semibold text-cream/80 hover:border-gold/60 hover:text-cream" data-testid="recipe-pdf">
               <Icon name="book" className="h-4 w-4" />
               {readingPdf ? "Reading the recipe…" : "Paste the text below, or upload a recipe PDF"}
@@ -291,6 +334,7 @@ export function ShareComposer({ actor, onShared, onCancel }: { actor: ShareActor
                 placeholder={"Whisk the dry ingredients.\nStir in the molasses.\nBake 10 minutes at 350°F."}
               />
             </div>
+            <RecipePreview ingredients={ingredients} steps={steps} />
             <div>
               <label className={label} htmlFor="share-url">
                 Link (optional)
