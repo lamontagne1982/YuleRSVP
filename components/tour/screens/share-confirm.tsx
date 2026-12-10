@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Logo } from "@/components/logo";
 import type { ScreenProps } from "@/components/tour/screens/screen-props";
+import { WalkHint } from "@/components/tour/screens/parts";
 import { site } from "@/components/tour/screens/site";
 import { shortDay } from "@/lib/gift-v2";
 import { categoryOf } from "@/lib/occasions";
@@ -46,10 +47,7 @@ export function ShareConfirmScreen({ data, act }: ScreenProps) {
           data-testid="share-confirm"
           onSubmit={(e) => {
             e.preventDefault();
-            if (!/@|\d{7,}/.test(value)) {
-              setError("That doesn\u2019t look like a phone number or email.");
-              return;
-            }
+            // v6.17: anything (or nothing) works in the walkthrough.
             setPending(true);
             window.setTimeout(
               () => act({ on: "submit", target: "share-confirm" }),
@@ -76,6 +74,7 @@ export function ShareConfirmScreen({ data, act }: ScreenProps) {
             className="input mt-7 h-14 text-lg"
             data-tour="share-value"
           />
+          <WalkHint className="mt-3" />
           {error && (
             <p role="alert" className="mt-2 text-sm font-medium text-berry">
               {error}

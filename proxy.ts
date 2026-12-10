@@ -19,7 +19,10 @@ export const config = {
      * Skip static assets. Run on pages, route handlers, and the rest.
      * - _next/static, _next/image
      * - favicon.ico and common image files
+     * - v6.17: /tour and everything under it (the public demos and their link-preview
+     *   pictures). They need no session and must never call Supabase, so the session
+     *   refresh does not run for them at all.
      */
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|tour(?:/|$)|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
 };

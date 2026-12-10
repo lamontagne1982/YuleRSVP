@@ -15,7 +15,7 @@ export type TourPartId =
 export function ShowMeHow({ part, tone = "light", className = "" }: { part: TourPartId; tone?: "light" | "dark"; className?: string }) {
   return (
     <a
-      href={"/tour/send-an-invitation?part=" + part}
+      href={"/tour/" + part}
       target="_blank"
       rel="noopener"
       className={

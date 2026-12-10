@@ -10,7 +10,7 @@ import { Logo } from "@/components/logo";
 import { Snowfall } from "@/components/snowfall";
 import { WhenText } from "@/components/when-text";
 import { TourGuestGift } from "@/components/tour/screens/guest-gift";
-import { TourToast } from "@/components/tour/screens/parts";
+import { TourToast, WalkHint } from "@/components/tour/screens/parts";
 import type { ScreenProps } from "@/components/tour/screens/screen-props";
 import { JOIN_SENTENCE } from "@/lib/joining";
 import { categoryOf } from "@/lib/occasions";
@@ -380,6 +380,7 @@ export function GuestInviteScreen({ data, update, act, props }: ScreenProps) {
                   placeholder="Bringing cookies! Can we bring a plus-one?"
                 />
               </label>
+              <WalkHint button="Send my reply" />
               {error && (
                 <p
                   role="alert"

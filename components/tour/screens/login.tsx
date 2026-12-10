@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { PasswordInput } from "@/components/auth/password-input";
 import { AuthLayout } from "@/components/auth-layout";
+import { WalkHint } from "@/components/tour/screens/parts";
 import type { ScreenProps } from "@/components/tour/screens/screen-props";
 
 /**
@@ -17,13 +18,10 @@ export function SignInScreen({ data, update, act }: ScreenProps) {
 
   function onSubmit(e: React.FormEvent) {
     e.preventDefault();
+    // v6.17: the walkthrough takes anything (or nothing); only the example email carries on.
     const id = identifier.trim();
-    if (!id || !password) {
-      setError("Enter your email or username and your password.");
-      return;
-    }
     setError(null);
-    update({ email: id.includes("@") ? id : data.email, password });
+    update({ email: id.includes("@") ? id : data.email, password: password || data.password });
     act({ on: "submit", target: "sign-in" });
   }
 
@@ -61,7 +59,8 @@ export function SignInScreen({ data, update, act }: ScreenProps) {
             Sign in to see your cards and replies.
           </p>
 
-          <form onSubmit={onSubmit} className="mt-6 space-y-4" noValidate>
+          <WalkHint button="Sign in" className="mt-5" />
+          <form onSubmit={onSubmit} className="mt-4 space-y-4" noValidate>
             <label className="field-label">
               Email or username
               <input

@@ -33,7 +33,7 @@ export function TourPrompt({ length }: { length: string }) {
           onClick={() =>
             start(async () => {
               await dismissTourPrompt();
-              router.push("/tour/send-an-invitation");
+              router.push("/tour/full");
             })
           }
         >

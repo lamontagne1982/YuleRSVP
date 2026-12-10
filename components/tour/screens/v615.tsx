@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/avatar";
 import { Icon } from "@/components/icons";
-import { TourHostShell, TourToast } from "@/components/tour/screens/parts";
+import { TourHostShell, TourToast, WalkHint } from "@/components/tour/screens/parts";
 import type { ScreenProps } from "@/components/tour/screens/screen-props";
 import { deleteConfirm } from "@/lib/contact-people";
 
@@ -189,6 +189,7 @@ export function GroupsScreen({ data, act, beat, props }: ScreenProps) {
             {panel && (
               <div className="surface mt-3 p-5" data-testid="new-group-panel">
                 <h3 className="font-display text-lg font-semibold">New group</h3>
+                <WalkHint button="Make the group" className="mt-3" />
                 <div className="mt-3 space-y-5">
                   <div className="space-y-3">
                     <label className="field-label">

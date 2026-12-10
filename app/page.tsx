@@ -152,9 +152,10 @@ export default function LandingPage() {
                 Create your invitation
                 <Icon name="arrowRight" className="h-4 w-4" />
               </Link>
-              <a href="#how" className="btn btn-lg btn-outline-light">
-                See how it works
-              </a>
+              <Link href="/tour" className="btn btn-lg btn-outline-light" data-testid="hero-tour">
+                <Icon name="play" className="h-3.5 w-3.5" />
+                Take a little tour
+              </Link>
             </div>
             <ul className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm text-cream/60">
               {["Free to host", "No app. No sign-up for guests.", "Drop in for a moment"].map((item) => (
@@ -248,7 +249,7 @@ export default function LandingPage() {
             ))}
           </ol>
           <p className="mt-10 text-center">
-            <Link href="/tour/send-an-invitation" className="btn btn-outline">
+            <Link href="/tour/full" className="btn btn-outline">
               <Icon name="play" className="h-3.5 w-3.5" />
               Try it yourself: a 3-minute guided tour
             </Link>

@@ -27,7 +27,7 @@ export function RecipeSiteScreen({ act }: ScreenProps) {
   const [selected, setSelected] = useState(false);
   const [copied, setCopied] = useState(false);
   return (
-    <div className="min-h-[calc(100dvh-52px)] bg-[#eceae6] p-2 sm:p-6" data-testid="recipe-site">
+    <div className="min-h-[calc(100dvh-var(--yt-top,52px))] bg-[#eceae6] p-2 sm:p-6" data-testid="recipe-site">
       {node}
       <div className="mx-auto max-w-4xl overflow-hidden rounded-xl bg-white shadow-2xl ring-1 ring-black/10">
         {/* Browser chrome with the address bar */}
@@ -98,7 +98,7 @@ export function JoinWaysScreen({ data }: ScreenProps) {
   const time = smsTime(data.time) ?? "6pm";
   const text = reminderSms(time, TOKEN, data.hostName);
   return (
-    <div className="flex min-h-[calc(100dvh-52px)] items-start justify-center bg-[radial-gradient(ellipse_at_top,#2b4a7a,#0d1b33_70%)] px-4 py-8" data-testid="join-ways">
+    <div className="flex min-h-[calc(100dvh-var(--yt-top,52px))] items-start justify-center bg-[radial-gradient(ellipse_at_top,#2b4a7a,#0d1b33_70%)] px-4 py-8" data-testid="join-ways">
       <div className="w-full max-w-sm text-white">
         <p className="text-center font-display text-6xl font-light tabular-nums">9:41</p>
         <p className="text-center text-sm text-white/75">Party day</p>
@@ -131,7 +131,7 @@ export function PartyMailScreen({ data, act }: ScreenProps) {
   const at = timeLabel(data.opensAt || data.time || "18:00");
   const party = (data.hostName ? data.hostName + "'s " : "") + data.title;
   return (
-    <div className="min-h-[calc(100dvh-52px)] bg-[#f4f1ea] p-2 sm:p-6" data-testid="party-mail">
+    <div className="min-h-[calc(100dvh-var(--yt-top,52px))] bg-[#f4f1ea] p-2 sm:p-6" data-testid="party-mail">
       <div className="mx-auto max-w-3xl overflow-hidden rounded-2xl bg-white shadow-lg ring-1 ring-black/10">
         <div className="flex items-center gap-2 border-b border-black/10 px-4 py-2.5 text-sm font-semibold text-black/70"><Icon name="mail" className="h-4 w-4" /> Inbox · {g?.name ?? "Uncle Joe"}</div>
         {!open ? (
@@ -419,7 +419,7 @@ export function PhoneDialScreen({ data, act, props, settled = true }: ScreenProp
   const dim = stage === "code";
   return (
     <div
-      className="relative flex min-h-[calc(100dvh-52px)] flex-col items-center overflow-hidden bg-[radial-gradient(ellipse_at_50%_28%,#3d2a17_0%,#1a1c16_38%,#08140f_78%)] px-4 pt-3 pb-6 text-cream"
+      className="relative flex min-h-[calc(100dvh-var(--yt-top,52px))] flex-col items-center overflow-hidden bg-[radial-gradient(ellipse_at_50%_28%,#3d2a17_0%,#1a1c16_38%,#08140f_78%)] px-4 pt-3 pb-6 text-cream"
       style={{ "--ph": "min(48dvh, 30rem)" } as React.CSSProperties}
       data-testid="phone-dial"
     >

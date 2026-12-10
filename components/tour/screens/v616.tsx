@@ -203,7 +203,7 @@ export function MomentPicksScreen({ data, update, act, props }: ScreenProps) {
   const around = joinAroundLine(moments, picks);
   const name = g?.name ?? "Uncle Joe";
   return (
-    <div className="min-h-[calc(100dvh-52px)] bg-pine-950 px-3 py-6 sm:px-6" data-testid="tour-moment-picks">
+    <div className="min-h-[calc(100dvh-var(--yt-top,52px))] bg-pine-950 px-3 py-6 sm:px-6" data-testid="tour-moment-picks">
       <div className="mx-auto max-w-2xl overflow-hidden rounded-3xl bg-cream text-pine shadow-lift ring-1 ring-white/10">
         <header className="px-6 pt-8 text-center">
           <p className="text-[11px] font-semibold tracking-[0.3em] text-berry uppercase">You&apos;re invited</p>
@@ -280,7 +280,7 @@ export function GrabBagScreen({ data, act, props }: ScreenProps) {
   const g = featuredGuest(data);
   const budget = Number(data.budget) || 30;
   return (
-    <div className="min-h-[calc(100dvh-52px)] bg-pine-950 px-3 py-6 sm:px-6" data-testid="tour-grab-bag">
+    <div className="min-h-[calc(100dvh-var(--yt-top,52px))] bg-pine-950 px-3 py-6 sm:px-6" data-testid="tour-grab-bag">
       {node}
       <div className="mx-auto max-w-2xl overflow-hidden rounded-3xl bg-cream text-pine shadow-lift ring-1 ring-white/10">
         <header className="px-6 pt-7 text-center">
@@ -353,7 +353,7 @@ export function AmazonResultsScreen({ data, act, props }: ScreenProps) {
   const [carted, setCarted] = useState(false);
   const list = EXAMPLES[kind];
   return (
-    <div className="min-h-[calc(100dvh-52px)] bg-[#eceae6] text-[#0f1111]" data-testid="tour-amazon-results">
+    <div className="min-h-[calc(100dvh-var(--yt-top,52px))] bg-[#eceae6] text-[#0f1111]" data-testid="tour-amazon-results">
       <div className="bg-[#131921] px-4 py-3 text-white">
         <div className="mx-auto flex max-w-4xl items-center gap-3">
           <span className="text-lg font-bold tracking-tight">shop</span>
@@ -495,6 +495,14 @@ export function GiftGroupsScreen({ act }: ScreenProps) {
   const { say, node } = useToast();
   const later = useLater();
   const hint = GG_TYPES.find((t) => t.id === type)?.hint;
+  // v6.17: once applied, the bar shrinks to its summary and the guest list slides up to sit under the tour bar, so the
+  // caption box never covers the Family rows (1920, 1440 and 390).
+  const wrap = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!applied) return;
+    const id = window.setTimeout(() => wrap.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 350);
+    return () => window.clearTimeout(id);
+  }, [applied]);
   const summary = applied ? "Grab bag: 4 people \u00b7 Secret Santa: 4 \u00b7 Drop in: 2" : "Grab bag: 6 people \u00b7 Secret Santa: 6";
 
   function apply() {
@@ -509,17 +517,18 @@ export function GiftGroupsScreen({ act }: ScreenProps) {
     }, 700);
   }
   const row = (name: string, groupName: string, dropIn: boolean) => (
-    <li key={name} className="border-b border-line/40 px-4 py-3 sm:px-5" data-testid="guest-row" data-group={groupName === "Family" ? "family" : "extended"}>
+    <li key={name} className={"border-b border-line/40 px-4 py-2.5 sm:px-5 " + (dropIn ? "bg-frost/[0.06]" : "")} data-testid="guest-row" data-group={groupName === "Family" ? "family" : "extended"}>
       <div className="flex min-w-0 items-start gap-3">
         <Avatar name={name} />
         <div className="min-w-0 flex-1">
-          <p className="font-semibold leading-snug text-pine">{name}</p>
-          <p className="text-xs text-muted">{groupName}</p>
-          <div className="mt-1.5 flex flex-wrap items-center gap-2">
-            <span className={"rounded-full border border-line/70 px-2.5 py-1 text-[11px] font-semibold " + (dropIn ? "bg-frost/10 text-frost" : "bg-cream-50 text-pine")}>
+          <p className="truncate leading-snug">
+            <span className="font-semibold text-pine">{name}</span> <span className="text-xs text-muted">· {groupName}</span>
+          </p>
+          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className={"rounded-full border border-line/70 px-2.5 py-0.5 text-[11px] font-semibold " + (dropIn ? "bg-frost/10 text-frost" : "bg-cream-50 text-pine")}>
               Can join: {dropIn ? "Drop in, no pressure" : "In person, online as backup"}
             </span>
-            <span className="text-[11px] text-muted">{dropIn ? "No gifts" : "Grab bag \u00b7 Secret Santa"}</span>
+            <span className="hidden text-[11px] text-muted sm:inline">{dropIn ? "No gifts" : "Grab bag \u00b7 Secret Santa"}</span>
           </div>
         </div>
       </div>
@@ -540,6 +549,7 @@ export function GiftGroupsScreen({ act }: ScreenProps) {
           <h2 className="font-display text-2xl font-semibold">Guests</h2>
           <p className="mt-1 max-w-2xl text-sm text-muted">Each guest has a private link. Nothing goes out until you click.</p>
         </section>
+        <div ref={wrap} style={{ scrollMarginTop: "calc(var(--yt-top, 74px) + 8px)" }}>
 
         {/* components/group-gifts-bar.tsx */}
         <section className="surface mt-4 p-4 sm:p-5" aria-labelledby="gifts-who-heading" data-testid="group-gifts-bar" data-tour="group-gifts-bar">
@@ -551,6 +561,13 @@ export function GiftGroupsScreen({ act }: ScreenProps) {
               {summary}
             </p>
           </div>
+          {applied && (
+            <p className="mt-1 flex items-center gap-2 text-sm text-pine" data-testid="gg-applied-note">
+              <Icon name="check" className="h-4 w-4 shrink-0 text-pine" strokeWidth={2.4} />
+              Extended family is now on Drop in, no pressure. Family stays in the gift exchange.
+            </p>
+          )}
+          {!applied && (<>
           <p className="mt-1 text-sm text-muted">
             Put a whole group in the gift exchange, or on Drop in, no pressure (video or phone, no address, no gifts). You can still change one guest at a time below.
           </p>
@@ -586,12 +603,14 @@ export function GiftGroupsScreen({ act }: ScreenProps) {
             </button>
             {hint && !applied ? <p className="w-full text-xs text-muted">{hint}</p> : null}
           </div>
+          </>)}
         </section>
 
         <div className="surface mt-4 overflow-hidden">
           <ul className="grid grid-cols-1 sm:grid-cols-2" data-testid="guest-rows">
-            {[...GG_EXTENDED.map((n) => ({ n, g: "Extended family" })), ...GG_FAMILY.map((n) => ({ n, g: "Family" }))].map((x) => row(x.n, x.g, x.g === "Extended family" && applied))}
+            {[...GG_FAMILY.map((n) => ({ n, g: "Family" })), ...GG_EXTENDED.map((n) => ({ n, g: "Extended family" }))].map((x) => row(x.n, x.g, x.g === "Extended family" && applied))}
           </ul>
+        </div>
         </div>
       </div>
     </TourHostShell>

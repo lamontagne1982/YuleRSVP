@@ -31,6 +31,8 @@ import { after } from "next/server";
 import { GuestShareLinks } from "@/components/guest-share-links";
 import { GuestTextsPanel, TextStatusChip, type GuestTextRow, type TextStatus } from "@/components/guest-texts-panel";
 import { GuestTypeSelect } from "@/components/guest-type-select";
+import { GuestFilter } from "@/components/guest-filter";
+import { filterCounts, matchesShow, parseShow } from "@/lib/guest-filter";
 import { GroupGiftsBar } from "@/components/group-gifts-bar";
 import { giftCounts, giftSummaryLine, giftsFor } from "@/lib/gift-caps";
 import { InviteGroupsPanel } from "@/components/invite-groups-panel";
@@ -148,7 +150,7 @@ type SmsOverview = {
 
 type PageProps = {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ notice?: string | string[] }>;
+  searchParams: Promise<{ notice?: string | string[]; show?: string | string[] }>;
 };
 
 export default function CardDetailPage({ params, searchParams }: PageProps) {
@@ -185,7 +187,8 @@ async function CardDetail({ params, searchParams }: PageProps) {
   const { id } = await params;
   if (!isUuid(id)) notFound();
 
-  const { notice } = await searchParams;
+  const { notice, show: showParam } = await searchParams;
+  const show = parseShow(showParam);
   const flash = typeof notice === "string" ? NOTICES[notice] : undefined;
 
   const { supabase, userId, email: hostEmail, signupName } = await requireUser();
@@ -309,6 +312,8 @@ async function CardDetail({ params, searchParams }: PageProps) {
     (contact) => !invitedContactIds.has(contact.id),
   );
   const counts = tallies(guests);
+  // v6.17: the chips above the guest list (?show=). Only this card's own guests are ever in `guests`.
+  const shownGuests = guests.filter((g) => matchesShow(g, show));
   const replied = counts.total - counts.pending;
   const whenLabel = formatPartyWhen(card.party_date, card.party_time);
   const previewUrl = guests[0] ? inviteUrl(origin, guests[0].token) : null;
@@ -980,9 +985,16 @@ async function CardDetail({ params, searchParams }: PageProps) {
             </p>
           </div>
         ) : (
+          <>
+          {guests.length > 1 && <GuestFilter counts={filterCounts(guests)} active={show} shown={shownGuests.length} />}
           <div className="surface mt-4 overflow-hidden">
+            {shownGuests.length === 0 && (
+              <p className="px-5 py-8 text-center text-sm text-muted" data-testid="guest-filter-empty">
+                No one is in this group right now. Tap <strong className="font-semibold text-pine">Everyone</strong> to see the whole list.
+              </p>
+            )}
             <ul className="divide-y divide-line/40" data-testid="guest-rows">
-              {guests.map((guest) => {
+              {shownGuests.map((guest) => {
                 const response = first(guest.responses);
                 const contact = first(guest.contacts);
                 const url = inviteUrl(origin, guest.token);
@@ -1126,6 +1138,7 @@ async function CardDetail({ params, searchParams }: PageProps) {
               })}
             </ul>
           </div>
+          </>
         )}
       </section>
 

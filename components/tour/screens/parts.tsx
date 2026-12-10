@@ -11,6 +11,29 @@ import { site } from "@/components/tour/screens/site";
  * classes here are taken from them as is. Links inside go nowhere (the player stops them).
  */
 
+/**
+ * v6.17: the gentle hint on every sign-in-like or form-like screen. The fields take anything
+ * (or nothing); nothing typed is used or sent. `button` is the name of the button the visitor taps next.
+ */
+export function WalkHint({ button = "Continue", tone = "light", className = "" }: { button?: string; tone?: "light" | "dark"; className?: string }) {
+  return (
+    <p
+      className={
+        "flex items-start gap-2 rounded-xl px-3 py-2 text-[13px] leading-snug " +
+        (tone === "dark" ? "bg-white/[0.08] text-cream/85 ring-1 ring-gold/25 " : "bg-gold/15 text-pine/85 ring-1 ring-gold/35 ") +
+        className
+      }
+      data-testid="walk-hint"
+      role="note"
+    >
+      <Icon name="smile" className={"mt-0.5 h-4 w-4 shrink-0 " + (tone === "dark" ? "text-gold-300" : "text-berry")} />
+      <span>
+        This is just the walkthrough, so type anything (or nothing) and tap <strong className="font-semibold">{button}</strong>.
+      </span>
+    </p>
+  );
+}
+
 /** components/host-shell.tsx: header with nav, page heading, footer. */
 export function TourHostShell({
   hostName,

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { CardForm } from "@/components/card-form";
-import { TourHostShell, TourToast } from "@/components/tour/screens/parts";
+import { TourHostShell, WalkHint } from "@/components/tour/screens/parts";
 import type { ScreenProps } from "@/components/tour/screens/screen-props";
 import { site } from "@/components/tour/screens/site";
 import { defaultCardForm, type CardFormValues } from "@/lib/form-state";
@@ -40,7 +40,6 @@ export function NewCardScreen({ data, update, act }: ScreenProps) {
     ss_auto_draw: true,
     ss_wishlists: true,
   }));
-  const [hint, setHint] = useState<{ text: string; n: number } | null>(null);
 
   function onClickCapture(e: React.MouseEvent) {
     if (!(e.target instanceof Element)) return;
@@ -70,13 +69,8 @@ export function NewCardScreen({ data, update, act }: ScreenProps) {
     const ids = fd
       .getAll("contact_ids")
       .filter((v): v is string => typeof v === "string");
-    if (ids.length === 0) {
-      setHint({
-        text: "For this tour, pick at least one guest.",
-        n: (hint?.n ?? 0) + 1,
-      });
-      return;
-    }
+    // v6.17: no guest picked? The walkthrough carries on with the example guests.
+    if (ids.length === 0) ids.push(...(data.guestIds.length ? data.guestIds : data.contacts.slice(0, 4).map((c) => c.id)));
     const order = data.contacts.map((c) => c.id);
     update({
       design: text("design") || data.design,
@@ -112,6 +106,7 @@ export function NewCardScreen({ data, update, act }: ScreenProps) {
       }
     >
       <div onClickCapture={onClickCapture} onSubmitCapture={onSubmitCapture}>
+        <WalkHint button="Create card" className="mb-4" />
         <CardForm
           contacts={data.contacts.map((c) => ({
             id: c.id,
@@ -133,7 +128,6 @@ export function NewCardScreen({ data, update, act }: ScreenProps) {
           ]}
         />
       </div>
-      {hint && <TourToast key={hint.n} message={hint.text} tone="error" />}
     </TourHostShell>
   );
 }

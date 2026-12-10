@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Icon } from "@/components/icons";
 import { SMS_PRIVACY_URL, SMS_TERMS_URL } from "@/lib/messaging/sms-copy";
+import { WalkHint } from "@/components/tour/screens/parts";
 import type { ScreenProps } from "@/components/tour/screens/screen-props";
 
 /**
@@ -40,7 +41,7 @@ export function TourSmsOptIn({ data, update, act }: Pick<ScreenProps, "data" | "
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (!agreed || !phone) return;
+          if (!agreed) return;
           setOn(true);
           update({ smsOptIn: true });
           act({ on: "click", target: "sms-join" });
@@ -73,10 +74,11 @@ export function TourSmsOptIn({ data, update, act }: Pick<ScreenProps, "data" | "
             Mobile number (US or Canada)
             <input id="tour-sms-phone" type="tel" placeholder="(555) 123-4567" value={phone} onChange={(e) => setPhone(e.target.value)} className="input w-full" maxLength={25} />
           </label>
-          <button type="submit" disabled={!agreed || !phone.trim()} className="btn btn-primary w-full sm:w-auto" data-tour="sms-join">
+          <button type="submit" disabled={!agreed} className="btn btn-primary w-full sm:w-auto" data-tour="sms-join">
             Join texts
           </button>
         </div>
+        <WalkHint button="Join texts" />
       </form>
     </section>
   );

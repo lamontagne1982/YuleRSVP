@@ -12,7 +12,7 @@ import { MomentCelebration, MomentCountdown, PartyLights, PartySnow, WhosIn, typ
 import { catalogIdea, ideaImage } from "@/lib/gift-catalog";
 import { addDays, monthDay } from "@/lib/gift-v2";
 import { groupTextReminder } from "@/lib/group-text";
-import { TourHostShell } from "@/components/tour/screens/parts";
+import { TourHostShell, WalkHint } from "@/components/tour/screens/parts";
 import { ScheduleSheet } from "@/components/live/schedule-sheet";
 import { clockMinutes } from "@/lib/moments";
 import { demoMoments, demoTimes } from "@/lib/tour/moments616";
@@ -102,7 +102,7 @@ export const plus = (hhmm: string, minutes: number) => {
 export function InviteFrame({ data, children, status, who }: { data: TourData; children: React.ReactNode; status?: string; who?: string }) {
   const g = who ? { name: who } : featuredGuest(data);
   return (
-    <div className="min-h-[calc(100dvh-52px)] bg-pine-950 px-4 py-8 sm:py-12">
+    <div className="min-h-[calc(100dvh-var(--yt-top,52px))] bg-pine-950 px-4 py-8 sm:py-12">
       <div className="mx-auto w-full max-w-xl overflow-hidden rounded-[1.75rem] bg-cream p-1.5 text-pine shadow-[0_40px_80px_-30px_rgb(0_0_0/0.55)] ring-1 ring-gold/50">
         <div className="overflow-hidden rounded-[1.4rem] border border-gold/45">
           <header className="bg-parchment px-6 pt-6 pb-5 text-center">
@@ -366,7 +366,7 @@ export function StoreScreen({ data, update, act }: ScreenProps) {
     later(() => act({ on: "event", target: "ordered" }), 2200);
   };
   return (
-    <div className="min-h-[calc(100dvh-52px)] bg-[#f6f7f9] text-[#1d2733]" data-testid="sample-store">
+    <div className="min-h-[calc(100dvh-var(--yt-top,52px))] bg-[#f6f7f9] text-[#1d2733]" data-testid="sample-store">
       <div className="bg-[#fff4d6] px-4 py-2 text-center text-xs font-semibold text-[#6b4e00]" data-tour="store-label">
         Example checkout · a made-up store, to show how it works. Real stores look different.
       </div>
@@ -383,6 +383,9 @@ export function StoreScreen({ data, update, act }: ScreenProps) {
           </section>
           <section className="rounded-xl bg-white p-4 ring-1 ring-[#e3e6ea]">
             <h2 className="text-base font-bold">Shipping address</h2>
+            <p className="mt-2 rounded-lg bg-[#fff4d6] px-3 py-2 text-[13px] leading-snug text-[#6b4e00]" data-testid="walk-hint" role="note">
+              This is just the walkthrough, so nothing here is real. Tap <strong>Copy</strong> beside a line above to fill its box, then <strong>Place order</strong>.
+            </p>
             <div className="mt-3 grid gap-3 sm:grid-cols-2" data-tour="store-fields">
               {STORE_FIELDS.map((f) => {
                 const v = filled.includes(f.id) ? (MAYA_SHIP[f.id] ?? "") : "";
@@ -608,7 +611,7 @@ export function LobbyScreen({ data, act }: ScreenProps) {
   const g = featuredGuest(data);
   const first = g ? shortName(g.name).replace(/^Uncle /, "") : "there";
   return (
-    <div className="min-h-[calc(100dvh-52px)] bg-pine-950 px-4 py-10 text-cream">
+    <div className="min-h-[calc(100dvh-var(--yt-top,52px))] bg-pine-950 px-4 py-10 text-cream">
       <div className="mx-auto max-w-md text-center">
         <p className="text-[11px] font-semibold tracking-[0.3em] text-gold-300 uppercase">{data.title}</p>
         <h1 className="mt-2 font-display text-3xl font-semibold">Merry Christmas, {first}</h1>
@@ -743,7 +746,7 @@ export function RoomScreen({ data, act, props, settled = true }: ScreenProps) {
   const schedNow = (clockMinutes(schedTimes.gifts) as number) + 2;
   const trackerBtn = bunny ? "🐰 Where's the Easter Bunny?" : "🎅 Where's Santa?";
   return (
-    <div className="relative min-h-[calc(100dvh-52px)] overflow-hidden bg-pine-950 text-cream" data-testid="tour-room" style={{ "--tp-w": "min(44vw,34rem)" } as React.CSSProperties}>
+    <div className="relative min-h-[calc(100dvh-var(--yt-top,52px))] overflow-hidden bg-pine-950 text-cream" data-testid="tour-room" style={{ "--tp-w": "min(44vw,34rem)" } as React.CSSProperties}>
       {node}
       {/* The celebration belongs to the gift-exchange step only (no banner over later steps). */}
       {celebrate && mode === "moment" && <MomentCelebration key={celebrate} label="Gift exchange" />}
@@ -1097,7 +1100,8 @@ export function RecipeAddScreen({ data, update, act, props }: ScreenProps) {
           <p className="mt-4 rounded-xl bg-white/[0.06] px-3 py-2 text-sm text-cream/80 ring-1 ring-white/10">Type the ingredients, then add steps one at a time. Move or delete any step, and give it a timer if it needs one.</p>
         )}
         {how === "steps" && (<>
-        <p className="mt-4 text-sm text-cream/80" data-tour="recipe-link-help">Paste the web address of any recipe page, like one from your favorite cooking site. Or paste the recipe text, or upload a PDF.</p>
+        <WalkHint tone="dark" button="Load recipe" className="mt-4" />
+        <p className="mt-3 text-sm text-cream/80" data-tour="recipe-link-help">Paste the web address of any recipe page, like one from your favorite cooking site. Or paste the recipe text, or upload a PDF.</p>
         <div className="relative mt-2 flex gap-2" data-tour="recipe-link-row">
           {pasteShown && !link && (
             <button type="button" className="yt-pop absolute -top-9 left-3 z-10 rounded-lg bg-black/85 px-3 py-1.5 text-[13px] font-semibold text-white shadow-lg" onClick={() => { setLink(RECIPE_SITE_URL); setPasteShown(false); act({ on: "click", target: "link-paste" }); }} data-tour="link-paste">

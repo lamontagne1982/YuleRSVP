@@ -6,6 +6,9 @@ import { createClient } from "@/lib/supabase/server";
 function GuestActions() {
   return (
     <>
+      <Link href="/tour" className="btn btn-sm btn-ghost-light hidden sm:inline-flex" data-testid="nav-tour">
+        Take a little tour
+      </Link>
       <Link href="/login" className="btn btn-sm btn-ghost-light">
         Sign in
       </Link>

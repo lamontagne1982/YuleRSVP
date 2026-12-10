@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { LogoMark } from "@/components/logo";
+import { ShareDemoButton, WALKTHROUGH } from "@/components/tour/share-demo";
 
 /** v6.13 the brand line (REVIEW-v6.13.md lists the options). */
 export const SLOGAN = "Invite. Gift. Gather.";
@@ -28,7 +30,7 @@ const RAYS = Array.from({ length: 14 }, (_, i) => ({ a: (360 / 14) * i + (i % 2)
  *   Gather." and the sub-line, held for about five seconds, ending on Replay / Done. Skip is there the whole time.
  * Reduced motion: no animation; everything is simply shown, with the choices right away.
  */
-export function BrandCard({ mode, onDone, onReplay, onChime }: { mode: "intro" | "outro"; onDone: () => void; onReplay?: () => void; onChime?: () => void }) {
+export function BrandCard({ mode, onDone, onReplay, onChime, signedIn = true, share }: { mode: "intro" | "outro"; onDone: () => void; onReplay?: () => void; onChime?: () => void; signedIn?: boolean; share?: { slug: string; title: string } }) {
   const done = useRef(onDone);
   const chime = useRef(onChime);
   useEffect(() => {
@@ -113,15 +115,31 @@ export function BrandCard({ mode, onDone, onReplay, onChime }: { mode: "intro" |
           </span>
         ))}
       </p>
-      <p className="yt-brand-sub relative mt-3 max-w-md text-sm text-cream/80 sm:text-lg">{outro ? SLOGAN_SUB : "A guided tour"}</p>
+      <p className="yt-brand-sub relative mt-3 max-w-md text-sm text-cream/80 sm:text-lg">{outro ? SLOGAN_SUB : WALKTHROUGH.openerShort}</p>
       {outro && (
         <div className={"relative mt-9 flex min-h-11 items-center justify-center gap-3 transition-opacity duration-700 " + (choices ? "opacity-100" : "pointer-events-none opacity-0")} data-testid="brand-choices" aria-hidden={!choices}>
           <button type="button" className="btn btn-outline-light" onClick={() => (onReplay ? onReplay() : done.current())} tabIndex={choices ? 0 : -1} data-testid="brand-replay">
             Replay the tour
           </button>
-          <button type="button" className="btn btn-gold" onClick={() => done.current()} tabIndex={choices ? 0 : -1} data-testid="brand-done">
-            Done
-          </button>
+          {signedIn ? (
+            <button type="button" className="btn btn-gold" onClick={() => done.current()} tabIndex={choices ? 0 : -1} data-testid="brand-done">
+              Done
+            </button>
+          ) : (
+            <Link href="/login?mode=signup" className="btn btn-gold" tabIndex={choices ? 0 : -1} data-testid="brand-free-card">
+              Make your free card
+            </Link>
+          )}
+        </div>
+      )}
+      {outro && share && (
+        <div className={"relative mt-4 flex items-center justify-center gap-2 transition-opacity duration-700 " + (choices ? "opacity-100" : "pointer-events-none opacity-0")} aria-hidden={!choices}>
+          <ShareDemoButton slug={share.slug} title={share.title} testId="brand-share" />
+          {!signedIn && (
+            <button type="button" className="btn btn-sm btn-ghost-light" onClick={() => done.current()} tabIndex={choices ? 0 : -1} data-testid="brand-done">
+              Back to the tour
+            </button>
+          )}
         </div>
       )}
       <button type="button" className="absolute right-4 bottom-4 rounded-full px-3 py-1.5 text-xs font-semibold text-cream/60 hover:bg-white/10 hover:text-cream" onClick={(e) => { e.stopPropagation(); done.current(); }} data-testid="brand-skip">

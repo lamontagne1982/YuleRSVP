@@ -282,3 +282,29 @@ A browser walk of both paths at 1920, 1440, 1280 and 390 wide lives outside the 
   - The other refreshers are unchanged: create-card, guest-groups, invite, gift-exchange, shop, check-in, video-party, join-by-phone, cook-together, online-cooking-party, easter-bunny.
 - The Messages screen takes `props.previewHint` to show the new preview wording.
 - The refresher is not added to the main walkthrough, so the main story stays short.
+
+
+## v6.17 changes: public demos
+
+- **Public addresses.** Every demo has its own link that needs no sign-in and makes no database call:
+  - `/tour`: the gallery (a card for the whole walkthrough and for each of the 14 refreshers, with a scene picture, a warm title, one line and the length).
+  - `/tour/full`: the whole walkthrough. `/tour/<refresher id>`: a refresher (create-card, guest-groups, invite, moment-times, gift-groups, gift-exchange, shop, grab-bag, check-in, video-party, join-by-phone, cook-together, online-cooking-party, easter-bunny).
+  - Old addresses keep working: `/tour/send-an-invitation` is the whole walkthrough; `/tour/send-an-invitation?part=<id>` forwards to `/tour/<id>` (a redirect in `next.config.ts`).
+  - All of it comes from `lib/tour/public-demos.ts` (titles, one-liners, scene, length). To add a refresher, add its row there.
+  - `proxy.ts` skips `/tour` and everything under it (no session refresh, so no Supabase call). `components/tour/use-signed-in.ts` only looks for the Auth cookie, to choose the ending's wording.
+  - The in-app **Demo** nav item and `/demo` are unchanged.
+- **Where it is linked.** The landing hero's second button is **Take a little tour**; the signed-out header has the same link (640 px and wider).
+- **Link previews.** Each address has its own og:title ("Join the party by phone · YuleRSVP"), og:description ("A 1-minute walkthrough: …"), `twitter:card = summary_large_image`, and a 1200 x 630 picture from `app/tour/[slug]/opengraph-image.tsx` (the gallery has `app/tour/opengraph-image.tsx`).
+  The scenes (flip phone, plunger gift, Santa globe, …) are plain SVG in `lib/tour/og-art.tsx`; helpers there are called as functions, because satori accepts only plain elements inside an `<svg>`. The picture code reads nothing but `public-demos.ts`, and uses no emoji (satori would fetch one from the network).
+  The origin in the tags is `NEXT_PUBLIC_SITE_URL` (else https://www.yulersvp.com).
+- **It says it's a walkthrough.**
+  - Opener on every title page: "Take a little walk through a YuleRSVP party. Tap along. Nothing here is real, and nothing gets sent." Its first sentence is the line under the logo on the branded intro.
+  - Badge: "Just a walkthrough · tap anything", a 22 px row inside the bar. The bar is now 74 px (`BAR_PX` in `tour-player.tsx`); screens that filled the page height now use `calc(100dvh - var(--yt-top, 52px))`.
+  - Wording options: REVIEW-v6.17.md.
+- **Form hints.** `WalkHint` (`screens/parts.tsx`): "This is just the walkthrough, so type anything (or nothing) and tap <button>." on sign-in, the phone-or-email confirm, the new-card form, the text opt-in, the guest's reply, the new-group panel and the recipe loader; the store checkout has its own copy-and-paste version.
+  Those screens now accept anything: sign-in with empty boxes, the confirm with nothing typed, a new card with no guest ticked (the example guests carry on), the text opt-in with no number.
+- **Ending.** Signed out: **Replay the tour** and **Make your free card** (to `/login?mode=signup`), plus **Share this** and a quiet **Back to the tour**. Signed in: Replay / Done as before. The end panel offers the same.
+- **Share this** (`components/tour/share-demo.tsx`): copies the demo's own link ("Link copied"); on a touch screen with the Web Share API it opens the share sheet instead. It is on the title page, the ending and the end panel.
+- **Gift-groups fix.** After **Apply to the group** the bar collapses to its summary and the guest list scrolls up under the tour bar, so all six rows (Family and Extended family) sit between the bar and the caption box at 1920, 1440 and 390. Rows are one line shorter; Family is listed first.
+- **Walker.** `smoke/shots/tour617.js` (public addresses, opener, badge, hints, free-card ending, gift-groups rows, no Supabase request), `gallery617.js` (gallery at three sizes, landing hero, Share, every address), `og617.js` (every route's tags and picture), `v617-entry.ts` (unit, 77 checks). `SIGNED_IN=1` walks the signed-in ending.
+- **Guest-list filter (not a tour step).** The host's card page has filter chips (`components/guest-filter.tsx`, logic in `lib/guest-filter.ts`, ?show= in the address). The walkthrough's host card page shows the guest list only before replies, and later steps change person (guest, host, guest), so a step about filtering would break the "Your path" thread. It can become a short refresher later; the walkthrough's card page would need the same chips (`screens/card-page.tsx`).

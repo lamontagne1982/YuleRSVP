@@ -10,6 +10,8 @@ import { HighlightLayer } from "@/components/tour/highlight-layer";
 import { SCREEN_BG, SCREENS } from "@/components/tour/screens";
 import { useNarrator } from "@/components/tour/use-narrator";
 import { BrandCard } from "@/components/tour/brand";
+import { ShareDemoButton, WALKTHROUGH } from "@/components/tour/share-demo";
+import { useSignedIn } from "@/components/tour/use-signed-in";
 import { savedTrack, TourMusic, TRACKS, type TrackId } from "@/components/tour/music";
 import { featuredGuest } from "@/lib/tour/helpers";
 import { tourBySlug } from "@/lib/tour/tours";
@@ -27,7 +29,9 @@ import {
 import "./tour.css";
 
 /** Height of the tour's own top bar (whose screen, where, controls). */
-const BAR_PX = 52;
+/** The bar is two rows: the controls (52) and, under them, the quiet "Just a walkthrough" badge (v6.17). */
+const BAR_ROW = 52;
+const BAR_PX = 74;
 /** Pause between a screen settling and its line starting. */
 const SPEAK_DELAY_MS = 400;
 
@@ -68,13 +72,17 @@ function reduceMotion() {
  * scrolls, taps or explores. Only Back, Skip ahead, Start over, the sound switch and
  * the next step's line stop it.
  */
-export function TourPlayer({ slug, part: partId = null }: { slug: string; part?: string | null }) {
+export function TourPlayer({ slug, part: partId = null, demoSlug, demoTitle }: { slug: string; part?: string | null; demoSlug?: string; demoTitle?: string }) {
   const found = tourBySlug(slug);
   if (!found) throw new Error(`Unknown tour: ${slug}`);
   const tour = found;
   // v6.11: a refresher (?part=) plays a slice of the main story, or its own steps.
   const part: TourPart | null = (partId && tour.parts?.find((p) => p.id === partId)) || null;
   const steps = partSteps(tour.steps, part);
+  // v6.17: the public address of this demo (/tour/full or /tour/<refresher>), the signed-in hint for the ending.
+  const publicSlug = demoSlug ?? partId ?? "full";
+  const signedIn = useSignedIn();
+  const share = { slug: publicSlug, title: demoTitle ?? (part ? part.title : tour.title) };
 
   const [phase, setPhase] = useState<Phase>("intro");
   const [index, setIndex] = useState(0);
@@ -479,7 +487,7 @@ export function TourPlayer({ slug, part: partId = null }: { slug: string; part?:
     return (
       <div className="relative flex min-h-[100dvh] flex-col overflow-hidden bg-pine-950 text-cream">
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(45,92,69,0.5),transparent_60%),radial-gradient(ellipse_at_bottom_right,rgba(122,31,31,0.28),transparent_55%)]" />
-        {brand && <BrandCard key={brand} mode={brand} onDone={afterBrand} onReplay={restart} onChime={() => music.current?.sparkle(muted)} />}
+        {brand && <BrandCard key={brand} mode={brand} onDone={afterBrand} onReplay={restart} onChime={() => music.current?.sparkle(muted)} signedIn={signedIn} share={share} />}
         <header className="relative z-10 flex items-center justify-between gap-3 px-4 py-4 sm:px-6">
           <Link href="/" aria-label="YuleRSVP home">
             <LogoMark className="h-9 w-9" />
@@ -493,6 +501,7 @@ export function TourPlayer({ slug, part: partId = null }: { slug: string; part?:
           summary={part ? "This refresher shows " + part.kind.charAt(0).toLowerCase() + part.kind.slice(1) + ". " + (part.steps ? part.steps.length : steps.length) + " short steps." : tour.summary}
           length={part ? "About a minute" : tour.length}
           onStart={start}
+          share={share}
         />
       </div>
     );
@@ -512,7 +521,7 @@ export function TourPlayer({ slug, part: partId = null }: { slug: string; part?:
         } as CSSProperties
       }
     >
-      {brand && <BrandCard key={brand} mode={brand} onDone={afterBrand} onReplay={restart} onChime={() => music.current?.sparkle(muted)} />}
+      {brand && <BrandCard key={brand} mode={brand} onDone={afterBrand} onReplay={restart} onChime={() => music.current?.sparkle(muted)} signedIn={signedIn} share={share} />}
       <TourBar
         side={side}
         name={
@@ -697,9 +706,15 @@ export function TourPlayer({ slug, part: partId = null }: { slug: string; part?:
                 That&apos;s how to {part.title.charAt(0).toLowerCase() + part.title.slice(1)}.
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
-                <Link href={`/tour/${tour.slug}`} className="btn btn-gold btn-sm" data-testid="watch-whole" data-tour-exit="">
+                {!signedIn && (
+                  <Link href="/login?mode=signup" className="btn btn-gold btn-sm" data-testid="done-free-card" data-tour-exit="">
+                    Make your free card
+                    <Icon name="arrowRight" className="h-3.5 w-3.5" />
+                  </Link>
+                )}
+                <Link href="/tour/full" className={"btn btn-sm " + (signedIn ? "btn-gold" : "btn-outline-light")} data-testid="watch-whole" data-tour-exit="">
                   Watch the whole walkthrough
-                  <Icon name="arrowRight" className="h-3.5 w-3.5" />
+                  {signedIn && <Icon name="arrowRight" className="h-3.5 w-3.5" />}
                 </Link>
                 <Link href="/tour#refreshers" className="btn btn-sm btn-outline-light" data-testid="back-to-list" data-tour-exit="">
                   Back to the list
@@ -707,6 +722,7 @@ export function TourPlayer({ slug, part: partId = null }: { slug: string; part?:
                 <button type="button" onClick={restart} className="btn btn-sm btn-ghost-light">
                   Watch again
                 </button>
+                <ShareDemoButton slug={share.slug} title={share.title} testId="done-share" />
               </div>
             </div>
           ) : phase === "done" ? (
@@ -724,7 +740,7 @@ export function TourPlayer({ slug, part: partId = null }: { slug: string; part?:
                   <ul className="mt-1.5 flex flex-wrap gap-1.5">
                     {tour.parts.map((p) => (
                       <li key={p.id}>
-                        <a href={`/tour/${tour.slug}?part=${p.id}`} data-tour-exit="" className="inline-flex rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-cream ring-1 ring-white/15 hover:bg-white/20">
+                        <a href={`/tour/${p.id}`} data-tour-exit="" className="inline-flex rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-cream ring-1 ring-white/15 hover:bg-white/20">
                           {p.title}
                         </a>
                       </li>
@@ -733,10 +749,17 @@ export function TourPlayer({ slug, part: partId = null }: { slug: string; part?:
                 </div>
               )}
               <div className="mt-3 flex flex-wrap gap-2">
-                <Link href="/login" className="btn btn-gold btn-sm">
-                  Try it for real
-                  <Icon name="arrowRight" className="h-3.5 w-3.5" />
-                </Link>
+                {signedIn ? (
+                  <Link href="/login" className="btn btn-gold btn-sm">
+                    Try it for real
+                    <Icon name="arrowRight" className="h-3.5 w-3.5" />
+                  </Link>
+                ) : (
+                  <Link href="/login?mode=signup" className="btn btn-gold btn-sm" data-testid="done-free-card" data-tour-exit="">
+                    Make your free card
+                    <Icon name="arrowRight" className="h-3.5 w-3.5" />
+                  </Link>
+                )}
                 <button
                   type="button"
                   onClick={restart}
@@ -747,6 +770,7 @@ export function TourPlayer({ slug, part: partId = null }: { slug: string; part?:
                 <Link href="/tour" className="btn btn-sm btn-ghost-light">
                   All tours
                 </Link>
+                <ShareDemoButton slug={share.slug} title={share.title} testId="done-share" />
               </div>
             </div>
           ) : (
@@ -876,6 +900,7 @@ function TourBar({
   const guest = side === "guest";
   return (
     <header className="yt-bar" style={{ height: BAR_PX }}>
+      <div className="yt-bar-row" style={{ height: BAR_ROW }}>
       <Link href="/tour" aria-label="All tours" className="shrink-0">
         <LogoMark className="h-8 w-8" />
       </Link>
@@ -970,6 +995,10 @@ function TourBar({
           </span>
         </button>
       </div>
+      </div>
+      <p className="yt-badge" data-testid="walkthrough-badge">
+        <span aria-hidden="true">✦</span> {WALKTHROUGH.badge}
+      </p>
     </header>
   );
 }
@@ -979,11 +1008,13 @@ function Intro({
   summary,
   length,
   onStart,
+  share,
 }: {
   title: string;
   summary: string;
   length: string;
   onStart: (sound: boolean) => void;
+  share: { slug: string; title: string };
 }) {
   return (
     <main className="relative flex flex-1 items-center justify-center px-4 pb-16">
@@ -991,13 +1022,16 @@ function Intro({
       <div className="relative w-full max-w-lg text-center motion-safe:animate-rise-in">
         <p className="inline-flex items-center gap-2 rounded-full border border-gold/30 bg-white/5 px-3 py-1 text-xs font-semibold tracking-wide text-gold-300">
           <Icon name="play" className="h-3 w-3" />
-          Guided tour · {length}
+          A little walkthrough · {length}
         </p>
         <h1 className="mt-5 font-display text-4xl leading-tight font-semibold tracking-tight sm:text-5xl">
           {title}
         </h1>
         <p className="mx-auto mt-4 max-w-md text-base leading-relaxed text-cream/75 sm:text-lg">
           {summary}
+        </p>
+        <p className="mx-auto mt-5 max-w-md rounded-2xl bg-white/[0.07] px-4 py-3 font-display text-lg leading-snug text-gold-300 ring-1 ring-gold/25" data-testid="walkthrough-opener">
+          {WALKTHROUGH.opener}
         </p>
         <div className="mt-8 flex flex-col items-center gap-3">
           <button
@@ -1018,7 +1052,10 @@ function Intro({
             Start without sound
           </button>
         </div>
-        <p className="mt-8 text-xs text-cream/50">
+        <div className="mt-6 flex justify-center">
+          <ShareDemoButton slug={share.slug} title={share.title} testId="intro-share" />
+        </div>
+        <p className="mt-6 text-xs text-cream/50">
           Every line is also shown on screen. You can use your own details;
           nothing is sent or saved.
         </p>
