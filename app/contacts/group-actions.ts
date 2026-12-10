@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { cleanGroupName } from "@/lib/contact-groups";
+import { cleanNewPeople } from "@/lib/contact-people";
 import { friendlyDbError } from "@/lib/db-error";
 import type { ActionResult } from "@/lib/form-state";
 import { formString, isUuid } from "@/lib/validation";
@@ -28,17 +29,34 @@ export async function createContactGroup(_prev: ActionResult, formData: FormData
   const { supabase, userId } = await requireUser();
   const fields = groupFields(formData);
   if (!fields.name) return fail("Give the group a name, like Family or Work.");
+  // v6.15: brand-new people typed right in the New group form become contacts first.
+  const typed = cleanNewPeople(formData.getAll("new_name").map(String), formData.getAll("new_email").map(String), formData.getAll("new_phone").map(String));
+  if (typed.error) return fail(typed.error);
   const { data, error } = await supabase.from("contact_groups").insert({ ...fields, owner_id: userId }).select("id").single();
   if (error) {
     if (error.code === "23505") return fail(`You already have a group called “${fields.name}”.`);
     return fail(friendlyDbError(error, "Could not save the group. Please try again."));
   }
-  const ids = formData.getAll("contact_ids").filter(isUuid);
-  if (ids.length > 0) {
-    await supabase.from("contact_group_members").insert(ids.map((contact_id) => ({ group_id: data.id, contact_id })));
+  const ids = new Set(formData.getAll("contact_ids").filter(isUuid));
+  for (const person of typed.people) {
+    // Someone you already have (same email) is reused, not duplicated.
+    if (person.email) {
+      const { data: same } = await supabase.from("contacts").select("id").ilike("email", person.email.replace(/[\\%_]/g, "\\$&")).maybeSingle();
+      if (same) {
+        ids.add(same.id);
+        continue;
+      }
+    }
+    const { data: made } = await supabase.from("contacts").insert({ owner_id: userId, name: person.name, email: person.email || null, phone: person.phone || null }).select("id").single();
+    if (made) ids.add(made.id);
+  }
+  if (ids.size > 0) {
+    await supabase.from("contact_group_members").insert([...ids].map((contact_id) => ({ group_id: data.id, contact_id })));
   }
   refresh();
-  return ok(`“${fields.name}” group made.`);
+  revalidatePath("/", "layout");
+  const n = ids.size;
+  return ok(n > 0 ? "“" + fields.name + "” made with " + n + (n === 1 ? " person." : " people.") : "“" + fields.name + "” made. Add people to it from your list.");
 }
 
 export async function updateContactGroup(_prev: ActionResult, formData: FormData): Promise<ActionResult> {

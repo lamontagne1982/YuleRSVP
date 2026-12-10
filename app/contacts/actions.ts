@@ -7,6 +7,7 @@ import {
   type ContactFormState,
   type DeleteContactState,
 } from "@/lib/form-state";
+import { parseDeletedContact, type DeletedContact } from "@/lib/contact-people";
 import { first } from "@/lib/rsvp";
 import { EMAIL_RE, formString, isUuid } from "@/lib/validation";
 
@@ -86,6 +87,14 @@ export async function deleteContact(
     return { error: "That contact could not be found." };
   }
 
+  // v6.15: remember who they are and which groups they were in, so the Undo toast can put them back.
+  // (A contact on a guest list can't be deleted at all, so an undo never has invitations to restore.)
+  const { data: row } = await supabase.from("contacts").select("id, name, email, phone").eq("id", contactId).maybeSingle();
+  const { data: memberships } = await supabase.from("contact_group_members").select("group_id").eq("contact_id", contactId);
+  const undo: DeletedContact | null = row
+    ? { id: row.id, name: row.name, email: row.email, phone: row.phone, groupIds: ((memberships ?? []) as { group_id: string }[]).map((m) => m.group_id) }
+    : null;
+
   const { error } = await supabase.from("contacts").delete().eq("id", contactId);
 
   if (error) {
@@ -118,6 +127,29 @@ export async function deleteContact(
     return { error: "Could not delete that contact. Please try again." };
   }
 
+  revalidatePath("/", "layout");
+  return { error: null, undo };
+}
+
+/** v6.15: the Undo toast after Delete. Puts the contact back (same id) and into the groups they were in. */
+export async function undoDeleteContact(snapshot: unknown): Promise<{ error: string | null }> {
+  const { supabase, userId } = await requireUser();
+  const c = parseDeletedContact(snapshot);
+  if (!c) return { error: "That contact could not be restored." };
+  const { error } = await supabase.from("contacts").insert({ id: c.id, owner_id: userId, name: c.name, email: c.email, phone: c.phone });
+  if (error) {
+    if (error.code === "23505") return { error: "That person is already back in your contacts." };
+    console.error("undoDeleteContact", error);
+    return { error: "Could not undo that. Please add them again." };
+  }
+  if (c.groupIds.length > 0) {
+    // Only groups that still exist (and are yours: row security) come back.
+    const { data: groups } = await supabase.from("contact_groups").select("id").in("id", c.groupIds);
+    const ids = ((groups ?? []) as { id: string }[]).map((g) => g.id);
+    if (ids.length > 0) {
+      await supabase.from("contact_group_members").insert(ids.map((group_id) => ({ group_id, contact_id: c.id })));
+    }
+  }
   revalidatePath("/", "layout");
   return { error: null };
 }

@@ -8,10 +8,18 @@ import { safeTimeZone } from "@/lib/party-time";
  */
 export const DIALIN_VOICE = "Polly.Joanna-Neural";
 
+/** v6.15: how long the line waits for the code (seconds), and how many tries a caller gets. */
+export const GATHER_TIMEOUT_SECONDS = 20;
+export const MAX_CODE_TRIES = 3;
+export const MAX_SILENCES = 2;
+
 export const DIALIN_PROMPTS = {
   welcome:
     "Hi, and welcome to Yule R.S.V.P., where family gets together for the holidays. Please enter your seven digit party code, then press pound.",
-  noCode: "We didn't hear a code. No problem, please check your invitation and call us again. Goodbye.",
+  /** After the first stretch of silence (v6.15): a kind second chance. */
+  takeYourTime: "Take your time. Please enter the seven digit party code from your invitation, then press pound.",
+  /** After the second silence: a gentle goodbye. */
+  quietBye: "I'm not hearing a code, so I'll let you go for now. Whenever you're ready, call us back with the code from your invitation. Goodbye!",
   wrongCode: "Hmm, that code didn't match a party.",
   tryAgain: "Please enter the seven digit code again, then press pound.",
   wrongCodeBye: "Please check the code on your invitation and call us again. Goodbye.",
@@ -123,4 +131,41 @@ export async function decideAdmission(opts: {
     live = null;
   }
   return live === true ? "connect" : "not_yet";
+}
+
+
+/* ---------- v6.15: the call's retry rules ---------- */
+
+export type IvrAction =
+  | { action: "welcome" }
+  /** Silence once: ask again, kindly. Same try number (silence never uses up a wrong-code try). */
+  | { action: "reprompt"; tryNo: number; silences: number }
+  /** Silence twice: a gentle goodbye. */
+  | { action: "bye_quiet" }
+  /** A 7-digit code to look up. */
+  | { action: "lookup"; tryNo: number }
+  /** Not a 7-digit code, or not a party: ask again (next try number), or say goodbye after MAX_CODE_TRIES. */
+  | { action: "retry"; tryNo: number }
+  | { action: "bye_wrong" };
+
+/**
+ * What the next request means. Twilio calls the webhook (1) when the call starts (no try),
+ * (2) when digits were entered (try = which attempt this was), and (3) when the Gather timed out with
+ * nothing entered (quiet=1, silences = how many quiet stretches so far, including this one).
+ * Silences and wrong codes are counted separately, so being slow never costs a wrong-code try.
+ */
+export function nextIvrAction(opts: { tryNo: number; quiet: boolean; silences: number; digits: string }): IvrAction {
+  const tryNo = Number.isFinite(opts.tryNo) && opts.tryNo >= 1 ? Math.floor(opts.tryNo) : 0;
+  if (opts.quiet) {
+    if (opts.silences >= MAX_SILENCES) return { action: "bye_quiet" };
+    return { action: "reprompt", tryNo: Math.max(1, tryNo), silences: Math.max(1, opts.silences) };
+  }
+  if (!tryNo) return { action: "welcome" };
+  if (/^[0-9]{7}$/.test(opts.digits)) return { action: "lookup", tryNo };
+  return wrongCodeAction(tryNo);
+}
+
+/** A wrong code (bad format or no such party) on try number tryNo. */
+export function wrongCodeAction(tryNo: number): IvrAction {
+  return tryNo < MAX_CODE_TRIES ? { action: "retry", tryNo: tryNo + 1 } : { action: "bye_wrong" };
 }

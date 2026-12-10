@@ -4,15 +4,17 @@ import { useEffect, useState } from "react";
 import { Icon } from "@/components/icons";
 
 type Tone = "success" | "error" | "info";
-type ToastItem = { id: number; message: string; tone: Tone };
+/** v6.15: an optional button ("Undo") and how long the toast stays. */
+export type ToastOptions = { action?: { label: string; onClick: () => void | Promise<void> }; ms?: number };
+type ToastItem = { id: number; message: string; tone: Tone; action?: ToastOptions["action"]; ms: number };
 
 const EVENT = "yulersvp:toast";
 
 /** Show a short confirmation. Call from client components only. */
-export function toast(message: string, tone: Tone = "success") {
+export function toast(message: string, tone: Tone = "success", options: ToastOptions = {}) {
   window.dispatchEvent(
-    new CustomEvent<{ message: string; tone: Tone }>(EVENT, {
-      detail: { message, tone },
+    new CustomEvent<{ message: string; tone: Tone } & ToastOptions>(EVENT, {
+      detail: { message, tone, ...options },
     }),
   );
 }
@@ -24,12 +26,13 @@ export function Toaster() {
   useEffect(() => {
     let next = 1;
     function onToast(event: Event) {
-      const { message, tone } = (event as CustomEvent<{ message: string; tone: Tone }>).detail;
+      const { message, tone, action, ms } = (event as CustomEvent<{ message: string; tone: Tone } & ToastOptions>).detail;
       const id = next++;
-      setItems((list) => [...list.slice(-2), { id, message, tone }]);
+      const stay = ms ?? 3800;
+      setItems((list) => [...list.slice(-2), { id, message, tone, action, ms: stay }]);
       window.setTimeout(() => {
         setItems((list) => list.filter((item) => item.id !== id));
-      }, 3800);
+      }, stay);
     }
     window.addEventListener(EVENT, onToast);
     return () => window.removeEventListener(EVENT, onToast);
@@ -64,6 +67,19 @@ export function Toaster() {
             />
           </span>
           {item.message}
+          {item.action && (
+            <button
+              type="button"
+              data-testid="toast-action"
+              className="ml-1 rounded-full bg-gold px-3 py-1 text-xs font-semibold text-pine-950 hover:bg-gold-300"
+              onClick={async () => {
+                setItems((list) => list.filter((x) => x.id !== item.id));
+                await item.action?.onClick();
+              }}
+            >
+              {item.action.label}
+            </button>
+          )}
         </div>
       ))}
     </div>

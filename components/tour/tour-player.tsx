@@ -192,7 +192,6 @@ export function TourPlayer({ slug, part: partId = null }: { slug: string; part?:
     };
     if (next >= steps.length) {
       setPhase("done");
-      setBrand("outro");
       setIndex(steps.length);
     } else {
       setPhase("running");
@@ -384,17 +383,16 @@ export function TourPlayer({ slug, part: partId = null }: { slug: string; part?:
     if (was === "intro") goTo(0, "fwd");
   }
 
-  // v6.13: the close. The chime waits for any line still being spoken, so it never talks over the voice.
+  // v6.15: the sparkle close starts once the last line has finished (it never cuts the voice), and always plays.
   useEffect(() => {
     if (phase !== "done") return;
     let tries = 0;
     const id = window.setInterval(() => {
-      if (voice.current.speaking && tries++ < 30) return;
+      if (voice.current.speaking && tries++ < 40) return;
       window.clearInterval(id);
-      music.current?.sparkle(muted);
+      setBrand("outro");
     }, 150);
     return () => window.clearInterval(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per finish
   }, [phase]);
 
   /** v6.11 chapters: jump to a chapter's first step, from the ready-made state a refresher there would use. */
@@ -481,7 +479,7 @@ export function TourPlayer({ slug, part: partId = null }: { slug: string; part?:
     return (
       <div className="relative flex min-h-[100dvh] flex-col overflow-hidden bg-pine-950 text-cream">
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(45,92,69,0.5),transparent_60%),radial-gradient(ellipse_at_bottom_right,rgba(122,31,31,0.28),transparent_55%)]" />
-        {brand && <BrandCard key={brand} mode={brand} onDone={afterBrand} />}
+        {brand && <BrandCard key={brand} mode={brand} onDone={afterBrand} onReplay={restart} onChime={() => music.current?.sparkle(muted)} />}
         <header className="relative z-10 flex items-center justify-between gap-3 px-4 py-4 sm:px-6">
           <Link href="/" aria-label="YuleRSVP home">
             <LogoMark className="h-9 w-9" />
@@ -514,7 +512,7 @@ export function TourPlayer({ slug, part: partId = null }: { slug: string; part?:
         } as CSSProperties
       }
     >
-      {brand && <BrandCard key={brand} mode={brand} onDone={afterBrand} />}
+      {brand && <BrandCard key={brand} mode={brand} onDone={afterBrand} onReplay={restart} onChime={() => music.current?.sparkle(muted)} />}
       <TourBar
         side={side}
         name={
@@ -806,7 +804,7 @@ export function TourPlayer({ slug, part: partId = null }: { slug: string; part?:
                         )}
                         {o.label}
                       </span>
-                      {o.detail && <span className="text-[11px] font-normal leading-snug opacity-80">{o.detail}</span>}
+                      {o.detail && <span className="hidden text-[11px] font-normal leading-snug opacity-80 sm:block">{o.detail}</span>}
                     </button>
                   ))}
                 </div>

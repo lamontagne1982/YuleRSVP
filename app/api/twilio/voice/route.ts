@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { dialinConfig } from "@/lib/dialin";
 import { liveRoomName, roomHasPeople } from "@/lib/live";
-import { DIALIN_PROMPTS as P, DIALIN_VOICE, decideAdmission, notYetMessage, promptSsml } from "@/lib/dialin-prompts";
+import { DIALIN_PROMPTS as P, DIALIN_VOICE, GATHER_TIMEOUT_SECONDS, decideAdmission, nextIvrAction, notYetMessage, promptSsml, wrongCodeAction } from "@/lib/dialin-prompts";
 import { validTwilioSignature } from "@/lib/messaging/providers";
 import { opensMinutes, partyWindow } from "@/lib/party-time";
 import { createJobClient } from "@/lib/supabase/job";
@@ -39,13 +39,17 @@ function signedUrl(request: NextRequest): string {
   return proto + "://" + host + url.pathname + url.search;
 }
 
-function gather(tryNo: number, prompt: string) {
+/**
+ * Ask for the code. Digits come back to ?try=<this attempt>&s=<silences so far>. If nothing is typed within the
+ * timeout, Twilio carries on to the Redirect, which comes back as a "quiet" request (see nextIvrAction).
+ */
+function gather(tryNo: number, silences: number, prompt: string) {
+  const base = "/api/twilio/voice?try=" + tryNo;
   return (
-    '<Gather input="dtmf" numDigits="7" finishOnKey="#" timeout="12" action="/api/twilio/voice?try=' + tryNo + '" method="POST">' +
+    '<Gather input="dtmf" numDigits="7" finishOnKey="#" timeout="' + GATHER_TIMEOUT_SECONDS + '" action="' + base + "&amp;s=" + silences + '" method="POST">' +
     say(prompt) +
     "</Gather>" +
-    say(P.noCode) +
-    "<Hangup/>"
+    '<Redirect method="POST">' + base + "&amp;s=" + (silences + 1) + "&amp;q=1</Redirect>"
   );
 }
 
@@ -74,18 +78,26 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid signature" }, { status: 403 });
   }
 
-  const tryNo = Number(new URL(request.url).searchParams.get("try") ?? "0");
+  const query = new URL(request.url).searchParams;
   const digits = (params.Digits ?? "").replace(/\D/g, "");
-  if (!tryNo || tryNo < 1) {
-    return twiml(gather(1, P.welcome));
-  }
-
-  const again = (why: string) =>
-    tryNo < 2
-      ? twiml(gather(2, why + " " + P.tryAgain))
+  const step = nextIvrAction({
+    tryNo: Number(query.get("try") ?? "0"),
+    quiet: query.get("q") === "1",
+    silences: Number(query.get("s") ?? "0") || 0,
+    digits,
+  });
+  if (step.action === "welcome") return twiml(gather(1, 0, P.welcome));
+  if (step.action === "reprompt") return twiml(gather(step.tryNo, step.silences, P.takeYourTime));
+  if (step.action === "bye_quiet") return twiml(say(P.quietBye) + "<Hangup/>");
+  const tryNo = Math.max(1, Math.floor(Number(query.get("try") ?? "1")) || 1);
+  const silences = Math.max(0, Number(query.get("s") ?? "0") || 0);
+  const again = (why: string) => {
+    const next = wrongCodeAction(tryNo);
+    return next.action === "retry"
+      ? twiml(gather(next.tryNo, silences, why + " " + P.tryAgain))
       : twiml(say(why + " " + P.wrongCodeBye) + "<Hangup/>");
-
-  if (!/^[0-9]{7}$/.test(digits)) return again(P.wrongCode);
+  };
+  if (step.action !== "lookup") return again(P.wrongCode);
 
   const { data, error } = await createJobClient().rpc("dialin_lookup", { p_secret: process.env.CRON_SECRET, p_code: digits });
   if (error) {

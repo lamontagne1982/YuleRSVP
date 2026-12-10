@@ -35,6 +35,7 @@ import { SHARED_TOPIC, type SharedItem } from "@/lib/shared-items";
 import { RoomStage, TileView, type ModerateAction } from "./tile";
 import type { BreakoutPublic } from "@/lib/breakouts";
 import type { TrackerKind } from "@/lib/occasions";
+import { showPanelTabs, type PanelTab } from "@/lib/room-panels";
 import { BreakoutBar, CookPanel, PanelTabs, RecallBanner, RoomsSheet, SantaCountdown, SantaPanel, SantaShareRow, useBreakoutList, useRoomShow, type ShowState } from "./room-extras";
 
 type Floating = { id: number; emoji: Reaction; x: number; drift: number };
@@ -613,6 +614,8 @@ export function PartyRoom({
   const hostName = participants.find((p) => isHostIdentity(p.identity) && attr(p, ATTR.cam) !== "party")?.name || "the host";
   const cookItem = cookId ? sharedItems.find((i) => i.id === cookId && i.kind === "recipe") ?? null : null;
   // v6.13: room for the side panel, so it never covers anyone's face.
+  // v6.15: tabs only when there is both a recipe and the occasion's tracker (lib/room-panels.ts).
+  const panelTabs: PanelTab[] = [...(cookItem ? (["cook"] as const) : []), ...(santa ? (["tracker"] as const) : [])];
   const widePanel = overlay === "santa" || (overlay === "cook" && cookItem !== null) || (panel === "shared" && focusId !== null);
   const narrowPanel = !widePanel && (panel !== null || overlay === "rooms");
   const stageInset = widePanel
@@ -814,7 +817,7 @@ export function PartyRoom({
       {overlay === "santa" && (
         <SantaPanel
           tracker={tracker}
-          tabs={cookItem ? <PanelTabs active="tracker" tracker={tracker} onPick={(t) => t === "cook" && setOverlay("cook")} /> : null}
+          tabs={showPanelTabs(panelTabs) ? <PanelTabs active="tracker" tracker={tracker} onPick={(t) => t === "cook" && setOverlay("cook")} /> : null}
           takeoffAt={show.countdownTo}
           timeZone={timeZone}
           isHost={isHost}
@@ -846,7 +849,7 @@ export function PartyRoom({
       )}
       {overlay === "cook" && cookItem && (
         <CookPanel
-          tabs={santa ? <PanelTabs active="cook" tracker={tracker} dark={false} onPick={(t) => t === "tracker" && setOverlay("santa")} /> : null}
+          tabs={showPanelTabs(panelTabs) ? <PanelTabs active="cook" tracker={tracker} dark={false} onPick={(t) => t === "tracker" && setOverlay("santa")} /> : null}
           key={cookItem.id}
           item={cookItem}
           isHost={isHost}

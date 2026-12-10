@@ -19,8 +19,10 @@ export function TourHostShell({
   title,
   subtitle,
   actions,
+  onNav,
   children,
 }: {
+  onNav?: (item: string) => void;
   hostName: string;
   active: "Dashboard" | "Cards" | "Contacts" | "Demo";
   eyebrow?: ReactNode;
@@ -50,6 +52,8 @@ export function TourHostShell({
                 <a
                   key={item}
                   href={`/${item.toLowerCase()}`}
+                  data-tour={"nav-" + item.toLowerCase()}
+                  onClick={() => onNav?.(item.toLowerCase())}
                   aria-current={item === active ? "page" : undefined}
                   className={`rounded-full px-3.5 py-1.5 font-medium whitespace-nowrap transition ${
                     item === active
@@ -117,10 +121,13 @@ export function TourToast({
   message,
   tone = "success",
   ms = 3200,
+  action,
 }: {
   message: string;
   tone?: "success" | "error";
   ms?: number;
+  /** v6.15: an Undo button, like the real toast. */
+  action?: { label: string; onClick: () => void };
 }) {
   const [on, setOn] = useState(true);
   useEffect(() => {
@@ -145,6 +152,20 @@ export function TourToast({
           />
         </span>
         {message}
+        {action && (
+          <button
+            type="button"
+            data-tour="toast-undo"
+            data-testid="toast-action"
+            className="ml-1 rounded-full bg-gold px-3 py-1 text-xs font-semibold text-pine-950 hover:bg-gold-300"
+            onClick={() => {
+              setOn(false);
+              action.onClick();
+            }}
+          >
+            {action.label}
+          </button>
+        )}
       </div>
     </div>
   );

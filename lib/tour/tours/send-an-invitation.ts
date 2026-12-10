@@ -606,7 +606,7 @@ const STEPS: TourStep[] = [
     transition: { kind: "window", title: "Uncle Joe's landline" },
     highlight: { targets: ["phone-call"], pointer: true },
     prompt: "Tap Call.",
-    narration: "He dials the number. A friendly voice asks for the party code. He types it, then presses pound.",
+    narration: "He dials the number. A friendly voice asks for the party code, and if he is still hunting for it, it kindly asks again. He types it, then presses pound.",
     beats: [
       { after: { on: "event", target: "ivr-welcome" }, highlight: { targets: ["phone-display", "phone-code"], sequence: true, sequenceMs: 1400, pointer: true }, prompt: "Tap Type the code, then #." },
       { after: { on: "click", target: "phone-code" }, highlight: { targets: ["keypad"] }, prompt: "Typing the code…" },
@@ -667,7 +667,7 @@ const STEPS: TourStep[] = [
     title: "The gift exchange",
     screen: { id: "room", side: (d) => (joeScreen(d) ? "guest" : "host"), place: "yulersvp.com/…/live", props: { mode: "moment" } },
     transition: { kind: "stay" },
-    narration: (d) => "When " + d.hostName + " starts the gift exchange, everyone gets a small celebration, on video and on the phone.",
+    narration: (d) => "When " + d.hostName + " starts the gift exchange, everyone on video gets a small celebration. The phone guests hear the cheering.",
     advanceOn: { on: "event", target: "celebrated" },
     arrivedVia: "Everyone's here",
     music: "lift",
@@ -693,7 +693,8 @@ const STEPS: TourStep[] = [
     highlight: { targets: ["cook-counts", "cook-next"], sequence: true, sequenceMs: 1800 },
     prompt: "Click Next to move everyone on.",
     narration: (d) =>
-      (joeScreen(d) ? "" : "The recipe opens by itself for everyone, beside the faces. ") + d.hostName + " sees who's ready and who needs a minute, then moves everyone on.",
+      (joeScreen(d) ? "" : "The recipe opens by itself for everyone, beside the faces. ") +
+      d.hostName + " sees who's ready on screen. Grandma Rose is on her landline, so she can't tap anything. She just says it out loud, and everyone hears her. Then " + d.hostName + " moves everyone on.",
     advanceOn: { on: "click", target: "cook-next" },
     arrivedVia: (d) => (joeScreen(d) ? guest(d) + " tapped Ready" : "The recipe opened by itself"),
   },
@@ -809,7 +810,7 @@ const PHONE_STEPS: TourStep[] = [
     when: undefined,
     screen: { id: "phoneDial", side: "guest", place: "Landline", person: "Grandma Rose", props: { who: "Grandma Rose" } },
     transition: { kind: "window", title: "Grandma's landline" },
-    narration: "She dials the number. A friendly voice asks for the party code. She types it, then presses pound.",
+    narration: "She dials the number. A friendly voice asks for the party code, and if she is still hunting for it, it kindly asks again. She types it, then presses pound.",
     pathLabel: undefined,
     arrivedVia: "She read the number off her invitation",
   },
@@ -885,6 +886,143 @@ const HYBRID = "An in-person party, with a video call for family far away";
 const allIn = (b: TourData): Partial<TourData> => ({ guestIds: b.contacts.map((c) => c.id), sent: true });
 const joeReplied = (b: TourData): Partial<TourData> => ({ ...allIn(b), path: "link", reply: "virtual", joeOnline: true });
 
+
+/** v6.15 Guest groups (refresher): make a group, add people, remove from a group, and delete safely. */
+const GROUPS = (stage: string) => ({ id: "groups", place: "yulersvp.com/contacts", props: { stage } });
+const GROUP_STEPS: TourStep[] = [
+  {
+    id: "groups-dash",
+    chapter: "Guest groups",
+    title: "Your guest list",
+    screen: { id: "dashboard", place: "yulersvp.com/dashboard", props: { variant: "replies" } },
+    highlight: { targets: ["nav-contacts"], pointer: true },
+    prompt: "Click Contacts.",
+    narration: (d) => d.hostName + " is on her dashboard. Everyone she has ever invited lives under Contacts, up here in the menu. Open it.",
+    advanceOn: { on: "click", target: "nav-contacts" },
+  },
+  {
+    id: "groups-list",
+    title: "Make a group",
+    screen: GROUPS("list"),
+    transition: { kind: "page" },
+    highlight: { targets: ["new-group-button"], pointer: true },
+    prompt: "Click New group.",
+    narration: "This is her guest list. A group is a shortcut, like Family or Work, so she can invite everyone in it at once. Click New group.",
+    advanceOn: { on: "click", target: "new-group-button" },
+    arrivedVia: "You clicked Contacts",
+  },
+  {
+    id: "groups-name",
+    title: "Name it",
+    screen: GROUPS("name"),
+    transition: { kind: "stay" },
+    highlight: { targets: ["name-chip-family"], pointer: true },
+    prompt: "Click Family.",
+    narration: "A group needs a name. The suggestions save typing, so pick Family.",
+    advanceOn: { on: "click", target: "name-chip-family" },
+    arrivedVia: "You clicked New group",
+  },
+  {
+    id: "groups-people",
+    title: "Pick who's in it",
+    screen: GROUPS("people"),
+    transition: { kind: "stay" },
+    highlight: { targets: ["pick-linda", "pick-rose", "pick-joe"], sequence: true, sequenceMs: 1300, pointer: true },
+    prompt: "Tick Aunt Linda, Grandma Rose and Uncle Joe.",
+    narration:
+      "Now tick who belongs in Family: Aunt Linda, Grandma Rose and Uncle Joe. Cousin Ben isn't in the list yet. No problem: you can type a new person right here, and they're saved to your contacts as well.",
+    beats: [{ after: { on: "event", target: "picked3" }, highlight: { targets: ["new-person-add"], pointer: true }, prompt: "Click Add them." }],
+    advanceOn: { on: "click", target: "new-person-add" },
+    arrivedVia: "You named the group Family",
+  },
+  {
+    id: "groups-make",
+    title: "Make the group",
+    screen: GROUPS("make"),
+    transition: { kind: "stay" },
+    highlight: { targets: ["make-group"], pointer: true },
+    prompt: "Click Make the group with 4 people.",
+    narration: "Four people: three from the list, and Ben, who is brand new. The button says exactly how many. Make the group.",
+    advanceOn: { on: "click", target: "make-group" },
+    arrivedVia: "You added Cousin Ben",
+  },
+  {
+    id: "groups-bulk",
+    title: "Add more from the list",
+    screen: GROUPS("bulk"),
+    transition: { kind: "stay" },
+    highlight: { targets: ["row-check-chris", "row-check-maya"], sequence: true, sequenceMs: 1300, pointer: true },
+    prompt: "Tick Chris Rivera and Maya Chen.",
+    narration:
+      "Family is made, and the list now shows who is in it. Two more people already in her list belong too. To add people to a group, tick their rows. A bar appears with Add to group.",
+    beats: [
+      { after: { on: "event", target: "ticked2" }, highlight: { targets: ["bar-select"], pointer: true }, prompt: "Choose Family." },
+      { after: { on: "event", target: "bar-chosen" }, highlight: { targets: ["bar-add"], pointer: true }, prompt: "Click Add 2 to Family." },
+    ],
+    advanceOn: { on: "click", target: "bar-add" },
+    arrivedVia: "You made the group",
+  },
+  {
+    id: "groups-open",
+    title: "Open the group",
+    screen: GROUPS("open"),
+    transition: { kind: "stay" },
+    highlight: { targets: ["chip-family"], pointer: true },
+    prompt: "Click Family.",
+    narration: "Family now has six people. Click Family to see just them.",
+    advanceOn: { on: "click", target: "chip-family" },
+    arrivedVia: "You added two more people",
+  },
+  {
+    id: "groups-remove",
+    title: "Remove from a group",
+    screen: GROUPS("group"),
+    transition: { kind: "stay" },
+    highlight: { targets: ["row-remove-chris"], pointer: true },
+    prompt: "Click Remove from Family next to Chris.",
+    narration:
+      "Inside a group, every row says Remove from Family. That only takes the person out of this group. Chris stays in her guest list, and a toast offers Undo. Take Chris out.",
+    advanceOn: { on: "click", target: "row-remove-chris" },
+    arrivedVia: "You opened Family",
+  },
+  {
+    id: "groups-all",
+    title: "Back to everyone",
+    screen: GROUPS("all"),
+    transition: { kind: "stay" },
+    highlight: { targets: ["chip-all"], pointer: true },
+    prompt: "Click All.",
+    narration: "Chris is out of Family, and still in her list. Click All to go back to everyone.",
+    advanceOn: { on: "click", target: "chip-all" },
+    arrivedVia: "You removed Chris from Family",
+  },
+  {
+    id: "groups-delete",
+    title: "Delete, with a safety net",
+    screen: GROUPS("delete"),
+    transition: { kind: "stay" },
+    highlight: { targets: ["row-delete-ben"], pointer: true },
+    prompt: "Click Delete next to Cousin Ben.",
+    narration:
+      "Deleting is a different thing, so it only appears here, on the full list, in red. Say Jamie really does want Cousin Ben gone. Click Delete, and it asks first.",
+    beats: [{ after: { on: "click", target: "row-delete-ben" }, highlight: { targets: ["delete-confirm", "delete-yes"], sequence: true, sequenceMs: 1800, pointer: true }, prompt: "Click Yes, delete Cousin Ben." }],
+    advanceOn: { on: "click", target: "delete-yes" },
+    arrivedVia: "You went back to All",
+  },
+  {
+    id: "groups-undo",
+    title: "Undo, for ten seconds",
+    screen: GROUPS("delete"),
+    transition: { kind: "stay" },
+    highlight: { targets: ["toast-undo"] },
+    prompt: "Undo is right there.",
+    narration:
+      "Cousin Ben is gone from her contacts and from Family. For ten seconds a toast offers Undo, in case it was a slip. And nobody on a party's guest list can be deleted until you take them off that list, so an invitation never changes by accident. That's guest groups.",
+    advanceOn: { on: "continue", label: "Finish" },
+    arrivedVia: "You deleted Cousin Ben",
+  },
+];
+
 /** Refreshers. Each reuses the main story's steps and screens from a ready-made state. */
 const PARTS: TourPart[] = [
   {
@@ -896,6 +1034,16 @@ const PARTS: TourPart[] = [
     from: "start",
     to: "guests",
     data: () => ({}),
+  },
+  {
+    id: "guest-groups",
+    title: "Make guest groups (and delete safely)",
+    kind: HYBRID,
+    intro: (d) => d.hostName + " wants to invite the whole family with one tap, so she's tidying her guest list.",
+    introSide: "host",
+    steps: GROUP_STEPS,
+    data: (b) => ({ guestIds: b.contacts.filter((c) => c.id !== "sam").map((c) => c.id), sent: true }),
+    note: "From the dashboard, click Contacts. Make a group (name, tick people, add someone brand new), add more people by ticking rows, open the group and Remove from Family (the person stays in the list), then Delete from the full list, which asks first and offers Undo.",
   },
   {
     id: "invite",

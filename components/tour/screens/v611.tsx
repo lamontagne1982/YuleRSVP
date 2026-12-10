@@ -669,6 +669,8 @@ export function RoomScreen({ data, act, props, settled = true }: ScreenProps) {
   const [tab, setTab] = useState<"cook" | "tracker">(mode === "bunny" ? "tracker" : "cook");
   const [ready, setReady] = useState<null | "ready" | "wait">(null);
   const [big, setBig] = useState(false);
+  // v6.15: phone callers can only talk. When one "says" something it shows as sound ripples on her tile and a caption bubble.
+  const [said, setSaid] = useState<null | { who: string; text: string }>(null);
   const [step, setStep] = useState(1);
   const [counts, setCounts] = useState({ ready: 3, wait: 1 });
   const [doc, setDoc] = useState({ page: mode === "docJoe" ? 2 : 1, zoom: mode === "docJoe" ? 1.5 : 1, y: mode === "docJoe" ? 0.12 : 0 });
@@ -701,7 +703,11 @@ export function RoomScreen({ data, act, props, settled = true }: ScreenProps) {
         say(data.hostName + " started the baking moment");
       }, 0);
     }
-    if (mode === "cookHost") later(() => setCounts({ ready: 4, wait: 1 }), 2200);
+    if (mode === "cookHost") {
+      later(() => setSaid({ who: "Grandma Rose", text: "I'm ready, let's go to the group!" }), 1300);
+      later(() => setCounts({ ready: 4, wait: 1 }), 2200);
+      later(() => act({ on: "event", target: "phone-said" }), 1500);
+    }
     if (mode === "docJoe") later(() => say("Following " + data.hostName), 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per mode (the room stays on screen between steps)
   }, [mode, settled]);
@@ -748,20 +754,32 @@ export function RoomScreen({ data, act, props, settled = true }: ScreenProps) {
           <div
             key={t.name}
             className={
-              "relative flex aspect-video items-center justify-center rounded-2xl ring-1 " +
+              "relative flex aspect-video items-center justify-center overflow-hidden rounded-2xl ring-1 " +
               (open ? "w-36 shrink-0 sm:w-auto " : "") +
               (t.phone ? "bg-[#1c3a2e] ring-gold/40 arrive-toast" : "bg-[radial-gradient(ellipse_at_center,#2d5c45,#0d231a)] ring-white/10")
             }
             data-tour={t.phone ? (t.name === "Uncle Joe" || (mode === "phoneArrive" && t.name === caller) ? "phone-tile-new" : "phone-tile") : undefined}
             data-testid="room-tile"
           >
+            {t.phone && said?.who === t.name && (
+              <span aria-hidden="true">
+                <span className="yt-talk-ring" />
+                <span className="yt-talk-ring" style={{ animationDelay: "0.6s" }} />
+                <span className="yt-talk-ring" style={{ animationDelay: "1.2s" }} />
+              </span>
+            )}
             {t.phone ? (
-              <span className={"flex flex-col items-center gap-1 " + (open ? "text-[11px]" : "text-sm")}>
-                <span className={open ? "text-xl" : "text-3xl"} aria-hidden="true">☎</span>
-                <span className={open ? "sr-only sm:not-sr-only" : ""}>{t.name} · on the phone</span>
+              <span className={"relative flex flex-col items-center gap-1 " + (open ? "text-[11px]" : "text-sm") + (said?.who === t.name ? " -translate-y-[1.35rem] sm:-translate-y-[1.6rem]" : "")}>
+                <span className={open || said?.who === t.name ? "text-xl" : "text-3xl"} aria-hidden="true">☎</span>
+                <span className={open || said?.who === t.name ? "sr-only" + (said?.who === t.name ? "" : " sm:not-sr-only") : ""}>{t.name} · on the phone</span>
               </span>
             ) : (
               <Avatar name={t.name} className={open ? "h-9 w-9 text-sm sm:h-12 sm:w-12 sm:text-base" : "h-14 w-14 text-lg"} />
+            )}
+            {t.phone && said?.who === t.name && (
+              <span className="yt-pop absolute inset-x-1.5 bottom-6 z-10 rounded-xl bg-cream px-2 py-1 text-center text-[10px] leading-tight font-semibold text-pine shadow-lg sm:bottom-7 sm:px-2.5 sm:py-1.5 sm:text-[12px]" data-testid="phone-said" data-tour="phone-said">
+                <span className="text-berry">{said.who.split(" ")[0]} {said.who.split(" ")[1]}:</span> &ldquo;{said.text}&rdquo;
+              </span>
             )}
             <span className="absolute bottom-1.5 left-1.5 max-w-[calc(100%-0.75rem)] truncate rounded-full bg-black/45 px-2 py-0.5 text-[11px] sm:text-xs">
               {t.you ? "You" : t.name}
@@ -855,7 +873,7 @@ export function RoomScreen({ data, act, props, settled = true }: ScreenProps) {
                   <>
                     <p className="mt-3 rounded-2xl bg-parchment px-4 py-2.5 text-base font-semibold" data-tour="cook-counts">
                       👍 {counts.ready} ready · ✋ {counts.wait} need a minute
-                      <span className="block text-sm font-normal text-muted">Waiting on Grandma</span>
+                      <span className="block text-sm font-normal text-muted">☎ Grandma Rose is on the phone, so she tells you out loud</span>
                     </p>
                     <div className="mt-3 grid grid-cols-2 gap-3">
                       <button type="button" className="btn btn-outline min-h-12 text-lg" onClick={() => setStep((s) => Math.max(0, s - 1))}>Back</button>

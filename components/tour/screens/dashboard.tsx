@@ -126,6 +126,7 @@ export function DashboardScreen({ data, act, props }: ScreenProps) {
     <TourHostShell
       hostName={data.hostName}
       active="Dashboard"
+      onNav={(item) => act({ on: "click", target: "nav-" + item })}
       eyebrow="Dashboard"
       title={`Welcome back, ${data.hostName}`}
       subtitle={today ? "It's party day! Open your card to get everything ready." : week ? "A week to go. Here's how your party is doing." : "Here's how your invitations are doing."}

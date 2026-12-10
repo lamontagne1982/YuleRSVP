@@ -26,7 +26,7 @@ export const emptyContactForm: ContactFormState = {
   values: { name: "", phone: "", email: "" },
 };
 
-export type DeleteContactState = { error: string | null };
+export type DeleteContactState = { error: string | null; undo?: import("@/lib/contact-people").DeletedContact | null };
 
 export type CardFormValues = {
   title: string;

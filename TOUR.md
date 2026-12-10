@@ -249,3 +249,19 @@ A browser walk of both paths at 1920, 1440, 1280 and 390 wide lives outside the 
 - Refreshers (10): create-card 7, invite 8, gift-exchange 3, shop 4, check-in 3, video-party 7, **join-by-phone 3**
   (`?part=join-by-phone`, Grandma Rose dials in), **cook-together 4** (`?part=cook-together`, the page-as-is viewer:
   the host flips and zooms, guests follow), online-cooking-party 9, **easter-bunny 2** (`?part=easter-bunny`).
+
+## v6.15 changes
+
+- **Phone scene** (`phone-dial`, `PhoneDialScreen` in `screens/v613.tsx`): a classic candy-bar cell phone sized in container units (same look at every width),
+  earpiece with sound arcs and ripples, the voice's line in a speech bubble revealed word by word, keys that press, digits on the LCD, then "You're in".
+  The IVR lines come from `lib/dialin-prompts.ts` (`DIALIN_PROMPTS`), so the tour and the real call cannot drift apart.
+- **Phone callers speak** (`cook-host`): Grandma Rose can't tap, so her tile pulses and a bubble says "I'm ready, let's go to the group!"; phone tiles never have buttons.
+- **Branded close** (`brand.tsx`, `OUTRO` timings): wand sweep and glitter reveal, chime at the peak, "Invite. Gift. Gather." held, then Replay / Done after about 7 s.
+  Starts after the narration finishes (`phase === "done"` effect in `tour-player.tsx`).
+- **Refresher 11: Guest groups** (`?part=guest-groups`, 11 steps, screen `groups` = `GroupsScreen` in `screens/v615.tsx`): dashboard > Contacts (the host-shell menu is clickable: `data-tour=nav-contacts`),
+  New group, name, tick people, add someone new, make, bulk add (select, Add to group…), open the group, Remove from Family, All, Delete with confirm, Undo.
+  `props.stage` sets where the screen starts, so Back and Skip ahead land in the right state. The copy mirrors `components/contact-groups.tsx`.
+- On a 390-wide screen, fork choices show only their label (the narration already says what each is), so three choices fit.
+- Lengths: phone path 36 (phone scene 31, Grandma 34), text 38, email 37, in person 33. Refreshers (11): create-card 7, **guest-groups 11**, invite 7, gift-exchange 3,
+  shop 4, check-in 3, video-party 8, join-by-phone 3, cook-together 4, online-cooking-party 9, easter-bunny 2.
+
