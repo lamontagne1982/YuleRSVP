@@ -248,7 +248,7 @@ export function PhoneDialScreen({ data, act, props, settled = true }: ScreenProp
         ? "Calling " + TOUR_DIALIN.display + "…"
         : stage === "connected"
           ? IVR.connect(data.title)
-          : IVR.welcome.replace("Yule R S V P", "YuleRSVP");
+          : IVR.welcome.replace("Yule R.S.V.P.", "YuleRSVP");
   return (
     <div className="flex min-h-[calc(100dvh-52px)] items-start justify-center bg-[radial-gradient(ellipse_at_top,#e9dfcb,#cbbd9f_75%)] px-4 py-6" data-testid="phone-dial">
       <div className="w-full max-w-[19rem] rounded-[2rem] bg-[#f6f2ea] p-5 shadow-2xl ring-1 ring-black/15">

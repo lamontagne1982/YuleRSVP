@@ -1,8 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { dialinConfig } from "@/lib/dialin";
-import { liveRoomName } from "@/lib/live-config";
+import { liveRoomName, roomHasPeople } from "@/lib/live";
+import { DIALIN_PROMPTS as P, DIALIN_VOICE, decideAdmission, notYetMessage, promptSsml } from "@/lib/dialin-prompts";
 import { validTwilioSignature } from "@/lib/messaging/providers";
-import { formatZonedTime, opensMinutes, partyWindow } from "@/lib/party-time";
+import { opensMinutes, partyWindow } from "@/lib/party-time";
 import { createJobClient } from "@/lib/supabase/job";
 
 /**
@@ -18,7 +19,8 @@ import { createJobClient } from "@/lib/supabase/job";
  * The X-Twilio-Signature is checked on every request, like the texting webhook.
  */
 const xml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-const say = (s: string) => '<Say voice="Polly.Joanna">' + xml(s) + "</Say>";
+/** v6.14: Polly's neural Joanna, slightly slower, with "Yule R.S.V.P." spelled out (lib/dialin-prompts.ts). */
+const say = (s: string) => '<Say voice="' + DIALIN_VOICE + '">' + promptSsml(s) + "</Say>";
 
 function twiml(body: string) {
   return new NextResponse('<?xml version="1.0" encoding="UTF-8"?><Response>' + body + "</Response>", {
@@ -42,7 +44,7 @@ function gather(tryNo: number, prompt: string) {
     '<Gather input="dtmf" numDigits="7" finishOnKey="#" timeout="12" action="/api/twilio/voice?try=' + tryNo + '" method="POST">' +
     say(prompt) +
     "</Gather>" +
-    say("We didn't hear a code. Please check your invitation and call again. Goodbye.") +
+    say(P.noCode) +
     "<Hangup/>"
   );
 }
@@ -62,7 +64,7 @@ type Party = {
 export async function POST(request: NextRequest) {
   const cfg = dialinConfig();
   if (!cfg) {
-    return twiml(say("Sorry, phone dial-in isn't available. Please use the link in your invitation. Goodbye.") + "<Hangup/>");
+    return twiml(say(P.unavailable) + "<Hangup/>");
   }
 
   const form = await request.formData();
@@ -75,44 +77,50 @@ export async function POST(request: NextRequest) {
   const tryNo = Number(new URL(request.url).searchParams.get("try") ?? "0");
   const digits = (params.Digits ?? "").replace(/\D/g, "");
   if (!tryNo || tryNo < 1) {
-    return twiml(gather(1, "Welcome to Yule R S V P. Please enter the seven digit party code from your invitation, then press pound."));
+    return twiml(gather(1, P.welcome));
   }
 
   const again = (why: string) =>
     tryNo < 2
-      ? twiml(gather(2, why + " Please enter the seven digit code again."))
-      : twiml(say(why + " Please check the code on your invitation and call again. Goodbye.") + "<Hangup/>");
+      ? twiml(gather(2, why + " " + P.tryAgain))
+      : twiml(say(why + " " + P.wrongCodeBye) + "<Hangup/>");
 
-  if (!/^[0-9]{7}$/.test(digits)) return again("Sorry, that code didn't match a party.");
+  if (!/^[0-9]{7}$/.test(digits)) return again(P.wrongCode);
 
   const { data, error } = await createJobClient().rpc("dialin_lookup", { p_secret: process.env.CRON_SECRET, p_code: digits });
   if (error) {
     console.error("dialin_lookup", error.message);
-    return twiml(say("Sorry, something went wrong on our end. Please try again in a minute. Goodbye.") + "<Hangup/>");
+    return twiml(say(P.error) + "<Hangup/>");
   }
   const party = (data ?? null) as Party | null;
-  if (!party || !party.live_room_enabled) return again("Sorry, that code didn't match a party.");
+  if (!party || !party.live_room_enabled) return again(P.wrongCode);
 
   const win = partyWindow(party);
   const now = Date.now();
-  if (!win) return again("Sorry, that code didn't match a party.");
+  if (!win) return again(P.wrongCode);
   const opensAt = win.startsAt - Math.max(opensMinutes(party.virtual_opens_minutes), 15) * 60_000;
-  if (now < opensAt) {
-    return twiml(
-      say("Thanks for calling. The party room opens at " + formatZonedTime(opensAt, party.timezone) + ", " + party.timezone.split("/").pop()?.replace(/_/g, " ") + " time. Please call back then. Goodbye.") +
-        "<Hangup/>",
-    );
+  // v6.14: before the phone line opens, ask LiveKit (2 s at most) whether someone is already in
+  // the room, e.g. the host opened it early for a test. If so, phone callers get in too.
+  const admission = await decideAdmission({
+    now,
+    opensAt,
+    endsAt: win.endsAt,
+    locked: party.live_room_locked,
+    roomLive: () => roomHasPeople(liveRoomName(party.card_id), 2000),
+  });
+  if (admission === "not_yet") {
+    return twiml(say(notYetMessage(win.startsAt, opensAt, party.timezone, now)) + "<Hangup/>");
   }
-  if (now >= win.endsAt + 15 * 60_000) return twiml(say("Thanks for calling. This party has ended. Goodbye.") + "<Hangup/>");
-  if (party.live_room_locked) return twiml(say("The host has paused new arrivals for a moment. Please call back in a few minutes. Goodbye.") + "<Hangup/>");
+  if (admission === "ended") return twiml(say(P.ended) + "<Hangup/>");
+  if (admission === "locked") return twiml(say(P.locked) + "<Hangup/>");
 
   const last4 = (params.From ?? "").replace(/\D/g, "").slice(-4);
   const uri =
     "sip:" + liveRoomName(party.card_id) + "@" + cfg.sipHost + ";transport=tcp" + (last4.length === 4 ? "?X-Yule-Caller=" + last4 : "");
   const title = (party.title ?? "the party").slice(0, 80);
   return twiml(
-    say("Connecting you to " + title + ". Everyone will hear you, so say hello!") +
+    say(P.connect(title)) +
       '<Dial answerOnBridge="true" timeLimit="14400"><Sip username="' + xml(cfg.sipUser) + '" password="' + xml(cfg.sipPass) + '">' + xml(uri) + "</Sip></Dial>" +
-      say("The call has ended. Thanks for joining. Goodbye."),
+      say(P.callEnded),
   );
 }

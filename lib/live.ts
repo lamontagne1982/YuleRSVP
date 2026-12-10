@@ -179,3 +179,24 @@ export async function roomPeople(room: string, hostPrefix: string): Promise<Room
     throw error;
   }
 }
+
+/**
+ * v6.14 phone dial-in: is someone in this LiveKit room right now (for example the host who
+ * opened it early)? true / false, or null if LiveKit didn't answer within timeoutMs or errored,
+ * so the caller falls back to the normal opening-time rule. Never throws.
+ */
+export async function roomHasPeople(room: string, timeoutMs = 2000): Promise<boolean | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const timeout = new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), timeoutMs);
+    });
+    const rooms = await Promise.race([roomService().listRooms([room]), timeout]);
+    if (rooms === null) return null;
+    return rooms.some((r) => r.name === room && Number(r.numParticipants) > 0);
+  } catch {
+    return null;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
