@@ -11,6 +11,7 @@ import { categoryOf, designLabel, honoreeLine } from "@/lib/occasions";
 import { partyWindow, timeZoneCity } from "@/lib/party-time";
 import type { PublicInvite } from "@/lib/types";
 import { GiftSection } from "./gift-section";
+import { GrabBagFinder } from "./grab-bag-finder";
 import { GiftCallout } from "./gift-callout";
 import { GuestTodayHero } from "@/components/today-card";
 import { todayIn } from "@/lib/gift-v2";
@@ -18,11 +19,13 @@ import type { InviteGiftV2 } from "@/lib/types";
 import { SharedList } from "@/components/shared-items/shared-list";
 import type { SharedItem } from "@/lib/shared-items";
 import { GuestTips, InviteSummary } from "./invite-summary";
+import { WelcomeLine } from "@/components/welcome-line";
+import { welcomeLine } from "@/lib/welcome";
 import { RsvpForm } from "./rsvp-form";
 import { SmsOptIn } from "./sms-opt-in";
 import { AmazonIdeas } from "./amazon-ideas";
 import { hostFirstName } from "@/lib/host-name";
-import { momentsFor, type InviteExtras } from "@/lib/moments";
+import { momentsFor, opensAtLabel, type InviteExtras } from "@/lib/moments";
 import { DropInMoments, GrabBagReady, PhoneLine, type DialinLine } from "./drop-in-moments";
 import type { InviteShop } from "@/lib/amazon";
 
@@ -75,6 +78,16 @@ export function InviteCard({
   const dropIn = offerMoments && (extras?.my_moments.length ?? 0) > 0;
   const liveHref = virtualGuest || dropIn ? `/invite/${token}/live` : null;
   const gift = invite.gift;
+  // v6.16: the host's optional welcome line, tailored to this guest's invitation (never the address).
+  const welcomeText = extras?.welcome_on
+    ? welcomeLine({
+        text: extras.welcome_text ?? null,
+        inPerson: invite.invite_type.in_person,
+        virtual: invite.invite_type.virtual && invite.live_room_enabled,
+        noGifts: !invite.invite_type.grab_bag && !invite.invite_type.secret_santa,
+        phone: dialin != null,
+      })
+    : null;
   const honoree = honoreeLine(invite.category, invite.honoree_name, invite.honoree_age);
   const address = invite.party_address?.trim() || null;
   // Their reply no longer fits their invitation (host changed it after they answered).
@@ -152,6 +165,8 @@ export function InviteCard({
             <span className="h-px w-12 bg-gold/60" />
           </div>
 
+          {welcomeText && <WelcomeLine text={welcomeText} />}
+
           <InviteSummary invite={invite} />
 
           <dl className="mt-3 grid gap-3">
@@ -210,8 +225,12 @@ export function InviteCard({
                       ? "You can switch to the virtual gathering any time, even on the day."
                       : "Online. A private video room just for this gathering; no app or account needed."}
                   </dd>
-                  {invite.virtual_opens_minutes > 0 && (
-                    <dd className="mt-0.5 text-sm text-muted">The room opens {invite.virtual_opens_minutes} minutes early.</dd>
+                  {invite.virtual_opens_minutes !== 0 && (
+                    <dd className="mt-0.5 text-sm text-muted" data-testid="room-opens-line">
+                      {opensAtLabel(invite.virtual_opens_minutes, invite.party_time)
+                        ? "The room opens at " + opensAtLabel(invite.virtual_opens_minutes, invite.party_time) + (invite.timezone ? " (" + timeZoneCity(invite.timezone) + " time)." : ".")
+                        : "The room opens " + invite.virtual_opens_minutes + " minutes early."}
+                    </dd>
                   )}
                 </div>
               </div>
@@ -291,7 +310,7 @@ export function InviteCard({
           </div>
 
           {offerMoments && extras && (
-            <DropInMoments token={token} moments={moments} initial={extras.my_moments} hostFirst={hostFirstName(invite.host_name)} dialin={dialin} online={virtualGuest} />
+            <DropInMoments zone={timeZoneCity(invite.timezone) + " time"} token={token} moments={moments} initial={extras.my_moments} hostFirst={hostFirstName(invite.host_name)} dialin={dialin} online={virtualGuest} />
           )}
 
           {gift.secret_santa && (
@@ -319,6 +338,8 @@ export function InviteCard({
                 Grab bag
               </h2>
               <p className="mt-1 text-sm text-muted">{grabBagLine(gift.budget, gift.currency)}</p>
+              {/* v6.16: the grab bag gift finder (even when Secret Santa is on too), then the "I've got it" button. */}
+              {shop && <GrabBagFinder tag={shop.tag} budget={gift.budget} currency={gift.currency} />}
               {extras?.grab_player && <GrabBagReady token={token} initial={extras.grab_ready} />}
               {!gift.secret_santa && shop && (
                 <AmazonIdeas shop={shop} hostFirst={hostFirstName(invite.host_name)} budget={gift.budget} currency={gift.currency} catalogTitle="Need a grab bag idea?" />

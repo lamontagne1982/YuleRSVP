@@ -7,7 +7,7 @@ import { Icon } from "@/components/icons";
 import type { ScreenProps } from "@/components/tour/screens/screen-props";
 import { TOUR_SHARE_URL } from "@/components/tour/screens/gift-panel";
 import { shortDay } from "@/lib/gift-v2";
-import { shareWhen } from "@/lib/share-link";
+import { shareDescription, shareFormats, shareHint, shareWhen } from "@/lib/share-link";
 import { chosenGuests, featuredGuest, shortName } from "@/lib/tour/helpers";
 import type { TourData } from "@/lib/tour/types";
 import { tourGroupText } from "@/components/tour/screens/v611";
@@ -19,10 +19,13 @@ function LinkPreview({
   data,
   mine,
   onOpen,
+  hint = false,
 }: {
   data: TourData;
   mine: boolean;
   onOpen?: () => void;
+  /** v6.16: show the new preview wording (the hint about video and phone, and the small formats line). */
+  hint?: boolean;
 }) {
   const when = shareWhen(data.date, data.time || null);
   const gift = data.secretSanta
@@ -45,6 +48,11 @@ function LinkPreview({
           <span className="mt-1.5 inline-flex self-start rounded-full bg-pine px-2 py-0.5 text-[9px] font-bold text-cream">
             {when}
           </span>
+          {hint && (
+            <span className="mt-1.5 text-[9px] font-semibold text-pine/70" data-testid="preview-formats">
+              {shareFormats({ in_person: data.inPerson, virtual: data.virtual }, true).join(" \u00b7 ")}
+            </span>
+          )}
         </span>
       </span>
       <span className="block px-3 py-2 text-left">
@@ -52,7 +60,9 @@ function LinkPreview({
           {data.hostName} invited you
         </span>
         <span className="mt-0.5 line-clamp-2 block text-[11px] leading-snug text-black/55">
-          {data.title} · {when}.{gift} Tap to see your invitation and RSVP.
+          {hint
+            ? shareDescription({ title: data.title, when, hint: shareHint({ in_person: data.inPerson, virtual: data.virtual }, true) })
+            : `${data.title} · ${when}.${gift} Tap to see your invitation and RSVP.`}
         </span>
         <span className="mt-1 block text-[11px] text-black/40">
           yulersvp.com
@@ -115,6 +125,7 @@ function Bubble({
 export function MessagesScreen({ data, act, props }: ScreenProps) {
   const as = (props.as as string) ?? "host";
   const shop = props.kind === "shop";
+  const previewHint = props.previewHint === true;
   const friend = featuredGuest(data);
   const people = chosenGuests(data);
   const others = people.filter((p) => p.id !== friend?.id).slice(0, 2);
@@ -218,6 +229,7 @@ export function MessagesScreen({ data, act, props }: ScreenProps) {
                 <LinkPreview
                   data={data}
                   mine={false}
+                  hint={previewHint}
                   onOpen={() => act({ on: "click", target: "open-link" })}
                 />
               </div>

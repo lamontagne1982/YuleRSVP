@@ -107,6 +107,11 @@ export function readCardForm(formData: FormData): CardFormValues {
     ss_wishlists: formString(formData, "ss_wishlists") === "on",
     party_morning_email: formString(formData, "party_morning_email") === "on",
     morning_v67: formString(formData, "morning_v67") === "1" ? "1" : "",
+    virtual_opens_anchor: formString(formData, "virtual_opens_anchor").trim(),
+    opens_v616: formString(formData, "opens_v616") === "1" ? "1" : "",
+    welcome_on: formString(formData, "welcome_on") === "on",
+    welcome_text: formString(formData, "welcome_text").slice(0, 400),
+    welcome_v616: formString(formData, "welcome_v616") === "1" ? "1" : "",
     quick_start: formString(formData, "quick_start").slice(0, 30),
     // A JSON error is reported by validateCard via this marker.
     ...("error" in parsedTypes ? { _typesError: parsedTypes.error } : {}),
@@ -264,6 +269,10 @@ export function cardToFormValues(card: {
   live_room_enabled: boolean;
   in_person?: boolean | null;
   virtual_opens_minutes?: number | null;
+  virtual_opens_lead?: number | null;
+  virtual_opens_anchor?: string | null;
+  welcome_on?: boolean | null;
+  welcome_text?: string | null;
   gift_mode: GiftMode;
   gift_budget: number | string | null;
   gift_currency: string;
@@ -299,7 +308,10 @@ export function cardToFormValues(card: {
     special_instructions: card.special_instructions ?? "",
     live_room_enabled: card.live_room_enabled,
     in_person: card.in_person ?? true,
-    virtual_opens_minutes: String(card.virtual_opens_minutes ?? 30),
+    virtual_opens_minutes: String(card.virtual_opens_lead ?? card.virtual_opens_minutes ?? 30),
+    virtual_opens_anchor: card.virtual_opens_anchor ?? "",
+    welcome_on: card.welcome_on === true,
+    welcome_text: card.welcome_text ?? "",
     gift_mode: card.gift_mode,
     gift_grab_bag: card.gift_grab_bag ?? card.gift_mode === "grab_bag",
     gift_secret_santa: card.gift_secret_santa ?? card.gift_mode === "secret_santa",

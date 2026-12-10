@@ -19,9 +19,9 @@ export function safeTimeZone(timeZone: string | null | undefined): string {
   return typeof timeZone === "string" && isValidTimeZone(timeZone) ? timeZone : DEFAULT_TIME_ZONE;
 }
 
-/** Minutes before the start that the virtual room opens (defaults to 30). */
+/** Minutes before the start that the virtual room opens (defaults to 30). v6.16: negative = that many minutes AFTER the start (the room opens before a later moment). */
 export function opensMinutes(value: number | null | undefined): number {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 240 ? value : LIVE_OPENS_MINUTES;
+  return typeof value === "number" && Number.isFinite(value) && value >= -720 && value <= 240 ? value : LIVE_OPENS_MINUTES;
 }
 
 const formatterCache = new Map<string, Intl.DateTimeFormat>();

@@ -27,7 +27,7 @@ export async function hostSetReply(cardId: string, invitationId: string, choice:
   return { ok: true, message: choice === "pending" ? "Reply cleared" : "Reply saved", error: null };
 }
 
-export type MomentInput = { key: string; label: string | null; at: string | null; hidden: boolean };
+export type MomentInput = { key: string; label: string | null; at: string | null; hidden: boolean; /** v6.16: "about" (default) or exactly "at". */ approx?: boolean };
 
 /** v6.9: moment times, hidden presets and the host's own moments. */
 export async function saveMoments(cardId: string, items: MomentInput[]): Promise<ActionResult> {
@@ -38,13 +38,35 @@ export async function saveMoments(cardId: string, items: MomentInput[]): Promise
     const label = typeof it.label === "string" ? it.label.trim().slice(0, 60) : null;
     const at = typeof it.at === "string" && /^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(it.at) ? it.at : null;
     if (/^c[1-9]$/.test(it.key) && !label) continue;
-    clean.push({ key: it.key, label: label || null, at, hidden: it.hidden === true });
+    clean.push({ key: it.key, label: label || null, at, hidden: it.hidden === true, approx: it.approx !== false });
   }
   const { supabase } = await requireUser();
   const { error } = await supabase.rpc("card_moments_save", { p_card_id: cardId, p_items: clean });
   if (error) return fail("We couldn't save the moments. Please try again.");
   revalidatePath("/cards/" + cardId);
+  revalidatePath("/cards/" + cardId + "/edit");
+  revalidatePath("/cards/" + cardId + "/live");
   return { ok: true, message: "Moments saved", error: null };
+}
+
+/**
+ * v6.16 (016): when the video room opens: `lead` minutes before the party start (anchor null) or before one of the
+ * card's moments. The database keeps cards.virtual_opens_minutes (minutes before the start) up to date from these,
+ * so every place that reads it follows. RLS limits the update to the owner's own card.
+ */
+export async function saveRoomOpens(cardId: string, lead: number, anchor: string | null): Promise<ActionResult> {
+  if (!isUuid(cardId) || !Number.isInteger(lead) || lead < 0 || lead > 240) return fail("Choose when the room opens.");
+  if (anchor !== null && (typeof anchor !== "string" || !MOMENT_KEY_RE.test(anchor))) return fail("Choose the start or one of the moments.");
+  const { supabase } = await requireUser();
+  const { data, error } = await supabase.from("cards").update({ virtual_opens_lead: lead, virtual_opens_anchor: anchor }).eq("id", cardId).select("id");
+  if (error) {
+    console.error("saveRoomOpens", error.message);
+    return fail(isSchemaOutdated(error) ? "Run migrations/016_v6.16.sql in Supabase first, then try again." : "We couldn't save when the room opens. Please try again.");
+  }
+  if (!data?.length) return fail("That card could not be found.");
+  revalidatePath("/cards/" + cardId);
+  revalidatePath("/cards/" + cardId + "/live");
+  return { ok: true, message: "Room opening saved", error: null };
 }
 
 type NudgePerson = { invitation_id: string; name: string; email: string | null; token: string; kind: "santa" | "grab" };

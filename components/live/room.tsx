@@ -1,6 +1,8 @@
 "use client";
 
 import { MomentCelebration } from "@/components/party-day";
+import { ScheduleSheet } from "./schedule-sheet";
+import type { Moment } from "@/lib/moments";
 import {
   RoomAudioRenderer,
   VideoTrack,
@@ -135,7 +137,15 @@ export function PartyRoom({
   tracker = "santa",
   moments = [],
   timeZone = null,
+  schedule = [],
+  scheduleZone = null,
+  mine = [],
 }: {
+  /** v6.16: the party's moments with times, for the Schedule side panel (Now / Up next). */
+  schedule?: Moment[];
+  scheduleZone?: string | null;
+  /** v6.16: the keys this guest picked. */
+  mine?: string[];
   /** v6.12: the party's time zone (Where's Santa stays on the far side of the Earth). */
   timeZone?: string | null;
   /** v6.11: moments the host can start ("Gift exchange"): everyone sees a small celebration. */
@@ -181,7 +191,7 @@ export function PartyRoom({
   /** v6.13: the presenter's zoom and scroll per document. */
   const [views, setViews] = useState<Record<string, { zoom: number; x: number; y: number }>>({});
   /* ---- v6.7: rooms, Santa tracker, Cook together ---- */
-  const [overlay, setOverlay] = useState<null | "rooms" | "santa" | "cook">(breakout?.name === "Santa watch" ? "santa" : null);
+  const [overlay, setOverlay] = useState<null | "rooms" | "santa" | "cook" | "schedule">(breakout?.name === "Santa watch" ? "santa" : null);
   const [cookId, setCookId] = useState<string | null>(null);
   const [showUnseen, setShowUnseen] = useState(0);
   const overlayPanelRef = useRef<{ panel: typeof panel; overlay: typeof overlay }>({ panel: null, overlay: null });
@@ -243,17 +253,26 @@ export function PartyRoom({
   const { send: sendMoment } = useDataChannel("moment", (msg) => {
     if (!isHostIdentity(msg.from?.identity)) return;
     const label = new TextDecoder().decode(msg.payload).slice(0, 60);
-    if (label) setCelebrate({ label, at: ++celebN.current });
+    if (label) {
+      setCelebrate({ label, at: ++celebN.current });
+      markStarted(label);
+    }
   });
   useEffect(() => {
     if (!celebrate) return;
     const t = window.setTimeout(() => setCelebrate(null), 4200);
     return () => window.clearTimeout(t);
   }, [celebrate]);
+  const [startedKeys, setStartedKeys] = useState<string[]>([]);
+  function markStarted(label: string) {
+    const hit = schedule.find((m) => m.label === label);
+    if (hit) setStartedKeys((list) => [...list.filter((k) => k !== hit.key), hit.key]);
+  }
   const [momentMenu, setMomentMenu] = useState(false);
   function startMoment(label: string) {
     setMomentMenu(false);
     setCelebrate({ label, at: ++celebN.current });
+    markStarted(label);
     void sendMoment(new TextEncoder().encode(label), { reliable: true }).catch(() => toast("Couldn't reach the room", "error"));
   }
 
@@ -602,7 +621,7 @@ export function PartyRoom({
     return () => window.removeEventListener("keydown", onKey);
   }, [reactionsOpen]);
 
-  function openOverlay(o: "rooms" | "santa" | "cook") {
+  function openOverlay(o: "rooms" | "santa" | "cook" | "schedule") {
     setPanel(null);
     setOverlay((cur) => (cur === o ? null : o));
     if (o === "rooms") void refreshRooms();
@@ -617,7 +636,7 @@ export function PartyRoom({
   // v6.15: tabs only when there is both a recipe and the occasion's tracker (lib/room-panels.ts).
   const panelTabs: PanelTab[] = [...(cookItem ? (["cook"] as const) : []), ...(santa ? (["tracker"] as const) : [])];
   const widePanel = overlay === "santa" || (overlay === "cook" && cookItem !== null) || (panel === "shared" && focusId !== null);
-  const narrowPanel = !widePanel && (panel !== null || overlay === "rooms");
+  const narrowPanel = !widePanel && (panel !== null || overlay === "rooms" || overlay === "schedule");
   const stageInset = widePanel
     ? "sm:mr-[calc(var(--side-w)+0.75rem)] max-sm:mb-[calc(56dvh-4.5rem)]"
     : narrowPanel
@@ -801,6 +820,17 @@ export function PartyRoom({
         />
       )}
 
+      {overlay === "schedule" && (
+        <ScheduleSheet
+          moments={schedule}
+          zone={scheduleZone ?? timeZone}
+          started={startedKeys}
+          mine={mine}
+          isHost={isHost}
+          onStart={(m) => startMoment(m.label)}
+          onClose={() => setOverlay(null)}
+        />
+      )}
       {overlay === "rooms" && (
         <RoomsSheet
           list={roomList}
@@ -919,7 +949,10 @@ export function PartyRoom({
               badge={sharedUnseen + showUnseen}
             />
           )}
-{roomsAvailable && (
+{schedule.some((m) => m.at) && (
+            <DockButton icon="clock" label="Schedule" onClick={() => openOverlay("schedule")} active={overlay !== "schedule"} pressed={overlay === "schedule"} />
+          )}
+          {roomsAvailable && (
             <DockButton icon="grid" label={breakout ? "Rooms (you're in a breakout room)" : "Rooms"} onClick={() => openOverlay("rooms")} active={overlay !== "rooms"} pressed={overlay === "rooms"} badge={breakout ? 0 : openRooms} />
           )}
                     <DockButton icon="users" label="People" onClick={() => openPanel("people")} active={panel !== "people"} pressed={panel === "people"} />

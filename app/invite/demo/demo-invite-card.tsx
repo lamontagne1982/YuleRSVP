@@ -8,6 +8,7 @@ import { WhenText } from "@/components/when-text";
 import { grabBagLine } from "@/lib/gift";
 import { categoryOf, designLabel, honoreeLine } from "@/lib/occasions";
 import { partyWindow, timeZoneCity } from "@/lib/party-time";
+import { opensAtLabel } from "@/lib/moments";
 import type { PublicInvite } from "@/lib/types";
 import { InviteSummary } from "../[token]/invite-summary";
 import { DemoRsvp } from "./demo-rsvp";
@@ -123,8 +124,12 @@ export function DemoInviteCard({ invite }: { invite: PublicInvite }) {
                       ? "You can switch to the virtual gathering any time, even on the day."
                       : "Online. A private video room just for this gathering; no app or account needed."}
                   </dd>
-                  {invite.virtual_opens_minutes > 0 && (
-                    <dd className="mt-0.5 text-sm text-muted">The room opens {invite.virtual_opens_minutes} minutes early.</dd>
+                  {invite.virtual_opens_minutes !== 0 && (
+                    <dd className="mt-0.5 text-sm text-muted" data-testid="room-opens-line">
+                      {opensAtLabel(invite.virtual_opens_minutes, invite.party_time)
+                        ? "The room opens at " + opensAtLabel(invite.virtual_opens_minutes, invite.party_time) + (invite.timezone ? " (" + timeZoneCity(invite.timezone) + " time)." : ".")
+                        : "The room opens " + invite.virtual_opens_minutes + " minutes early."}
+                    </dd>
                   )}
                 </div>
               </div>

@@ -62,6 +62,7 @@ async function NewCard({ searchParams }: Props) {
         joining={joining}
         giftV2={giftV2Enabled() && joining}
         morningReady={morningReady}
+        welcomeReady
         quickStart={start?.id ?? null}
         initialValues={initialValues}
         groups={quickGroupsFrom(groups.groups, last)}

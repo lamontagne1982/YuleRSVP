@@ -1,6 +1,7 @@
 "use client";
 
 import { ShowMeHow } from "@/components/show-me-how";
+import { WelcomeControl } from "@/components/welcome-control";
 import Link from "next/link";
 import { startTransition, useActionState, useState } from "react";
 import { updateCard } from "@/app/cards/[id]/actions";
@@ -9,6 +10,8 @@ import { CardArt } from "@/components/card-art";
 import { ContactPicker, type QuickGroup } from "@/components/contact-picker";
 import { QuickStartRow } from "@/components/quick-starts";
 import { Icon, type IconName } from "@/components/icons";
+import { RoomOpensControl } from "@/components/room-opens-control";
+import type { Moment } from "@/lib/moments";
 import { TimezoneSelect } from "@/components/timezone-select";
 import { InviteTypesEditor } from "@/components/invite-types-editor";
 import { GiftV2Settings } from "@/components/gift-v2-settings";
@@ -228,6 +231,8 @@ export function CardForm({
   giftDrawn = false,
   joining = false,
   morningReady = false,
+  welcomeReady = false,
+  opensMoments = null,
   quickStart = null,
   groups = [],
 }: {
@@ -247,6 +252,10 @@ export function CardForm({
   joining?: boolean;
   /** v6.7: migration 010 ran, so the party-morning email switch can be saved. */
   morningReady?: boolean;
+  /** v6.16 (016 ran): the welcome line can be saved. */
+  welcomeReady?: boolean;
+  /** v6.16 (016 ran): the card's moments, so the room can open before one of them. Null = start only. */
+  opensMoments?: Moment[] | null;
   /** v6.7: the quick start this New card form was filled from (null = none picked). */
   quickStart?: string | null;
   /** v6.7: quick-add chips on the Guests step. */
@@ -636,17 +645,33 @@ export function CardForm({
                 title={inPerson ? "The video call" : "The video party"}
                 hint="A cozy private video room for family who can't be there. It closes when the party ends."
               >
-                <label className="field-label">
-                  Room opens
-                  <select name="virtual_opens_minutes" defaultValue={v.virtual_opens_minutes} className="input">
-                    {OPENS_OPTIONS.map((o) => (
-                      <option key={o.value} value={o.value}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </select>
-                  <span className="mt-1 block text-xs font-normal text-muted">You can open it as the host any time.</span>
-                </label>
+                {opensMoments ? (
+                  <div className="field-label" data-testid="form-room-opens">
+                    Room opens
+                    <input type="hidden" name="opens_v616" value="1" />
+                    <div className="mt-1">
+                      <RoomOpensControl
+                        name="virtual_opens_minutes"
+                        lead={Number(v.virtual_opens_minutes) || 0}
+                        anchor={v.virtual_opens_anchor || null}
+                        moments={opensMoments}
+                        startTime={v.party_time || null}
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <label className="field-label">
+                    Room opens
+                    <select name="virtual_opens_minutes" defaultValue={v.virtual_opens_minutes} className="input">
+                      {OPENS_OPTIONS.map((o) => (
+                        <option key={o.value} value={o.value}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </select>
+                    <span className="mt-1 block text-xs font-normal text-muted">You can open it as the host any time.</span>
+                  </label>
+                )}
                 {morningReady && (
                   <>
                     <input type="hidden" name="morning_v67" value="1" />
@@ -669,6 +694,12 @@ export function CardForm({
               </p>
             )}
             {!virtual && <input type="hidden" name="virtual_opens_minutes" value={v.virtual_opens_minutes} />}
+            {!virtual && opensMoments && (
+              <>
+                <input type="hidden" name="opens_v616" value="1" />
+                <input type="hidden" name="virtual_opens_anchor" value={v.virtual_opens_anchor ?? ""} />
+              </>
+            )}
           </fieldset>
           <label className="field-label">
             Special instructions <span className="font-normal text-muted">(optional, shown to every guest)</span>
@@ -686,6 +717,7 @@ export function CardForm({
                 : "Directions or parking for in-person guests? Put them in the in-person invite type\u2019s note instead."}
             </span>
           </label>
+          {welcomeReady && <WelcomeControl on={v.welcome_on === true} text={v.welcome_text ?? ""} />}
         </Section>
 
         <Section step={++step} title="Gift exchange" hint={joining ? "Optional." : "Optional. Choose which invite types take part in the next step."}>
@@ -846,7 +878,7 @@ export function CardForm({
               }
             >
               {inPerson && virtual && (
-                <ul className="grid gap-2 sm:grid-cols-3">
+                <ul className="grid gap-2 sm:grid-cols-2">
                   {JOIN_KEYS.map((k) => (
                     <li key={k} className="rounded-2xl bg-cream-50 px-4 py-3 ring-1 ring-line/60">
                       <p className="text-sm font-semibold text-pine">{JOIN_LABEL[k]}</p>

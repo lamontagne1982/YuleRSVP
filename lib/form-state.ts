@@ -85,6 +85,15 @@ export type CardFormValues = {
   party_morning_email?: boolean;
   /** "1" when the form showed the party-morning switch (so an older database is left alone). */
   morning_v67?: string;
+  /** v6.16: the room opens N minutes before this moment key ("" = the start). */
+  virtual_opens_anchor?: string;
+  /** "1" when the form carried the v6.16 room-opening fields (so an older database is left alone). */
+  opens_v616?: string;
+  /** v6.16: the optional welcome line near the top of the invitation. */
+  welcome_on?: boolean;
+  welcome_text?: string;
+  /** "1" when the form showed the welcome control (so an older database is left alone). */
+  welcome_v616?: string;
   /** Quick start used on New card ("reunion" also makes the suggested breakout rooms). */
   quick_start?: string;
 };

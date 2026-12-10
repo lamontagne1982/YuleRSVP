@@ -7,7 +7,7 @@ import { isDropInGuest, loadInviteExtras } from "@/lib/moments-server";
 import { MomentsNotice } from "@/components/live/moments-notice";
 import { dialinFor } from "@/lib/dialin";
 import { momentsFor } from "@/lib/moments";
-import { opensMinutes } from "@/lib/party-time";
+import { opensMinutes, timeZoneCity } from "@/lib/party-time";
 import { createClient } from "@/lib/supabase/server";
 import type { LiveAccess } from "@/lib/types";
 
@@ -119,7 +119,10 @@ async function GuestLive({ params }: PageProps) {
       backHref={backHref}
       backLabel="Back to invitation"
       category={access.category}
-      notice={<MomentsNotice moments={momentsFor(extras?.moments)} mine={extras?.my_moments ?? []} phone={dialinFor(extras?.dialin_code)} />}
+      notice={<MomentsNotice moments={momentsFor(extras?.moments)} mine={extras?.my_moments ?? []} phone={dialinFor(extras?.dialin_code)} zone={extras?.timezone ? timeZoneCity(extras.timezone) + " time" : null} />}
+      schedule={momentsFor(extras?.moments)}
+      scheduleZone={extras?.timezone ?? null}
+      mine={extras?.my_moments ?? []}
     />
   );
 }

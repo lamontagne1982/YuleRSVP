@@ -9,6 +9,9 @@ import type { InviteType } from "@/lib/types";
 
 export const MAX_INVITE_TYPES = 8;
 
+/** The warm default note for "Drop in, no pressure" (the same words migration 016 stores). */
+export const DROP_IN_NOTE = "We'd love to see you, even for a few minutes. Just use your link when it's time. No gift needed, no pressure.";
+
 export type Preset = { key: string; title: string; hint: string; draft: Omit<InviteTypeDraft, "is_default"> };
 
 export const PRESETS: Preset[] = [
@@ -35,6 +38,12 @@ export const PRESETS: Preset[] = [
     title: "Virtual + gift exchange",
     hint: "Joins by video and can join the Secret Santa from afar.",
     draft: { name: "Virtual + gift exchange", can_attend_in_person: false, can_join_virtually: true, sees_address: false, gift_grab_bag: false, gift_secret_santa: true, guest_note: "" },
+  },
+  {
+    key: "drop_in",
+    title: "Drop in, no pressure",
+    hint: "Joins by video or phone. Never sees the address. No gifts.",
+    draft: { name: "Drop in, no pressure", can_attend_in_person: false, can_join_virtually: true, sees_address: false, gift_grab_bag: false, gift_secret_santa: false, guest_note: DROP_IN_NOTE },
   },
 ];
 

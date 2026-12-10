@@ -15,6 +15,12 @@ import { HOST_SMS_KINDS, hostSendSms, type HostSmsKind } from "@/lib/messaging/h
 import { loadHostName } from "@/lib/host-profile";
 import { NAME_FIRST } from "@/lib/email/send-invitations";
 import { formString, isUuid } from "@/lib/validation";
+import { MOMENT_KEY_RE } from "@/lib/moments";
+import { moveVerdict, moveWarning } from "@/lib/gift-caps";
+import { cleanWelcomeText } from "@/lib/welcome";
+
+/** v6.16: a move can ask first (needsConfirm holds the question) when it would clear a Secret Santa draw. */
+export type MoveResult = ActionResult & { needsConfirm?: string | null };
 
 export async function addInvitations(
   _prev: AddGuestsState,
@@ -147,6 +153,25 @@ export async function updateCard(_prev: CardFormState, formData: FormData): Prom
     if (morningError) console.error("updateCard party_morning_email", morningError.message);
   }
 
+  // v6.16 (016): when the room opens: N minutes before the start or before one of the moments.
+  if (values.opens_v616 === "1") {
+    const anchor = values.virtual_opens_anchor && MOMENT_KEY_RE.test(values.virtual_opens_anchor) ? values.virtual_opens_anchor : null;
+    const { error: opensError } = await supabase
+      .from("cards")
+      .update({ virtual_opens_lead: Number(values.virtual_opens_minutes), virtual_opens_anchor: anchor })
+      .eq("id", cardId);
+    if (opensError) console.error("updateCard virtual_opens_anchor", opensError.message);
+  }
+
+  // v6.16 (016): the optional welcome line. Saved separately so an older database still saves the card.
+  if (values.welcome_v616 === "1") {
+    const { error: welcomeError } = await supabase
+      .from("cards")
+      .update({ welcome_on: values.welcome_on === true, welcome_text: cleanWelcomeText(values.welcome_text) })
+      .eq("id", cardId);
+    if (welcomeError) console.error("updateCard welcome", welcomeError.message);
+  }
+
   revalidatePath(`/cards/${cardId}`);
   revalidatePath(`/cards/${cardId}/live`);
   revalidatePath("/cards");
@@ -271,9 +296,34 @@ export async function sendInvitationEmailsToUnsent(cardId: string, sendKey: stri
 }
 
 /** Move one guest to another invite type (RLS + invitations_type_guard check ownership and the card). */
-export async function setGuestInviteType(cardId: string, invitationId: string, typeId: string): Promise<ActionResult> {
+type ServerClient = Awaited<ReturnType<typeof requireUser>>["supabase"];
+
+/**
+ * v6.16: before moving guests to a type, work out who would lose their Secret Santa spot.
+ * The database refuses a move out of a locked draw and clears an unlocked draw; this lets the app say so first.
+ */
+async function planMove(supabase: ServerClient, cardId: string, invitationIds: string[], typeId: string) {
+  const [{ data: type }, { data: card }, { data: invs }] = await Promise.all([
+    supabase.from("invite_types").select("id, name, gift_secret_santa, system_key").eq("id", typeId).eq("card_id", cardId).maybeSingle(),
+    supabase.from("cards").select("ss_drawn_at, ss_locked_at").eq("id", cardId).maybeSingle(),
+    supabase.from("invitations").select("id, gift_opt_in, invite_type_id").eq("card_id", cardId).in("id", invitationIds),
+  ]);
+  if (!type || !card) return null;
+  const t = type as { id: string; name: string; gift_secret_santa: boolean; system_key: string | null };
+  const rows = (invs ?? []) as { id: string; gift_opt_in: boolean; invite_type_id: string | null }[];
+  const moving = rows.filter((r) => r.invite_type_id !== typeId);
+  const leaving = t.gift_secret_santa ? 0 : moving.filter((r) => r.gift_opt_in).length;
+  const c = card as { ss_drawn_at: string | null; ss_locked_at: string | null };
+  const verdict = moveVerdict(leaving, Boolean(c.ss_drawn_at), Boolean(c.ss_locked_at));
+  return { name: t.system_key === "drop_in" ? "Drop in, no pressure" : t.name, moving: moving.map((r) => r.id), leaving, verdict };
+}
+
+export async function setGuestInviteType(cardId: string, invitationId: string, typeId: string, confirm = false): Promise<MoveResult> {
   if (!isUuid(cardId) || !isUuid(invitationId) || !isUuid(typeId)) return fail("That guest could not be found.");
   const { supabase } = await requireUser();
+  const plan = await planMove(supabase, cardId, [invitationId], typeId);
+  if (plan?.verdict === "blocked") return fail(moveWarning(plan.leaving, "blocked", plan.name) ?? "Reset the draw first.");
+  if (plan?.verdict === "confirm" && !confirm) return { ok: false, message: null, error: null, needsConfirm: moveWarning(plan.leaving, "confirm", plan.name) };
   const { data, error } = await supabase
     .from("invitations")
     .update({ invite_type_id: typeId })
@@ -285,7 +335,37 @@ export async function setGuestInviteType(cardId: string, invitationId: string, t
     return fail(friendlyDbError(error, "Could not change that guest's invitation. Please try again."));
   }
   revalidatePath(`/cards/${cardId}`);
-  return ok("Invitation updated. Their link shows the change right away.");
+  const left = plan && plan.leaving > 0 ? " They're out of the Secret Santa." + (plan.verdict === "confirm" ? " The draw was cleared." : "") : "";
+  return ok("Invitation updated. Their link shows the change right away." + left);
+}
+
+/**
+ * v6.16: put a whole contact group on one type in one step ("Extended family" on Drop in, no pressure).
+ * Only guests already on this card, and only people in that group, change. Same Secret Santa safety as one guest.
+ */
+export async function setGroupInviteType(cardId: string, groupId: string, typeId: string, confirm = false): Promise<MoveResult> {
+  if (!isUuid(cardId) || !isUuid(groupId) || !isUuid(typeId)) return fail("That group could not be found.");
+  const { supabase } = await requireUser();
+  const { data: members } = await supabase.from("contact_group_members").select("contact_id").eq("group_id", groupId);
+  const contactIds = ((members ?? []) as { contact_id: string }[]).map((m) => m.contact_id);
+  if (contactIds.length === 0) return fail("That group has nobody in it yet.");
+  const { data: invs } = await supabase.from("invitations").select("id").eq("card_id", cardId).in("contact_id", contactIds);
+  const ids = ((invs ?? []) as { id: string }[]).map((r) => r.id);
+  if (ids.length === 0) return fail("Nobody from that group is on this card yet.");
+  const plan = await planMove(supabase, cardId, ids, typeId);
+  if (!plan) return fail("That choice could not be found.");
+  if (plan.moving.length === 0) return ok(`Everyone from that group is already on ${plan.name}.`);
+  if (plan.verdict === "blocked") return fail(moveWarning(plan.leaving, "blocked", plan.name) ?? "Reset the draw first.");
+  if (plan.verdict === "confirm" && !confirm) return { ok: false, message: null, error: null, needsConfirm: moveWarning(plan.leaving, "confirm", plan.name) };
+  const { data, error } = await supabase.from("invitations").update({ invite_type_id: typeId }).eq("card_id", cardId).in("id", plan.moving).select("id");
+  if (error || !data?.length) {
+    console.error("setGroupInviteType", error);
+    return fail(friendlyDbError(error, "Could not change that group. Please try again."));
+  }
+  revalidatePath(`/cards/${cardId}`);
+  const n = data.length;
+  const left = plan.leaving > 0 ? ` ${plan.leaving === 1 ? "1 guest was" : plan.leaving + " guests were"} taken out of the Secret Santa.` : "";
+  return ok(`${n} ${n === 1 ? "guest" : "guests"} moved to ${plan.name}.${left}`);
 }
 
 /**

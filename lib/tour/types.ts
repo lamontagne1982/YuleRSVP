@@ -250,6 +250,10 @@ export type TourData = {
   joinWay?: "email" | "text" | "phone";
   /** v6.13: the occasion (picks the holiday tracker: Santa for Christmas, the Easter Bunny for Easter). */
   occasion?: "christmas" | "easter";
+  /** v6.16: when the room opens (hh:mm) once the host anchors it to the gift exchange ("30 minutes before Gift exchange"). */
+  opensAt?: string;
+  /** v6.16: the moments the guest we follow picked (keys). */
+  moments616?: string[];
 };
 
 export type TourDefinition = {

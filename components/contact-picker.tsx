@@ -101,7 +101,7 @@ export function ContactPicker({
           n++;
         }
       }
-      if (n > 0) notes.push(`${g.name} will join ${g.defaultJoining === "online" ? "online" : g.defaultJoining === "in_person" ? "in person" : "either way"}`);
+      if (n > 0) notes.push(`${g.name} will join ${g.defaultJoining === "online" ? "online" : g.defaultJoining === "in_person" ? "in person" : g.defaultJoining === "drop_in" ? "drop in, no pressure" : "either way"}`);
     }
   }
   const usable = groups.filter((g) => g.memberIds.length > 0);

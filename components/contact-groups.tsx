@@ -38,6 +38,7 @@ function GroupFields({ group, idPrefix }: { group?: ContactGroup; idPrefix: stri
           <option value="in_person">In person</option>
           <option value="online">Online only</option>
           <option value="either">In person, online as backup</option>
+          <option value="drop_in">Drop in, no pressure</option>
         </select>
         <span className="mt-1 block text-xs font-normal text-muted">
           When you add this group to a card that&rsquo;s both in person and online, everyone starts with this choice.

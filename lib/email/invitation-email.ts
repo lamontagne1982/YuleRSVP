@@ -4,6 +4,7 @@ import { formatZonedTime, partyWindow, timeZoneAbbreviation, timeZoneCity } from
 import { categoryOf, designOf, occasionHeadline, type CategoryId } from "@/lib/occasions";
 import { firstName } from "@/lib/share";
 import { inSentence } from "@/lib/grammar";
+import { opensAtLabel } from "@/lib/moments";
 
 export { inSentence };
 import type { Card } from "@/lib/types";
@@ -41,6 +42,8 @@ export type InvitationEmailInput = {
   repliesGoToHost: boolean;
   /** v6.9: "Prefer the phone? Call … and enter …" when dial-in is set up (emails only, never texts). */
   phoneLine?: string | null;
+  /** v6.16: "The plan: The toast, about 3:30 PM · Gift exchange, about 4:00 PM." for guests who can join by video. */
+  momentsLine?: string | null;
   /** v6.6: an open gift exchange this guest can join (never in texts). */
   gift?: { word: string; joinBy: string; budget: string | null } | null;
 };
@@ -112,7 +115,8 @@ function formatLines(input: Pick<InvitationEmailInput, "card" | "access">) {
   const virtual = card.live_room_enabled === true && (access?.virtual ?? true);
   const seesAddress = partyInPerson && (access?.sees_address ?? true) && card.party_address.trim().length > 0;
   const opens = card.virtual_opens_minutes ?? 30;
-  const opensText = opens > 0 ? `The room opens ${opens} minutes early.` : "The room opens when the party starts.";
+  const opensAt = opensAtLabel(opens, card.party_time);
+  const opensText = opensAt ? `The video room opens at ${opensAt}.` : opens > 0 ? `The room opens ${opens} minutes early.` : "The room opens when the party starts.";
 
   let attend: string;
   if (inPerson && virtual) attend = "You're invited in person. If you can't make the trip, you can join by video instead.";
@@ -179,6 +183,7 @@ export function invitationEmailText(input: InvitationEmailInput): string {
     ...(fmt.where ? [`Where: ${fmt.where.replace(/\n/g, ", ")}`] : []),
     ...(fmt.online ? [`${fmt.where ? "Video:" : "Where:"} ${fmt.virtualOnlyGuest ? "By video. " : ""}${fmt.online}`] : []),
     ...(fmt.online && input.phoneLine ? [`Phone: ${input.phoneLine}`] : []),
+    ...(fmt.online && input.momentsLine ? [input.momentsLine] : []),
     ...(fmt.note ? [`For you: ${fmt.note}`] : []),
     ...(card.special_instructions?.trim() ? [`Good to know: ${card.special_instructions.trim()}`] : []),
     ...(input.gift ? ["", `${input.gift.word}: ${giftJoinLine(input.gift)}`] : []),
@@ -239,7 +244,7 @@ export function invitationEmailHtml(input: InvitationEmailInput): string {
     ? val(lines(fmt.where)) + small(`<a class="lnk" href="${esc(mapsHref(fmt.where))}" style="color:${pal.accent};">Open in Maps</a>`)
     : "";
   const onlineBody = fmt.online
-    ? (fmt.virtualOnlyGuest ? val("By video") : val("Also by video")) + small(esc(fmt.online)) + (input.phoneLine ? small(esc(input.phoneLine)) : "")
+    ? (fmt.virtualOnlyGuest ? val("By video") : val("Also by video")) + small(esc(fmt.online)) + (input.phoneLine ? small(esc(input.phoneLine)) : "") + (input.momentsLine ? small(esc(input.momentsLine)) : "")
     : "";
 
   return `<!doctype html>

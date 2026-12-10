@@ -2,7 +2,8 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
 import { categoryOf } from "@/lib/occasions";
-import { shareWhen, SHARE_CODE_RE } from "@/lib/share-link";
+import { shareFormats, shareWhen, SHARE_CODE_RE } from "@/lib/share-link";
+import { dialinConfig } from "@/lib/dialin";
 import type { SharePreview } from "@/lib/share-link-server";
 import { createJobClient } from "@/lib/supabase/job";
 import { giftName } from "@/lib/gift-v2";
@@ -160,6 +161,8 @@ export default async function Image({ params }: { params: Promise<{ code: string
   const event = on ? on.title : "A party on YuleRSVP";
   const when = on ? shareWhen(on.party_date, on.party_time) : null;
   const ribbon = on && gift ? shareGiftRibbon(gift, giftName(on.category)) : null;
+  // v6.16: how people can be there ("In person · Video · Phone"). No address, nothing per guest.
+  const formats = on?.virtual ? shareFormats(on, dialinConfig() !== null).join(" \u00b7 ") : null;
 
   return new ImageResponse(
     (
@@ -180,6 +183,9 @@ export default async function Image({ params }: { params: Promise<{ code: string
             <div style={{ display: "flex", alignItems: "center", marginTop: 26 }}>
               <div style={{ display: "flex", background: PINE, color: CREAM, borderRadius: 999, padding: "12px 26px", fontSize: 28, fontWeight: 700 }}>{when}</div>
             </div>
+          )}
+          {formats && (
+            <div style={{ display: "flex", marginTop: 18, fontSize: 26, fontWeight: 500, color: "#2d5c45" }}>{formats}</div>
           )}
           {ribbon && (
             <div style={{ display: "flex", alignItems: "center", marginTop: 16 }}>

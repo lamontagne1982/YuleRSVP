@@ -57,5 +57,31 @@ export function shareWhen(isoDate: string, time: string | null | undefined): str
   return `${date} · ${clock}`;
 }
 
+/**
+ * v6.16: a short, type-neutral hint for the link preview: how people can be there.
+ * The shared link is generic (the same for everyone), so it never mentions gifts per person,
+ * and it never carries the address. Null when the party is in person only.
+ */
+export function shareFormats(p: { in_person?: boolean | null; virtual?: boolean | null }, phone: boolean): string[] {
+  const out: string[] = [];
+  if (p.in_person) out.push("In person");
+  if (p.virtual) out.push("Video");
+  if (p.virtual && phone) out.push("Phone");
+  return out;
+}
+
+export function shareHint(p: { in_person?: boolean | null; virtual?: boolean | null }, phone: boolean): string | null {
+  if (!p.virtual) return null;
+  const how = phone ? "video or phone" : "video";
+  return p.in_person ? `Come in person or drop in by ${how}.` : `Drop in by ${how}.`;
+}
+
+/** The link preview description: "Christmas party · Fri, Dec 25 · 1 PM. Come in person or drop in by video or phone." */
+export function shareDescription(i: { title: string; when: string; hint: string | null; giftSentence?: string | null }): string {
+  const gift = i.giftSentence ? ` ${i.giftSentence}` : "";
+  const tail = i.hint ? ` ${i.hint}${gift}` : `${gift} Tap to see your invitation and RSVP.`;
+  return `${i.title} · ${i.when}.${tail}`;
+}
+
 /** Cookie set when a guest arrives through the shared link (value: their invite token), so their RSVP shows as "via invite link". */
 export const VIA_COOKIE = "yr_via_link";

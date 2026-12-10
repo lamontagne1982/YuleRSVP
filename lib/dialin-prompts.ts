@@ -95,12 +95,19 @@ function sameDay(a: number, b: number, zone: string): boolean {
  * "This party starts Tuesday, December 15 at 2:09 PM Eastern time. The phone line opens at
  * 1:39 PM. Please call back then."
  */
-export function notYetMessage(startsAt: number, opensAt: number, zoneIn: string | null | undefined, nowMs = Date.now()): string {
+export function notYetMessage(
+  startsAt: number,
+  opensAt: number,
+  zoneIn: string | null | undefined,
+  nowMs = Date.now(),
+  /** v6.16: the line opens relative to a moment: "half an hour before the gift exchange". */
+  anchor: { lead: string; phrase: string } | null = null,
+): string {
   const zone = safeTimeZone(zoneIn);
   const opens = sameDay(opensAt, startsAt, zone) ? spokenClock(opensAt, zone) : spokenDayDate(opensAt, zone, nowMs) + " at " + spokenClock(opensAt, zone);
   return (
     "This party starts " + spokenDayDate(startsAt, zone, nowMs) + " at " + spokenClock(startsAt, zone) + " " + spokenTimeZone(zone, startsAt) +
-    ". The phone line opens at " + opens + ". Please call back then."
+    ". The phone line opens at " + opens + (anchor ? ", " + anchor.lead + " before " + anchor.phrase : "") + ". Please call back then."
   );
 }
 

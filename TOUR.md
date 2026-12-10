@@ -265,3 +265,20 @@ A browser walk of both paths at 1920, 1440, 1280 and 390 wide lives outside the 
 - Lengths: phone path 36 (phone scene 31, Grandma 34), text 38, email 37, in person 33. Refreshers (11): create-card 7, **guest-groups 11**, invite 7, gift-exchange 3,
   shop 4, check-in 3, video-party 8, join-by-phone 3, cook-together 4, online-cooking-party 9, easter-bunny 2.
 
+
+## v6.16 changes
+
+- **Three new main steps** (after the recipe, before the gift exchange in the room):
+  - `moment-times`: the host's card page, **Parts of the party**. Each part has a time with **About** (default) or **At**, and **Room opens** can be 30 minutes before the start or before a part (the room opens at 7:00 PM, 30 minutes before the gift exchange).
+  - `moment-picks`: Uncle Joe's invitation. The parts are in time order ("Gift exchange, about 7:30 PM"), and picking one shows "Join around 7:25 PM for the gift exchange."
+  - `room-schedule`: the **Schedule** in the room shows **Now** and **Up next**.
+- **Refreshers (14):**
+  - `moment-times` "Set times for each part of the party" (3 steps)
+  - `grab-bag` "Shop for a grab bag gift" (5 steps): the silly categories, an example Amazon results page, a search, and "I've got my grab bag gift".
+  - `gift-groups` "Choose who joins what" (3 steps, `components/tour/screens/v616.tsx`):
+    1. `gift-groups-pick`: the host's guest list with the **Who joins what** bar. Pick **Extended family**, pick **Drop in, no pressure**, **Apply to the group**. The summary changes to "Grab bag: 4 people · Secret Santa: 4 · Drop in: 2"; the two Extended family rows say No gifts and Family stays in the gift exchange.
+    2. `gift-groups-preview`: the pasted link in Messages. The preview adds "Come in person or drop in by video or phone." and a small "In person · Video · Phone" line, and never shows the address.
+    3. `gift-groups-guest`: Sam Patel's drop-in invitation, with the real welcome line, the warm note, no address and no gifts.
+  - The other refreshers are unchanged: create-card, guest-groups, invite, gift-exchange, shop, check-in, video-party, join-by-phone, cook-together, online-cooking-party, easter-bunny.
+- The Messages screen takes `props.previewHint` to show the new preview wording.
+- The refresher is not added to the main walkthrough, so the main story stays short.

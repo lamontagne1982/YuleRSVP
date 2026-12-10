@@ -13,6 +13,7 @@ import { saveInviteTypes } from "@/lib/invite-types-server";
 import { inviteWithGroupDefaults } from "@/lib/invitations";
 import { quickStartOf } from "@/lib/quick-starts";
 import { BREAKOUT_SUGGESTIONS } from "@/lib/breakouts";
+import { cleanWelcomeText } from "@/lib/welcome";
 
 export async function createCard(_prev: CardFormState, formData: FormData): Promise<CardFormState> {
   const { supabase, userId } = await requireUser();
@@ -71,6 +72,11 @@ export async function createCard(_prev: CardFormState, formData: FormData): Prom
   if (values.morning_v67 === "1") {
     const { error: morningError } = await supabase.from("cards").update({ party_morning_email: values.party_morning_email === true }).eq("id", card.id);
     if (morningError) console.error("createCard party_morning_email", morningError);
+  }
+  // v6.16 (016): the optional welcome line, saved separately so an older database still creates the card.
+  if (values.welcome_v616 === "1" && values.welcome_on === true) {
+    const { error: welcomeError } = await supabase.from("cards").update({ welcome_on: true, welcome_text: cleanWelcomeText(values.welcome_text) }).eq("id", card.id);
+    if (welcomeError) console.error("createCard welcome", welcomeError.message);
   }
   if (quickStartOf(values.quick_start)?.breakouts && values.live_room_enabled) {
     const rooms = BREAKOUT_SUGGESTIONS.filter((r) => r.name !== "Santa watch").map((r, i) => ({ card_id: card.id, name: r.name, emoji: r.emoji, grown_up_recommended: r.grownUp === true, sort_order: i }));

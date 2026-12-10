@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { LiveParty, LiveUnavailable } from "@/components/live/live-party";
 import { requireUser } from "@/lib/auth";
 import { isLiveConfigured } from "@/lib/live-config";
-import { opensMinutes, partyWindow } from "@/lib/party-time";
+import { opensMinutes, partyWindow, timeZoneCity } from "@/lib/party-time";
 import type { Card } from "@/lib/types";
 import { MomentsNotice } from "@/components/live/moments-notice";
 import { dialinFor } from "@/lib/dialin";
@@ -77,8 +77,10 @@ async function HostLive({ params }: PageProps) {
       displayName="You"
       title={card.title}
       subtitle={`Virtual guests can join ${opensText}; you can open the room any time.`}
-      notice={<MomentsNotice moments={moments} counts={counts} phone={dialinFor(extras?.dialin_code)} host />}
+      notice={<MomentsNotice moments={moments} counts={counts} phone={dialinFor(extras?.dialin_code)} host zone={timeZoneCity(card.timezone) + " time"} />}
       moments={moments.map((m) => ({ key: m.key, label: m.label }))}
+      schedule={moments}
+      scheduleZone={card.timezone}
       opensAt={win ? win.startsAt - opens * 60_000 : null}
       endsAt={win?.endsAt ?? null}
       locked={card.live_room_locked}

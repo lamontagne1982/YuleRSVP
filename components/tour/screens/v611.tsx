@@ -13,6 +13,9 @@ import { catalogIdea, ideaImage } from "@/lib/gift-catalog";
 import { addDays, monthDay } from "@/lib/gift-v2";
 import { groupTextReminder } from "@/lib/group-text";
 import { TourHostShell } from "@/components/tour/screens/parts";
+import { ScheduleSheet } from "@/components/live/schedule-sheet";
+import { clockMinutes } from "@/lib/moments";
+import { demoMoments, demoTimes } from "@/lib/tour/moments616";
 import { parseRecipeText } from "@/lib/shared-items";
 import { amountParts, recipeFromHtml, tidySteps } from "@/lib/recipe-import";
 import { RecipePreview } from "@/components/recipe-preview";
@@ -654,7 +657,7 @@ export const RECIPE = {
  * The side panel never covers a face: tiles reflow beside it (laptop and desktop) or into a
  * strip above it (phone), and it ends above the tour's subtitle bar.
  */
-type RoomMode = "arrive" | "moment" | "santa" | "cook" | "cookHost" | "bunny" | "doc" | "docJoe" | "phoneArrive";
+type RoomMode = "arrive" | "moment" | "santa" | "cook" | "cookHost" | "bunny" | "doc" | "docJoe" | "phoneArrive" | "schedule";
 
 export function RoomScreen({ data, act, props, settled = true }: ScreenProps) {
   const mode = (props.mode as RoomMode) ?? "arrive";
@@ -674,7 +677,10 @@ export function RoomScreen({ data, act, props, settled = true }: ScreenProps) {
   const [step, setStep] = useState(1);
   const [counts, setCounts] = useState({ ready: 3, wait: 1 });
   const [doc, setDoc] = useState({ page: mode === "docJoe" ? 2 : 1, zoom: mode === "docJoe" ? 1.5 : 1, y: mode === "docJoe" ? 0.12 : 0 });
-  const [panelOpen, setPanelOpen] = useState(mode !== "arrive" && mode !== "moment" && mode !== "phoneArrive" && mode !== "bunny");
+  const [panelOpen, setPanelOpen] = useState(mode !== "arrive" && mode !== "moment" && mode !== "phoneArrive" && mode !== "bunny" && mode !== "schedule");
+  // v6.16: the room's Schedule (the real ScheduleSheet), Now / Up next, in the same side-panel place.
+  const [sched, setSched] = useState(false);
+  const [startedKeys, setStartedKeys] = useState<string[]>([]);
   // v6.12: arrivals and the celebration start once the transition card is gone, so they're seen.
   const started = useRef<string | null>(null);
   useEffect(() => {
@@ -690,6 +696,8 @@ export function RoomScreen({ data, act, props, settled = true }: ScreenProps) {
     }
     if (mode === "moment") {
       later(() => {
+        setPanelOpen(false);
+        setSched(false);
         setCelebrate(Date.now());
         act({ on: "event", target: "celebrate" });
       }, 1200);
@@ -729,7 +737,10 @@ export function RoomScreen({ data, act, props, settled = true }: ScreenProps) {
   const bunny = mode === "bunny" || data.occasion === "easter";
   const isDoc = mode === "doc" || mode === "docJoe";
   const hasRecipe = mode !== "bunny";
-  const open = panelOpen;
+  const open = panelOpen || sched;
+  const schedTimes = demoTimes(data.time);
+  const schedMoments = demoMoments(data.time);
+  const schedNow = (clockMinutes(schedTimes.gifts) as number) + 2;
   const trackerBtn = bunny ? "🐰 Where's the Easter Bunny?" : "🎅 Where's Santa?";
   return (
     <div className="relative min-h-[calc(100dvh-52px)] overflow-hidden bg-pine-950 text-cream" data-testid="tour-room" style={{ "--tp-w": "min(44vw,34rem)" } as React.CSSProperties}>
@@ -793,6 +804,19 @@ export function RoomScreen({ data, act, props, settled = true }: ScreenProps) {
           <button type="button" className="btn btn-sm btn-outline-light">Mic</button>
           <button type="button" className="btn btn-sm btn-outline-light">Camera</button>
           <button type="button" className="btn btn-sm btn-outline-light">✋ Raise hand</button>
+          <button
+            type="button"
+            className="btn btn-sm btn-outline-light"
+            onClick={() => {
+              setSched(true);
+              setPanelOpen(false);
+              act({ on: "click", target: "schedule-open" });
+            }}
+            data-tour="schedule-open"
+            data-testid="schedule-open"
+          >
+            🕒 Schedule
+          </button>
           {(data.secretSanta !== undefined || bunny) && (
             <button
               type="button"
@@ -809,7 +833,24 @@ export function RoomScreen({ data, act, props, settled = true }: ScreenProps) {
           )}
         </div>
       )}
-      {open && (
+      {sched && (
+        <ScheduleSheet
+          tour
+          moments={schedMoments}
+          zone={null}
+          started={startedKeys}
+          mine={hostView ? [] : data.moments616 ?? ["gifts"]}
+          isHost={hostView}
+          nowOverride={schedNow}
+          onStart={(m) => {
+            setStartedKeys((k) => [...k, m.key]);
+            say(m.label + " is starting now");
+            act({ on: "click", target: "start-now" });
+          }}
+          onClose={() => setSched(false)}
+        />
+      )}
+      {panelOpen && (
         <aside
           className={
             "absolute inset-x-2 top-[9.7rem] bottom-[calc(var(--yt-coach,0px)+1rem)] z-20 flex flex-col overflow-hidden rounded-3xl shadow-lift ring-1 sm:inset-x-auto sm:top-[3.6rem] sm:right-3 sm:bottom-[calc(var(--yt-coach,0px)+1.25rem)] sm:w-[var(--tp-w)] " +

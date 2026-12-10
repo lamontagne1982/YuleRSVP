@@ -9,6 +9,9 @@ import type { Card, InviteType } from "@/lib/types";
 import { giftName, isGiftV2, todayIn } from "@/lib/gift-v2";
 import { formatBudget } from "@/lib/gift";
 import { dialinConfig, dialinFor, dialinSentence } from "@/lib/dialin";
+import { momentsEmailLine, momentsFor, type MomentRow } from "@/lib/moments";
+import { spokenTimeZone } from "@/lib/dialin-prompts";
+import { partyWindow } from "@/lib/party-time";
 
 type Host = { supabase: ServerClient; userId: string; email: string | null; signupName?: string | null };
 
@@ -62,15 +65,22 @@ async function loadCard(host: Host, cardId: string) {
   }
   // v6.9: the phone dial-in line, only when dial-in is fully set up (migration 012 has the code).
   let phoneLine: string | null = null;
-  if (card.live_room_enabled && dialinConfig()) {
+  let momentsLine: string | null = null;
+  if (card.live_room_enabled) {
     const { data } = await host.supabase.rpc("card_extras_v69", { p_card_id: cardId });
-    const d = dialinFor((data as { dialin_code?: string | null } | null)?.dialin_code ?? null);
-    phoneLine = d ? dialinSentence(d) : null;
+    const extras = data as { dialin_code?: string | null; moments?: MomentRow[] } | null;
+    if (dialinConfig()) {
+      const d = dialinFor(extras?.dialin_code ?? null);
+      phoneLine = d ? dialinSentence(d) : null;
+    }
+    // v6.16: when the parts of the party happen, for guests who can join by video.
+    const win = partyWindow(card);
+    momentsLine = momentsEmailLine(momentsFor(extras?.moments), [], spokenTimeZone(card.timezone, win?.startsAt ?? Date.now()));
   }
-  return { card, host: host_, types: types ?? [], optedOut, giftExcluded, phoneLine };
+  return { card, host: host_, types: types ?? [], optedOut, giftExcluded, phoneLine, momentsLine };
 }
 
-type Loaded = { card: Card; host: HostName; types: InviteType[]; optedOut: Set<string>; giftExcluded?: Set<string>; phoneLine?: string | null };
+type Loaded = { card: Card; host: HostName; types: InviteType[]; optedOut: Set<string>; giftExcluded?: Set<string>; phoneLine?: string | null; momentsLine?: string | null };
 
 function buildMessage(host: Host, loaded: Loaded, guest: GuestRow, to: string, siteUrl: string): EmailMessage {
   const { card, host: hostInfo, types } = loaded;
@@ -104,6 +114,7 @@ function buildMessage(host: Host, loaded: Loaded, guest: GuestRow, to: string, s
     siteUrl,
     repliesGoToHost: Boolean(host.email),
     phoneLine: loaded.phoneLine ?? null,
+    momentsLine: loaded.momentsLine ?? null,
   };
   return {
     to,

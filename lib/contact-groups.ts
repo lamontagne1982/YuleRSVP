@@ -1,5 +1,5 @@
 /** v6.7 contact groups (browser and server safe). */
-export type JoiningDefault = "in_person" | "online" | "either";
+export type JoiningDefault = "in_person" | "online" | "either" | "drop_in";
 
 export type ContactGroup = {
   id: string;
@@ -13,6 +13,7 @@ export const JOINING_DEFAULT_LABEL: Record<JoiningDefault, string> = {
   in_person: "In person",
   online: "Online only",
   either: "In person, online as backup",
+  drop_in: "Drop in, no pressure",
 };
 
 export const GROUP_NAME_MAX = 40;

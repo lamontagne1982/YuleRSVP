@@ -5,19 +5,21 @@ import type { InviteType, JoinKey } from "@/lib/types";
  * Stored as the card's three "system" invite types (migration 009), so
  * private.guest_caps stays the single source of truth for what a guest sees.
  */
-export const JOIN_KEYS: JoinKey[] = ["in_person", "online", "either"];
+export const JOIN_KEYS: JoinKey[] = ["in_person", "online", "either", "drop_in"];
 
 /** v6.8: plainer names for the host (stored names stay "In person" / "Online" / "Either"). */
 export const JOIN_LABEL: Record<JoinKey, string> = {
   in_person: "In person",
   online: "Online only",
   either: "In person, online as backup",
+  drop_in: "Drop in, no pressure",
 };
 
 export const JOIN_HINT: Record<JoinKey, string> = {
   in_person: "Comes to the party. Sees the address. Can join the grab bag and Secret Santa.",
   online: "Joins by video and never sees the address. Can do Secret Santa from afar, but not the in-person grab bag.",
   either: "Plans to come in person and sees the address. The video room is there if plans change. Can join the grab bag and Secret Santa.",
+  drop_in: "Joins by video or phone, never sees the address. No gifts, no grab bag, no Secret Santa. A warm note says there is no pressure.",
 };
 
 /** The guest-facing sentence under the greeting (spec 3.8). */
@@ -25,6 +27,7 @@ export const JOIN_SENTENCE: Record<JoinKey, string> = {
   in_person: "You're invited to come in person.",
   online: "You're invited to join online.",
   either: "You're invited to come in person, or join online if plans change.",
+  drop_in: "You're invited to drop in by video or phone, even for a few minutes.",
 };
 
 /** Types still in use (retired groups are hidden for 30 days after a switch). */
@@ -44,7 +47,7 @@ export function usesJoiningChoice(types: InviteType[]): boolean {
 
 /** The joining choices that make sense for this card (one way = nothing to choose). */
 export function joinChoicesFor(inPerson: boolean, online: boolean): JoinKey[] {
-  if (inPerson && online) return ["in_person", "online", "either"];
+  if (inPerson && online) return ["in_person", "online", "either", "drop_in"];
   return [];
 }
 

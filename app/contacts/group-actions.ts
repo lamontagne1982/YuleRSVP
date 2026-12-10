@@ -12,7 +12,7 @@ import { formString, isUuid } from "@/lib/validation";
 
 const ok = (message: string): ActionResult => ({ ok: true, message, error: null });
 const fail = (error: string): ActionResult => ({ ok: false, message: null, error });
-const JOIN = ["in_person", "online", "either"];
+const JOIN = ["in_person", "online", "either", "drop_in"];
 
 function refresh() {
   revalidatePath("/contacts");

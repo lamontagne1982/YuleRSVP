@@ -7,7 +7,8 @@ import { useNow } from "@/components/use-now";
 import { LIVE_OPENS_MINUTES } from "@/lib/party-time";
 
 function opensPhrase(minutes: number): string {
-  if (minutes <= 0) return "at the start time";
+  if (minutes === 0) return "at the start time";
+  if (minutes < 0) return Math.abs(minutes) % 60 === 0 ? `${Math.abs(minutes) / 60} ${Math.abs(minutes) === 60 ? "hour" : "hours"} after the start` : `${Math.abs(minutes)} minutes after the start`;
   if (minutes % 60 === 0) return `${minutes / 60} ${minutes === 60 ? "hour" : "hours"} before the start`;
   return `${minutes} minutes before the start`;
 }

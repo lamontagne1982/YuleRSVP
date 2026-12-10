@@ -127,7 +127,8 @@ export function JoinWaysScreen({ data }: ScreenProps) {
 export function PartyMailScreen({ data, act }: ScreenProps) {
   const g = featuredGuest(data);
   const [open, setOpen] = useState(false);
-  const at = timeLabel(data.time || "18:00");
+  // v6.16: the room opens at the host's chosen time ("30 minutes before the gift exchange"), when she set one.
+  const at = timeLabel(data.opensAt || data.time || "18:00");
   const party = (data.hostName ? data.hostName + "'s " : "") + data.title;
   return (
     <div className="min-h-[calc(100dvh-52px)] bg-[#f4f1ea] p-2 sm:p-6" data-testid="party-mail">
@@ -238,7 +239,7 @@ function PhoneKey({ k, pressed }: { k: string; pressed: boolean }) {
 type Stage = "idle" | "calling" | "prompt" | "code" | "connected";
 
 /** A classic candy-bar cell phone (not a smart phone): small screen, soft keys, call and end keys, a rubbery keypad. Sized by its own width (cqw). */
-function FeaturePhone({ stage, dialed, code, press, title, canCall, onCall }: { stage: Stage; dialed: string; code: string; press: string | null; title: string; canCall: boolean; onCall: () => void }) {
+function FeaturePhone({ stage, dialed, code, press, title, canCall, onCall, clock = "6:00 PM" }: { clock?: string; stage: Stage; dialed: string; code: string; press: string | null; title: string; canCall: boolean; onCall: () => void }) {
   const number = dialed.length > 6 ? "(" + dialed.slice(0, 3) + ") " + dialed.slice(3, 6) + "-" + dialed.slice(6) : dialed;
   const lcd = "#d6efff";
   return (
@@ -270,7 +271,7 @@ function FeaturePhone({ stage, dialed, code, press, title, canCall, onCall }: { 
                     <i key={h} style={{ width: ".9cqw", height: h + "cqw", background: lcd, display: "block", opacity: h < 3.4 ? 1 : 0.4 }} />
                   ))}
                 </span>
-                <span>6:00 PM</span>
+                <span>{clock}</span>
                 <span aria-hidden="true" style={{ width: "5cqw", height: "2.4cqw", border: ".35cqw solid " + lcd, borderRadius: ".5cqw", position: "relative", display: "block" }}>
                   <i style={{ position: "absolute", inset: ".3cqw", right: "1.2cqw", background: "#7be0a0", display: "block" }} />
                 </span>
@@ -482,7 +483,7 @@ export function PhoneDialScreen({ data, act, props, settled = true }: ScreenProp
         </svg>
       </div>
       <div className="relative z-10 -mt-0.5">
-        <FeaturePhone stage={stage} dialed={dialed} code={code} press={press} title={data.title} canCall={stage === "idle" && dialed.length >= TOUR_DIALIN.digits.length} onCall={call} />
+        <FeaturePhone clock={timeLabel(data.opensAt || data.time || "18:00")} stage={stage} dialed={dialed} code={code} press={press} title={data.title} canCall={stage === "idle" && dialed.length >= TOUR_DIALIN.digits.length} onCall={call} />
       </div>
     </div>
   );

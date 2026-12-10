@@ -7,6 +7,9 @@ import { HostShell } from "@/components/host-shell";
 import { Icon } from "@/components/icons";
 import { PageFallback } from "@/components/page-fallback";
 import { requireUser } from "@/lib/auth";
+import { MomentsHostPanel } from "@/components/moments-host-panel";
+import { momentsFor, type CardExtras } from "@/lib/moments";
+import { dialinFor } from "@/lib/dialin";
 import { cardToFormValues } from "@/lib/card-input";
 import { typeToDraft } from "@/lib/invite-types";
 import { loadInviteTypes } from "@/lib/invite-types-server";
@@ -51,6 +54,11 @@ async function EditCard({ params }: PageProps) {
     ...(joining ? { join_in_person_note: note("in_person"), join_online_note: note("online") } : {}),
   };
   const giftV2 = giftV2Enabled() && "system_key" in (types[0] ?? {});
+  // v6.16 (016): moments (times for the parts of the party) and the room-opening anchor. Nothing on an older database.
+  const extrasRes = await supabase.rpc("card_extras_v69", { p_card_id: card.id });
+  const extras = extrasRes.error ? null : ((extrasRes.data ?? null) as CardExtras | null);
+  const opensReady = "virtual_opens_lead" in card;
+  const showMoments = Boolean(extras) && card.live_room_enabled && (card.in_person ?? true);
 
   return (
     <HostShell
@@ -73,7 +81,22 @@ async function EditCard({ params }: PageProps) {
         giftV2={giftV2}
         giftDrawn={Boolean(card.ss_drawn_at)}
         morningReady={"party_morning_email" in card}
+        welcomeReady={"welcome_on" in card}
+        opensMoments={opensReady && extras ? momentsFor(extras.moments) : null}
       />
+      {showMoments && extras && (
+        <div className="mt-8" data-testid="edit-moments">
+          <p className="mb-2 text-sm text-muted">Times for the toast, the gift exchange and the other parts of the party. Saved here on their own, so the card above doesn&apos;t need saving first.</p>
+          <MomentsHostPanel
+            cardId={card.id}
+            rows={extras.moments}
+            pickers={{}}
+            phone={dialinFor(extras.dialin_code)}
+            party={{ startTime: card.party_time?.slice(0, 5) ?? null, endTime: card.party_end_time?.slice(0, 5) ?? null, timezone: card.timezone }}
+            showOpens={false}
+          />
+        </div>
+      )}
     </HostShell>
   );
 }

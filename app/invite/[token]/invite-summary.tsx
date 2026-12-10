@@ -10,6 +10,7 @@ export function InviteSummary({ invite }: { invite: PublicInvite }) {
   let headline: string;
   if (t.in_person && t.virtual) headline = JOIN_SENTENCE.either;
   else if (t.in_person) headline = invite.live_room_enabled || !partyHybrid ? JOIN_SENTENCE.in_person : "You're invited in person.";
+  else if (partyHybrid && !t.grab_bag && !t.secret_santa && /^drop in/i.test(t.name ?? "")) headline = JOIN_SENTENCE.drop_in;
   else if (partyHybrid) headline = JOIN_SENTENCE.online;
   else headline = "This is an online gathering.";
 

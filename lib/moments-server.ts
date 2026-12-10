@@ -14,6 +14,10 @@ export async function loadInviteExtras(supabase: SupabaseClient, token: string):
     grab_ready: Boolean(x.grab_ready),
     santa_ready: Boolean(x.santa_ready),
     dialin_code: typeof x.dialin_code === "string" ? x.dialin_code : null,
+    timezone: typeof x.timezone === "string" ? x.timezone : null,
+    party_time: typeof x.party_time === "string" ? x.party_time : null,
+    welcome_on: x.welcome_on === true,
+    welcome_text: typeof x.welcome_text === "string" ? x.welcome_text : null,
   };
 }
 

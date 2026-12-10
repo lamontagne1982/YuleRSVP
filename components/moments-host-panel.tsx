@@ -1,19 +1,21 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { saveMoments, type MomentInput } from "@/app/cards/[id]/v69-actions";
+import { saveMoments, saveRoomOpens, type MomentInput } from "@/app/cards/[id]/v69-actions";
+import { RoomOpensControl } from "@/components/room-opens-control";
+import { timeZoneCity } from "@/lib/party-time";
 import { Icon } from "@/components/icons";
 import { toast } from "@/components/toaster";
-import { MAX_CUSTOM, PRESET_MOMENTS, type MomentRow } from "@/lib/moments";
+import { MAX_CUSTOM, PRESET_MOMENTS, momentWindowWarning, type Moment, type MomentRow } from "@/lib/moments";
 
-type Draft = { key: string; label: string; at: string; hidden: boolean; custom: boolean };
+type Draft = { key: string; label: string; at: string; approx: boolean; hidden: boolean; custom: boolean };
 
 function draftFrom(rows: MomentRow[]): Draft[] {
   const byKey = new Map(rows.map((r) => [r.key, r]));
-  const presets = PRESET_MOMENTS.map((p) => ({ key: p.key, label: p.label, at: byKey.get(p.key)?.at ?? "", hidden: byKey.get(p.key)?.hidden ?? false, custom: false }));
+  const presets = PRESET_MOMENTS.map((p) => ({ key: p.key, label: p.label, at: byKey.get(p.key)?.at ?? "", approx: byKey.get(p.key)?.approx !== false, hidden: byKey.get(p.key)?.hidden ?? false, custom: false }));
   const custom = rows
     .filter((r) => /^c[1-9]$/.test(r.key) && r.label && !r.hidden)
-    .map((r) => ({ key: r.key, label: r.label as string, at: r.at ?? "", hidden: false, custom: true }));
+    .map((r) => ({ key: r.key, label: r.label as string, at: r.at ?? "", approx: r.approx !== false, hidden: false, custom: true }));
   return [...presets, ...custom];
 }
 
@@ -26,9 +28,18 @@ export function MomentsHostPanel({
   rows,
   pickers,
   phone,
+  party,
+  opens = null,
+  showOpens = true,
 }: {
   cardId: string;
   rows: MomentRow[];
+  /** v6.16: the party's start and end times and zone, to warn gently about a time outside the party. */
+  party?: { startTime: string | null; endTime: string | null; timezone: string | null };
+  /** v6.16 (016): when the room opens (minutes before the anchor; anchor null = the start). Null before migration 016. */
+  opens?: { lead: number; anchor: string | null } | null;
+  /** The Edit card form has its own room-opens field, so it passes false. */
+  showOpens?: boolean;
   /** Names of the guests dropping in, by moment key. */
   pickers: Record<string, string[]>;
   phone: { display: string; number: string; code: string } | null;
@@ -36,6 +47,7 @@ export function MomentsHostPanel({
   const [drafts, setDrafts] = useState<Draft[]>(() => draftFrom(rows));
   const [newLabel, setNewLabel] = useState("");
   const [dirty, setDirty] = useState(false);
+  const [roomOpens, setRoomOpens] = useState(opens);
   const [pending, start] = useTransition();
   const customCount = drafts.filter((d) => d.custom).length;
   const total = Object.values(pickers).reduce((n, l) => n + l.length, 0);
@@ -50,19 +62,26 @@ export function MomentsHostPanel({
     const used = new Set(drafts.map((d) => d.key));
     const key = ["c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8", "c9"].find((k) => !used.has(k));
     if (!key) return;
-    setDrafts((list) => [...list, { key, label, at: "", hidden: false, custom: true }]);
+    setDrafts((list) => [...list, { key, label, at: "", approx: true, hidden: false, custom: true }]);
     setNewLabel("");
     setDirty(true);
   };
   const save = () =>
     start(async () => {
-      const items: MomentInput[] = drafts.map((d) => ({ key: d.key, label: d.custom ? d.label : null, at: d.at || null, hidden: d.hidden }));
+      const items: MomentInput[] = drafts.map((d) => ({ key: d.key, label: d.custom ? d.label : null, at: d.at || null, approx: d.approx, hidden: d.hidden }));
       // Removed custom moments are saved as hidden so their picks drop away.
-      for (const r of rows) if (/^c[1-9]$/.test(r.key) && !drafts.some((d) => d.key === r.key)) items.push({ key: r.key, label: r.label, at: null, hidden: true });
+      for (const r of rows) if (/^c[1-9]$/.test(r.key) && !drafts.some((d) => d.key === r.key)) items.push({ key: r.key, label: r.label, at: null, approx: true, hidden: true });
       const res = await saveMoments(cardId, items);
       if (!res.ok) {
         toast(res.error ?? "Couldn't save the moments.", "error");
         return;
+      }
+      if (roomOpens && showOpens && (roomOpens.lead !== opens?.lead || roomOpens.anchor !== opens?.anchor)) {
+        const r2 = await saveRoomOpens(cardId, roomOpens.lead, roomOpens.anchor);
+        if (!r2.ok) {
+          toast(r2.error ?? "Couldn't save when the room opens.", "error");
+          return;
+        }
       }
       setDirty(false);
       toast("Moments saved");
@@ -76,7 +95,8 @@ export function MomentsHostPanel({
       </h2>
       <p className="mt-1 text-sm text-muted">
         Guests who can&apos;t stay for the whole party pick one or two of these on their invitation and pop into the video room with the same link.
-        Add a time so they know when to come.
+        Add a time so they know when to come: &ldquo;About&rdquo; reads as &ldquo;about 4:00 PM&rdquo;, &ldquo;At&rdquo; as an exact time.
+        {party?.timezone ? " Times are in " + timeZoneCity(party.timezone) + " time." : ""}
       </p>
 
       <ul className="mt-4 grid gap-2">
@@ -86,8 +106,7 @@ export function MomentsHostPanel({
             <li key={d.key} className={"rounded-2xl px-4 py-3 ring-1 " + (d.hidden ? "bg-cream-50 ring-line/40" : "bg-white ring-line/60")} data-testid={"host-moment-" + d.key}>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                 <span className={"w-full min-w-0 font-semibold sm:w-auto sm:flex-1 " + (d.hidden ? "text-muted line-through" : "text-pine")}>{d.label}</span>
-                <label className="flex items-center gap-2 text-xs text-muted">
-                  <span>Time</span>
+                <div className="flex items-center gap-2 text-xs text-muted">
                   <input
                     type="time"
                     value={d.at}
@@ -95,8 +114,27 @@ export function MomentsHostPanel({
                     onChange={(e) => update(d.key, { at: e.target.value })}
                     className="input h-9 w-[8.75rem] py-1 text-sm"
                     aria-label={"Time for " + d.label}
+                    data-testid={"moment-time-" + d.key}
                   />
-                </label>
+                  {d.at && !d.hidden && (
+                    <span className="inline-flex overflow-hidden rounded-full ring-1 ring-line/70" role="group" aria-label={"Is the time exact for " + d.label} data-testid={"moment-mode-" + d.key}>
+                      {[
+                        { v: true, text: "About" },
+                        { v: false, text: "At" },
+                      ].map((o) => (
+                        <button
+                          key={o.text}
+                          type="button"
+                          aria-pressed={d.approx === o.v}
+                          onClick={() => update(d.key, { approx: o.v })}
+                          className={"px-3 py-1.5 text-xs font-semibold transition " + (d.approx === o.v ? "bg-pine text-cream" : "bg-white text-pine hover:bg-cream-50")}
+                        >
+                          {o.text}
+                        </button>
+                      ))}
+                    </span>
+                  )}
+                </div>
                 {d.custom ? (
                   <button
                     type="button"
@@ -114,6 +152,11 @@ export function MomentsHostPanel({
                   </button>
                 )}
               </div>
+              {!d.hidden && d.at && party && momentWindowWarning(d.at, party.startTime, party.endTime) && (
+                <p className="mt-1 text-xs text-berry" data-testid={"moment-warning-" + d.key} role="status">
+                  {momentWindowWarning(d.at, party.startTime, party.endTime)} You can keep it if that&apos;s what you meant.
+                </p>
+              )}
               {!d.hidden && (
                 <p className="mt-1 text-xs text-muted" data-testid="moment-pickers">
                   {who.length ? (
@@ -129,6 +172,23 @@ export function MomentsHostPanel({
           );
         })}
       </ul>
+
+      {showOpens && roomOpens && (
+        <div className="mt-4 rounded-2xl bg-cream-50 px-4 py-3 ring-1 ring-line/50" data-testid="room-opens-row">
+          <p className="mb-1.5 text-sm font-semibold text-pine">Room opens</p>
+          <RoomOpensControl
+            lead={roomOpens.lead}
+            anchor={roomOpens.anchor}
+            moments={momentsOfDrafts(drafts)}
+            startTime={party?.startTime ?? null}
+            compact
+            onChange={(lead, anchor) => {
+              setRoomOpens({ lead, anchor });
+              setDirty(true);
+            }}
+          />
+        </div>
+      )}
 
       {customCount < MAX_CUSTOM && (
         <div className="mt-3 flex flex-wrap gap-2">
@@ -178,4 +238,9 @@ export function MomentsHostPanel({
       </div>
     </section>
   );
+}
+
+/** The drafts as the moments guests will see (visible ones, with their times). */
+function momentsOfDrafts(drafts: Draft[]): Moment[] {
+  return drafts.filter((d) => !d.hidden).map((d) => ({ key: d.key, label: d.label, at: d.at || null, custom: d.custom, approx: d.approx }));
 }

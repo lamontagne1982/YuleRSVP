@@ -1,5 +1,5 @@
 import { Icon } from "@/components/icons";
-import { momentTime, type Moment } from "@/lib/moments";
+import { momentTimeLabel, type Moment } from "@/lib/moments";
 
 /** v6.9 party day on the card page: the moments people are dropping in for, and the laptop tip. */
 export function MomentsToday({ moments, pickers }: { moments: Moment[]; pickers: Record<string, string[]> }) {
@@ -15,7 +15,7 @@ export function MomentsToday({ moments, pickers }: { moments: Moment[]; pickers:
               return (
                 <li key={m.key} className="flex flex-wrap items-baseline gap-x-2">
                   <span className="font-semibold">{m.label}</span>
-                  {momentTime(m.at) && <span className="text-xs text-muted">{momentTime(m.at)}</span>}
+                  {momentTimeLabel(m) && <span className="text-xs text-muted">{momentTimeLabel(m)}</span>}
                   <span className="text-xs text-muted">{who.length ? who.join(", ") : "Nobody yet"}</span>
                 </li>
               );

@@ -6,6 +6,7 @@ import {
   nextPartyDate,
   shortName,
 } from "@/lib/tour/helpers";
+import { spokenClock } from "@/lib/tour/moments616";
 import type { TourData, TourDefinition, TourPart, TourStep } from "@/lib/tour/types";
 
 /** "Uncle Joe" (or whoever we follow to the guest's side). */
@@ -501,6 +502,38 @@ const STEPS: TourStep[] = [
     arrivedVia: "You copied the recipe's web address",
   },
 
+  {
+    id: "moment-times",
+    title: "Say when each part happens",
+    screen: { id: "momentTimes", place: CARD },
+    transition: { kind: "page" },
+    highlight: { targets: ["moments-link"], pointer: true },
+    prompt: "Click Parts of the party.",
+    narration: (d) =>
+      d.hostName + " wants the family far away to know when to join. Back on the card, she jumps to the parts of the party, and gives the gift exchange a time. About is the friendly default; At means exactly. Then she picks when the video room opens: thirty minutes before the gift exchange.",
+    beats: [
+      { after: { on: "click", target: "moments-link" }, highlight: { targets: ["time-gifts"], pointer: true }, prompt: "Click Add a time for the gift exchange." },
+      { after: { on: "click", target: "time-gifts" }, highlight: { targets: ["mode-gifts", "room-opens-row"], sequence: true, sequenceMs: 1900 }, prompt: "About is picked. Now choose Gift exchange in the room-opens box." },
+      { after: { on: "event", target: "opens-picked" }, highlight: { targets: ["save-moments"], pointer: true }, prompt: "The room opens at 7:00 PM. Click Save moments." },
+    ],
+    advanceOn: { on: "event", target: "saved" },
+    arrivedVia: "You added the recipe to the card",
+  },
+  {
+    id: "moment-picks",
+    title: "Guests see the times",
+    when: (d) => d.joeOnline,
+    screen: { id: "momentPicks", side: "guest", place: "yulersvp.com/invite/…" },
+    transition: { kind: "person", caption: (d) => "Meanwhile, " + guest(d) + " opens his invitation…" },
+    highlight: { targets: ["pick-gifts"], pointer: true },
+    prompt: "Tap Gift exchange.",
+    narration: (d) =>
+      guest(d) + " sees the parts of the party in time order, each with its time, in his own time zone. He can only stay for the gift exchange, so he picks it. The invitation tells him just when to come: around five minutes before.",
+    beats: [{ after: { on: "click", target: "pick-gifts" }, highlight: { targets: ["pick-status"] }, prompt: "He knows when to join." }],
+    advanceOn: { on: "continue", label: "Next" },
+    arrivedVia: (d) => d.hostName + " saved the times",
+  },
+
   /* ---------------- Party day ---------------- */
   {
     id: "party-dash",
@@ -554,7 +587,7 @@ const STEPS: TourStep[] = [
     transition: { kind: "window", title: "Mail" },
     highlight: { targets: ["party-mail-open"], pointer: true },
     prompt: "Open the email.",
-    narration: "He opens the email. It says the room opens at six, and has the phone line too. Tap Join the room.",
+    narration: (d) => "He opens the email. It says the room opens at " + (d.opensAt ? spokenClock(d.opensAt) : "six") + ", and has the phone line too. Tap Join the room.",
     beats: [{ after: { on: "click", target: "party-mail-open" }, highlight: { targets: ["email-join"], pointer: true }, prompt: "Tap Join the room." }],
     advanceOn: { on: "click", target: "email-join" },
     pathLabel: JOIN_PATH,
@@ -661,6 +694,20 @@ const STEPS: TourStep[] = [
     narration: "The family far away joins the video call. Grandma Rose calls in from her landline, with a gentle note when anyone arrives.",
     advanceOn: { on: "event", target: "arrived" },
     arrivedVia: "The party started",
+  },
+  {
+    id: "room-schedule",
+    title: "What's happening now",
+    screen: { id: "room", side: (d) => (joeScreen(d) ? "guest" : "host"), place: "yulersvp.com/…/live", props: { mode: "schedule" } },
+    transition: { kind: "stay" },
+    highlight: { targets: ["schedule-open"], pointer: true },
+    prompt: "Tap Schedule.",
+    narration: (d) =>
+      "Inside the room there's a Schedule, in the same side panel, so no one's face is covered. It shows what's happening now and what's up next, with the times. " +
+      (joeScreen(d) ? guest(d) + "'s moment is marked, with when he said he'd join." : d.hostName + " can tap Starting now on the next one."),
+    beats: [{ after: { on: "click", target: "schedule-open" }, highlight: { targets: ["schedule-sheet"] }, prompt: "Now and Up next, in order." }],
+    advanceOn: { on: "continue", label: "Next" },
+    arrivedVia: "Everyone's here",
   },
   {
     id: "moment",
@@ -1023,6 +1070,114 @@ const GROUP_STEPS: TourStep[] = [
   },
 ];
 
+
+/** v6.16 "Shop for a grab bag gift" (refresher): Aunt Linda's invitation, the silly categories, a search, an example results page, and "I've got my grab bag gift". */
+const GRAB_INVITE = { id: "grabBag", side: "guest" as const, place: "yulersvp.com/invite/…" };
+const GRAB_STEPS: TourStep[] = [
+  {
+    id: "grab-browse",
+    title: "Find a grab bag gift",
+    screen: { ...GRAB_INVITE, props: { stage: "browse" } },
+    transition: { kind: "page" },
+    highlight: { targets: ["[data-testid=grab-categories]"], pointer: true },
+    prompt: "Tap a silly category, like Gag gifts.",
+    narration: (d) =>
+      "The party has a grab bag too: everyone brings one wrapped gift, around thirty dollars. " + guest(d) + " scrolls to the grab bag on her invitation. Ship it to yourself, wrap it, and bring it to the party. Under it, six kinds of silly. She taps one.",
+    beats: [],
+    advanceOn: { on: "click", target: "grab-cat" },
+    arrivedVia: (d) => guest(d) + " opened her invitation",
+  },
+  {
+    id: "grab-amazon",
+    title: "A search, already within budget",
+    screen: { id: "amazonResults", side: "guest", place: "amazon.com (an example page)", props: { q: "funny gift card holder", kind: "holder" } },
+    transition: { kind: "window", title: "Browser · an example results page" },
+    highlight: { targets: ["price-filter"], pointer: true },
+    prompt: "Look at the price filter, then Add to cart.",
+    narration:
+      "It opens a search on Amazon in a new window, already limited to the card's budget, so nothing silly costs too much. This is an example page; the real one will have real results. She adds one to her cart.",
+    advanceOn: { on: "click", target: "add-to-cart" },
+    arrivedVia: (d) => guest(d) + " tapped a silly category",
+  },
+  {
+    id: "grab-search",
+    title: "Search for anything silly",
+    screen: { ...GRAB_INVITE, props: { stage: "search" } },
+    transition: { kind: "window", title: (d) => "YuleRSVP · " + d.title },
+    highlight: { targets: ["[data-testid=grab-search]"], pointer: true },
+    prompt: "Tap Search Amazon.",
+    narration: (d) => "Back on the invitation, " + guest(d) + " has her own idea. She types it in the search box: gift card plunger.",
+    advanceOn: { on: "click", target: "grab-search-go" },
+    arrivedVia: (d) => guest(d) + " added a gift to her cart",
+  },
+  {
+    id: "grab-amazon2",
+    title: "Her own search",
+    screen: { id: "amazonResults", side: "guest", place: "amazon.com (an example page)", props: { q: "gift card plunger", kind: "plunger" } },
+    transition: { kind: "window", title: "Browser · an example results page" },
+    highlight: { targets: ["add-to-cart"], pointer: true },
+    prompt: "Click Add to cart.",
+    narration: "The same budget filter applies to her own search. She finds a plunger that holds a gift card, ships it to herself, and wraps it when it arrives.",
+    advanceOn: { on: "click", target: "add-to-cart" },
+    arrivedVia: (d) => guest(d) + " searched for a gift card plunger",
+  },
+  {
+    id: "grab-ready",
+    title: "I've got my grab bag gift",
+    screen: { ...GRAB_INVITE, props: { stage: "ready" } },
+    transition: { kind: "window", title: (d) => "YuleRSVP · " + d.title },
+    highlight: { targets: ["grab-ready"], pointer: true },
+    prompt: "Tap I've got my grab bag gift.",
+    narration: (d) => "When it's wrapped and ready, " + guest(d) + " taps I've got my grab bag gift. The host can see she's ready, and the reminders stop.",
+    beats: [{ after: { on: "click", target: "grab-ready" }, prompt: "Done. Your host can see you're ready." }],
+    advanceOn: { on: "event", target: "grab-ready-done" },
+    arrivedVia: (d) => guest(d) + " ordered the gift",
+  },
+];
+
+/** v6.16 "Choose who joins what" (refresher): the organizer puts Extended family on Drop in, no pressure and keeps Family in the grab bag, the pasted link preview shows the hint, and a drop-in guest's invitation. */
+const GIFT_GROUP_STEPS: TourStep[] = [
+  {
+    id: "gift-groups-pick",
+    title: "Who joins what",
+    screen: { id: "giftGroups", side: "host", place: "yulersvp.com/cards/…" },
+    transition: { kind: "page" },
+    highlight: { targets: ["gg-group"], pointer: true },
+    prompt: "Pick the group Extended family.",
+    narration: (d) =>
+      d.hostName + " has two groups on the guest list. Family is in the grab bag and the Secret Santa. Extended family just wants to say hi. She picks Extended family, then Drop in, no pressure, and applies it to the whole group.",
+    beats: [
+      { after: { on: "click", target: "gg-group-extended" }, highlight: { targets: ["gg-type"], pointer: true }, prompt: "Now pick Drop in, no pressure." },
+      { after: { on: "click", target: "gg-type-drop" }, highlight: { targets: ["gg-apply"], pointer: true }, prompt: "Apply to the group." },
+    ],
+    advanceOn: { on: "event", target: "gg-applied" },
+    arrivedVia: "You opened the guest list",
+  },
+  {
+    id: "gift-groups-preview",
+    title: "The link preview says it too",
+    screen: { id: "messages", side: "host", place: "Messages", props: { as: "friend", previewHint: true } },
+    transition: { kind: "window", title: "Messages · Family" },
+    highlight: { targets: ["open-link"], pointer: false },
+    prompt: "Look at the preview under the link.",
+    narration:
+      "Here is the same invite link, pasted in the family group text. The preview now adds one short line: come in person or drop in by video or phone. It never shows the address, and it reads the same for everyone.",
+    advanceOn: { on: "continue" },
+    arrivedVia: (d) => d.hostName + " pasted the invite link",
+  },
+  {
+    id: "gift-groups-guest",
+    title: "A drop-in guest's invitation",
+    screen: { id: "dropInInvite", side: "guest", place: "yulersvp.com/invite/…" },
+    transition: { kind: "person", caption: "Meanwhile, Sam Patel opens the invitation…" },
+    prompt: "See what Sam sees.",
+    narration:
+      "Sam is in Extended family. The invitation opens with a warm welcome: drop in by video or phone, even for a few minutes. No gifts, no pressure, just say hi. There is no address, and no gift exchange to join.",
+    advanceOn: { on: "continue" },
+    arrivedVia: "Now you're seeing Sam's invitation",
+  },
+];
+
 /** Refreshers. Each reuses the main story's steps and screens from a ready-made state. */
 const PARTS: TourPart[] = [
   {
@@ -1109,6 +1264,35 @@ const PARTS: TourPart[] = [
     steps: PAGE_STEPS,
     data: (b) => ({ ...joeReplied(b), giftJoined: true, bought: true }),
     note: "Three equal ways to add a recipe (show the page as-is, tidy a link or text into steps, or type it in). This one shows the page as-is: photos in order, then the shared viewer where the host turns pages and zooms and everyone follows.",
+  },
+  {
+    id: "moment-times",
+    title: "Set times for each part of the party",
+    kind: HYBRID,
+    intro: (d) => d.hostName + " wants the family far away to know when each part of the party happens.",
+    introSide: "host",
+    steps: [byId("moment-times"), byId("moment-picks"), { ...byId("room-schedule"), transition: { kind: "person", caption: "Party day. The room is open…" }, arrivedVia: "You saved the times" }],
+    data: (b) => ({ ...joeReplied(b), giftJoined: true, bought: true, smsOptIn: true }),
+    note: "Each part of the party can have a time, About (the friendly default) or At (exactly), in the party's time zone. The room can open 30 minutes before the start or before a part you pick. Guests see the times in order on their invitation; in the room, a Schedule shows Now and Up next.",
+  },
+  {
+    id: "grab-bag",
+    title: "Shop for a grab bag gift",
+    kind: HYBRID,
+    intro: "Aunt Linda is coming to the party, and there's a grab bag.",
+    steps: GRAB_STEPS,
+    data: (b) => ({ ...allIn(b), friendId: "linda", reply: "in_person", joeOnline: false, giftJoined: true }),
+    note: "Silly categories and a search box open an Amazon search within the card's budget. No product is picked for you, and the search page here is an example. The how-it-works line, then I've got my grab bag gift.",
+  },
+  {
+    id: "gift-groups",
+    title: "Choose who joins what",
+    kind: HYBRID,
+    intro: (d) => d.hostName + " has two groups: Family, who she'll see in person, and Extended family, who she'd love to hear from, even for a few minutes.",
+    introSide: "host",
+    steps: GIFT_GROUP_STEPS,
+    data: (b) => ({ ...allIn(b), giftJoined: true, friendId: "sam" }),
+    note: "On the card's guest list, the Who joins what bar puts a whole contact group on one choice at once. Drop in, no pressure means video or phone, no address and no gifts. The link preview adds a short, type-neutral hint and never shows the address.",
   },
   {
     id: "online-cooking-party",

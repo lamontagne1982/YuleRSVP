@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Icon } from "@/components/icons";
 import { toast } from "@/components/toaster";
-import { MAX_PICKS, PRESET_MOMENTS, momentTime, type Moment } from "@/lib/moments";
+import { MAX_PICKS, PRESET_MOMENTS, joinAroundLine, momentTimeLabel, type Moment } from "@/lib/moments";
 import { markGrabBag, saveMomentPicks } from "./actions";
 
 export type DialinLine = { number: string; display: string; code: string };
@@ -41,7 +41,10 @@ export function DropInMoments({
   hostFirst,
   dialin,
   online = false,
+  zone = null,
 }: {
+  /** v6.16: "New York time", so the times mean something. */
+  zone?: string | null;
   /** v6.11: the guest replied "I'll join online" to an in-person party with a call. */
   online?: boolean;
   token: string;
@@ -84,14 +87,14 @@ export function DropInMoments({
       </h2>
       <p className="mt-1 text-sm text-muted">
         {online
-          ? `Pick up to two and ${host} will know to look out for you on the call. Times may shift a little.`
-          : `Drop in online for a moment or two. Pick up to two and ${host} will know to look out for you. No app or account. Times may shift a little.`}
+          ? `Pick up to two and ${host} will know to look out for you on the call. ${zone ? "Times are in " + zone + "." : ""}`
+          : `Drop in online for a moment or two. Pick up to two and ${host} will know to look out for you. No app or account. ${zone ? "Times are in " + zone + "." : ""}`}
       </p>
       <ul className="mt-4 grid gap-2">
         {moments.map((m) => {
           const on = picks.includes(m.key);
           const hint = PRESET_MOMENTS.find((p) => p.key === m.key)?.hint;
-          const at = momentTime(m.at);
+          const at = momentTimeLabel(m);
           return (
             <li key={m.key}>
               <button
@@ -109,7 +112,7 @@ export function DropInMoments({
                   <span className="block text-[15px] font-semibold leading-snug">{m.label}</span>
                   {hint && <span className={"block text-xs " + (on ? "text-cream/80" : "text-muted")}>{hint}</span>}
                 </span>
-                {at && <span className={"shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold " + (on ? "bg-cream/15" : "bg-frost/10 text-pine")}>{at}</span>}
+                {at && <span data-testid={"moment-at-" + m.key} className={"shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold " + (on ? "bg-cream/15" : "bg-frost/10 text-pine")}>{at}</span>}
               </button>
             </li>
           );
@@ -119,7 +122,9 @@ export function DropInMoments({
         {picks.length > 0 ? (
           <span className="inline-flex items-start gap-1.5 font-semibold text-pine">
             <Icon name="check" className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>You&apos;re dropping in for {joinNames(chosen)}. On the day, open this invitation and tap Join the room.</span>
+            <span>
+              You&apos;re dropping in for {joinNames(chosen)}. {joinAroundLine(moments, picks) ?? ""} On the day, open this invitation and tap Join the room.
+            </span>
           </span>
         ) : (
           <span className="text-muted">Tap a moment. You can change it any time.</span>

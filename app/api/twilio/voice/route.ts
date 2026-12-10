@@ -4,6 +4,7 @@ import { liveRoomName, roomHasPeople } from "@/lib/live";
 import { DIALIN_PROMPTS as P, DIALIN_VOICE, GATHER_TIMEOUT_SECONDS, decideAdmission, nextIvrAction, notYetMessage, promptSsml, wrongCodeAction } from "@/lib/dialin-prompts";
 import { validTwilioSignature } from "@/lib/messaging/providers";
 import { opensMinutes, partyWindow } from "@/lib/party-time";
+import { PRESET_MOMENTS, leadSpoken, momentPhrase } from "@/lib/moments";
 import { createJobClient } from "@/lib/supabase/job";
 
 /**
@@ -63,7 +64,19 @@ type Party = {
   live_room_enabled: boolean;
   live_room_locked: boolean;
   virtual_opens_minutes: number | null;
+  /** v6.16 (016): the room opens this many minutes before this moment (null = the start). */
+  opens_lead?: number | null;
+  opens_anchor_label?: string | null;
 };
+
+/** "half an hour before the gift exchange" when the host anchored the opening to a moment (and the phone line isn't held at its 15-minute floor). */
+function anchorWords(party: Party): { lead: string; phrase: string } | null {
+  const lead = party.opens_lead;
+  const label = party.opens_anchor_label;
+  if (!label || typeof lead !== "number" || lead === 0) return null;
+  const preset = PRESET_MOMENTS.find((p) => p.label === label);
+  return { lead: lead === 0 ? "at" : leadSpoken(lead), phrase: preset ? momentPhrase(preset) : label };
+}
 
 export async function POST(request: NextRequest) {
   const cfg = dialinConfig();
@@ -110,7 +123,8 @@ export async function POST(request: NextRequest) {
   const win = partyWindow(party);
   const now = Date.now();
   if (!win) return again(P.wrongCode);
-  const opensAt = win.startsAt - Math.max(opensMinutes(party.virtual_opens_minutes), 15) * 60_000;
+  // v6.16: when the host anchored the opening to a moment the phone line opens with the room; otherwise the 15-minute floor stays.
+  const opensAt = win.startsAt - (party.opens_anchor_label ? opensMinutes(party.virtual_opens_minutes) : Math.max(opensMinutes(party.virtual_opens_minutes), 15)) * 60_000;
   // v6.14: before the phone line opens, ask LiveKit (2 s at most) whether someone is already in
   // the room, e.g. the host opened it early for a test. If so, phone callers get in too.
   const admission = await decideAdmission({
@@ -121,7 +135,7 @@ export async function POST(request: NextRequest) {
     roomLive: () => roomHasPeople(liveRoomName(party.card_id), 2000),
   });
   if (admission === "not_yet") {
-    return twiml(say(notYetMessage(win.startsAt, opensAt, party.timezone, now)) + "<Hangup/>");
+    return twiml(say(notYetMessage(win.startsAt, opensAt, party.timezone, now, anchorWords(party))) + "<Hangup/>");
   }
   if (admission === "ended") return twiml(say(P.ended) + "<Hangup/>");
   if (admission === "locked") return twiml(say(P.locked) + "<Hangup/>");

@@ -22,5 +22,5 @@ export function shareUrl(origin: string, code: string): string {
 }
 
 export type SharePreview =
-  | { enabled: true; host_short: string | null; title: string; category: string | null; design: string | null; party_date: string; party_time: string | null; timezone: string | null }
+  | { enabled: true; host_short: string | null; title: string; category: string | null; design: string | null; party_date: string; party_time: string | null; timezone: string | null; in_person?: boolean; virtual?: boolean }
   | { enabled: false };

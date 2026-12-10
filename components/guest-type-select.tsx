@@ -38,7 +38,14 @@ export function GuestTypeSelect({
           const prev = current;
           setCurrent(next);
           start(async () => {
-            const result = await setGuestInviteType(cardId, invitationId, next);
+            let result = await setGuestInviteType(cardId, invitationId, next);
+            if (result.needsConfirm) {
+              if (window.confirm(result.needsConfirm)) result = await setGuestInviteType(cardId, invitationId, next, true);
+              else {
+                setCurrent(prev);
+                return;
+              }
+            }
             if (result.ok) toast(result.message ?? "Saved");
             else {
               setCurrent(prev);

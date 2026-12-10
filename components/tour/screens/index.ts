@@ -10,6 +10,7 @@ import { MessagesScreen } from "@/components/tour/screens/messages";
 import { NewCardScreen } from "@/components/tour/screens/new-card";
 import { ShareConfirmScreen } from "@/components/tour/screens/share-confirm";
 import { GroupsScreen } from "@/components/tour/screens/v615";
+import { AmazonResultsScreen, DropInInviteScreen, GiftGroupsScreen, GrabBagScreen, MomentPicksScreen, MomentTimesScreen } from "@/components/tour/screens/v616";
 import type { ScreenProps } from "@/components/tour/screens/screen-props";
 import { JoinWaysScreen, PartyMailScreen, PartyTextScreen, PhoneDialScreen, RecipeSiteScreen } from "@/components/tour/screens/v613";
 import { HostCheckScreen, JoeGiftScreen, LobbyScreen, OwnInviteScreen, PartyDayScreen, RecipeAddScreen, RoomScreen, ShopScreen, StoreScreen } from "@/components/tour/screens/v611";
@@ -44,6 +45,12 @@ export const SCREENS: Record<string, ComponentType<ScreenProps>> = {
   partyText: PartyTextScreen,
   phoneDial: PhoneDialScreen,
   groups: GroupsScreen,
+  momentTimes: MomentTimesScreen,
+  momentPicks: MomentPicksScreen,
+  grabBag: GrabBagScreen,
+  amazonResults: AmazonResultsScreen,
+  giftGroups: GiftGroupsScreen,
+  dropInInvite: DropInInviteScreen,
 };
 
 /**
@@ -77,4 +84,10 @@ export const SCREEN_BG: Record<string, string> = {
   partyText: "bg-[#0e1f19]",
   phoneDial: "bg-[#08140f]",
   groups: "bg-cream-50",
+  momentTimes: "bg-cream-50",
+  momentPicks: "bg-pine-950",
+  grabBag: "bg-pine-950",
+  amazonResults: "bg-[#eceae6]",
+  giftGroups: "bg-cream-50",
+  dropInInvite: "bg-pine-950",
 };

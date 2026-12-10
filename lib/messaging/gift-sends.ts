@@ -4,6 +4,9 @@ import { giftEmailHtml, giftEmailText, giftHost, giftSubject, type DueSend } fro
 import { dueSendEmail, hostNoticeEmail, joinRequestEmail, partyMorningEmail, partyTomorrowEmail, questionEmail, simpleEmailHtml, simpleEmailText, type HostNotice, type JoinRequestNotice, type QuestionNotice } from "@/lib/messaging/gift-v2-messages";
 import { createJobClient } from "@/lib/supabase/job";
 import { dialinConfig, dialinFor, dialinSentence } from "@/lib/dialin";
+import { momentsEmailLine, momentsFor, type InviteExtras } from "@/lib/moments";
+import { spokenTimeZone } from "@/lib/dialin-prompts";
+import { partyWindow } from "@/lib/party-time";
 
 /**
  * Sends the gift exchange emails that are due. Used by the daily cron job and,
@@ -15,6 +18,15 @@ import { dialinConfig, dialinFor, dialinSentence } from "@/lib/dialin";
  * host-triggered texts (lib/messaging/host-sms.ts).
  */
 export type GiftSendsResult = { ok: boolean; skipped?: string; drawn?: number; claimed: number; sent: number; failed: number; notices: number; error?: string };
+
+/** v6.16: "Join around 3:55 PM for the gift exchange." (or the day's plan) for one guest's email; null when no moment has a time. */
+async function momentsLineFor(item: DueSend): Promise<string | null> {
+  const { data } = await createJobClient().rpc("get_invite_extras", { p_token: item.token });
+  const x = data as Partial<InviteExtras> | null;
+  if (!x || !Array.isArray(x.moments)) return null;
+  const win = partyWindow({ party_date: item.party_date, party_time: item.party_time, party_end_time: item.party_end_time ?? null, timezone: item.timezone });
+  return momentsEmailLine(momentsFor(x.moments), Array.isArray(x.my_moments) ? x.my_moments : [], spokenTimeZone(item.timezone, win?.startsAt ?? Date.now()));
+}
 
 export async function runGiftSends(opts: { autoDraw?: boolean } = {}): Promise<GiftSendsResult> {
   const secret = process.env.CRON_SECRET;
@@ -68,6 +80,11 @@ export async function runGiftSends(opts: { autoDraw?: boolean } = {}): Promise<G
       result = { ok: false, error: "Texts are not sent by the scheduled job" };
     } else if (item.kind === "party_tomorrow") {
       const e = partyTomorrowEmail(item);
+      // v6.16: guests joining online get the plan ("Join around 3:55 PM for the gift exchange.").
+      if (item.attend_mode === "virtual") {
+        const line = await momentsLineFor(item);
+        if (line) e.paragraphs = [...e.paragraphs, line];
+      }
       result = await sendEmail(
         {
           to: item.to_email,
@@ -83,6 +100,10 @@ export async function runGiftSends(opts: { autoDraw?: boolean } = {}): Promise<G
     } else if (item.kind === "party_morning") {
       // v6.7 (010): email only, never a text.
       const e = partyMorningEmail(item);
+      {
+        const line = await momentsLineFor(item);
+        if (line) e.paragraphs = [...e.paragraphs, line];
+      }
       // v6.9: the phone dial-in line for guests who can join online (when dial-in is set up).
       if (dialinConfig()) {
         const { data: x } = await createJobClient().rpc("get_invite_extras", { p_token: item.token });

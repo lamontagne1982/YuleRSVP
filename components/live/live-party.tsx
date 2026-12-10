@@ -7,6 +7,7 @@ import { useRef, useState } from "react";
 import { Icon } from "@/components/icons";
 import { toast } from "@/components/toaster";
 import type { BreakoutPublic } from "@/lib/breakouts";
+import type { Moment } from "@/lib/moments";
 import { categoryOf } from "@/lib/occasions";
 import { Lobby, type LobbyChoices } from "./lobby";
 import { PartyRoom } from "./room";
@@ -35,6 +36,11 @@ export type LivePartyProps = {
   notice?: React.ReactNode;
   /** v6.11: moments the host can start in the room (a small celebration for everyone). */
   moments?: { key: string; label: string }[];
+  /** v6.16: the party's moments with their times, for the room's Schedule panel (Now / Up next). */
+  schedule?: Moment[];
+  scheduleZone?: string | null;
+  /** The moments this guest picked. */
+  mine?: string[];
 };
 
 const WELCOME: Record<string, { hello: string; bye: string }> = {
@@ -166,6 +172,9 @@ export function LiveParty(props: LivePartyProps) {
             tracker={categoryOf(props.category ?? "").tracker ?? "santa"}
             timeZone={props.timeZone ?? null}
             moments={props.moments ?? []}
+            schedule={props.schedule ?? []}
+            scheduleZone={props.scheduleZone ?? props.timeZone ?? null}
+            mine={props.mine ?? []}
           />
           {moving && (
             <div className="absolute inset-0 z-[80] flex items-center justify-center bg-pine-950/85 backdrop-blur-sm" role="status" data-testid="moving">

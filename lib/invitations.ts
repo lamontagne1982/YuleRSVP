@@ -76,7 +76,7 @@ export async function inviteWithGroupDefaults(
       defaults = {};
     }
   }
-  const keys = new Set(Object.values(defaults).filter((k) => k === "in_person" || k === "online" || k === "either"));
+  const keys = new Set(Object.values(defaults).filter((k) => k === "in_person" || k === "online" || k === "either" || k === "drop_in"));
   let typeFor = new Map<string, string>();
   if (keys.size > 0) {
     const { data } = await supabase.from("invite_types").select("id, system_key").eq("card_id", cardId).not("system_key", "is", null);

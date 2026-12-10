@@ -25,7 +25,7 @@ export function JoiningPanel({
 }) {
   const defaultId = types.find((t) => t.is_default)?.id ?? types[0]?.id;
   const keyOf = new Map(types.map((t) => [t.id, t.system_key as JoinKey]));
-  const rows = JOIN_KEYS.map((key) => {
+  const rows = JOIN_KEYS.filter((key) => types.some((t) => t.system_key === key)).map((key) => {
     const type = types.find((t) => t.system_key === key);
     const mine = guests.filter((g) => keyOf.get(g.invite_type_id ?? defaultId ?? "") === key);
     return {
@@ -49,7 +49,7 @@ export function JoiningPanel({
         </Link>
       </div>
       <p className="mt-1 text-sm text-muted">
-        Each guest has one choice. Change it next to their name in the guest list. Guests marked Online only never see the address, and can do Secret Santa but not the in-person grab bag.
+        Each guest has one choice. Change it next to their name in the guest list. Guests marked Online only or Drop in never see the address. Drop in, no pressure means no gifts at all; Online only can still do Secret Santa from afar.
       </p>
       <ul className="mt-4 divide-y divide-line/40 rounded-2xl ring-1 ring-line/60">
         {rows.map((r) => (

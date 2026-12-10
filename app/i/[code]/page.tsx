@@ -5,7 +5,8 @@ import { after } from "next/server";
 import { Suspense } from "react";
 import { Logo } from "@/components/logo";
 import { categoryOf } from "@/lib/occasions";
-import { hostFirst, hostLabel, isPreviewBot, SHARE_CODE_RE, shareWhen } from "@/lib/share-link";
+import { hostFirst, hostLabel, isPreviewBot, SHARE_CODE_RE, shareDescription, shareHint, shareWhen } from "@/lib/share-link";
+import { dialinConfig } from "@/lib/dialin";
 import { shareOrigin, visitorHash, type SharePreview } from "@/lib/share-link-server";
 import { createJobClient } from "@/lib/supabase/job";
 import { ConfirmForm } from "./confirm-form";
@@ -42,7 +43,13 @@ export async function generateMetadata({ params }: { params: Promise<{ code: str
   }
   const host = p.host_short;
   const title = host ? `${host} invited you` : "You're invited";
-  const description = `${p.title} · ${shareWhen(p.party_date, p.party_time)}. ${gift ? `${shareGiftSentence(gift, giftName(p.category))} ` : ""}Tap to see your invitation and RSVP.`;
+  // v6.16: a type-neutral hint about video and phone (never the address). Phone only when dial-in is on.
+  const description = shareDescription({
+    title: p.title,
+    when: shareWhen(p.party_date, p.party_time),
+    hint: shareHint(p, dialinConfig() !== null),
+    giftSentence: gift ? shareGiftSentence(gift, giftName(p.category)) : null,
+  });
   return {
     ...base,
     title: { absolute: `${title} · ${p.title}` },

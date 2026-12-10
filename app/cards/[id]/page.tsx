@@ -24,13 +24,15 @@ import { JoiningPanel, JoiningSwitchOffer } from "@/components/joining-panel";
 import { NextStepBar } from "@/components/next-step-bar";
 import { HostTodayCard } from "@/components/today-card";
 import { giftName, giftV2Enabled, isGiftV2, longDay } from "@/lib/gift-v2";
-import { JOIN_KEYS, JOIN_LABEL, joinChoicesFor, usesJoiningChoice } from "@/lib/joining";
+import { JOIN_HINT, JOIN_KEYS, JOIN_LABEL, joinChoicesFor, usesJoiningChoice } from "@/lib/joining";
 import { nextStep } from "@/lib/next-step";
 import { runGiftSends } from "@/lib/messaging/gift-sends";
 import { after } from "next/server";
 import { GuestShareLinks } from "@/components/guest-share-links";
 import { GuestTextsPanel, TextStatusChip, type GuestTextRow, type TextStatus } from "@/components/guest-texts-panel";
 import { GuestTypeSelect } from "@/components/guest-type-select";
+import { GroupGiftsBar } from "@/components/group-gifts-bar";
+import { giftCounts, giftSummaryLine, giftsFor } from "@/lib/gift-caps";
 import { InviteGroupsPanel } from "@/components/invite-groups-panel";
 import { PartyPlan } from "@/components/party-plan";
 import { HostShell } from "@/components/host-shell";
@@ -766,7 +768,14 @@ async function CardDetail({ params, searchParams }: PageProps) {
       {/* v6.9: drop-in moments (migration 012). v6.11: for an in-person party with a call only. */}
       {extras && card.live_room_enabled && inPerson && (
         <div className="mt-6">
-          <MomentsHostPanel cardId={card.id} rows={extras.moments} pickers={pickersByKey} phone={dialinFor(extras.dialin_code)} />
+          <MomentsHostPanel
+            cardId={card.id}
+            rows={extras.moments}
+            pickers={pickersByKey}
+            phone={dialinFor(extras.dialin_code)}
+            party={{ startTime: card.party_time?.slice(0, 5) ?? null, endTime: card.party_end_time?.slice(0, 5) ?? null, timezone: card.timezone }}
+            opens={"virtual_opens_lead" in card ? { lead: card.virtual_opens_lead ?? card.virtual_opens_minutes ?? 30, anchor: card.virtual_opens_anchor ?? null } : null}
+          />
         </div>
       )}
 
@@ -923,6 +932,21 @@ async function CardDetail({ params, searchParams }: PageProps) {
         </section>
 
         {guests.length > 0 && (
+          <GroupGiftsBar
+            cardId={card.id}
+            summary={giftSummaryLine(giftCounts(guests, inviteTypes, offers), offers) || "No gifts on this card"}
+            groups={contactGroups.groups
+              .map((gr) => ({ id: gr.id, name: gr.name, count: guests.filter((g) => g.contact_id && gr.memberIds.includes(g.contact_id)).length }))
+              .filter((gr) => gr.count > 0)}
+            types={(joining ? joiningTypes : inviteTypes.filter((it) => !it.retired_at)).map((it) => ({
+              id: it.id,
+              name: it.name,
+              hint: joining && it.system_key ? JOIN_HINT[it.system_key] : typeBadges(it, offers).join(", "),
+            }))}
+          />
+        )}
+
+        {guests.length > 0 && (
           <div className="surface mt-4 flex flex-wrap items-center justify-between gap-4 p-5">
             <div className="min-w-0">
               <p className="font-display text-lg font-semibold">Ready to send?</p>
@@ -1028,6 +1052,15 @@ async function CardDetail({ params, searchParams }: PageProps) {
                         ) : null}
                         <div className="mt-1 flex flex-wrap items-center gap-2 first:mt-0">
                           {typeSelect}
+                          {(offers.grab_bag || offers.secret_santa) && (
+                            <span className="text-[11px] text-muted" data-testid="guest-gifts">
+                              {(() => {
+                                const gx = giftsFor(t, offers);
+                                const parts = [gx.grab_bag ? "Grab bag" : null, gx.secret_santa ? (guest.gift_opt_in ? "In Secret Santa" : "Secret Santa") : null].filter(Boolean);
+                                return parts.length ? parts.join(" · ") : "No gifts";
+                              })()}
+                            </span>
+                          )}
                           {textStatusOf(guest) !== "erased" && (
                             <a href="#texts" className="hover:opacity-80" title={textStatusOf(guest) === "opted_in" ? "Opted in to texts: you can text the invitation instead of emailing it" : "Not texting: email the invitation"}>
                               <TextStatusChip status={textStatusOf(guest)} />

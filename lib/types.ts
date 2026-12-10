@@ -66,6 +66,12 @@ export type Card = {
   in_person: boolean;
   /** Minutes before the start that the virtual room opens. Migration 003. */
   virtual_opens_minutes: number;
+  /** v6.16 (016): the host's choice, N minutes before the anchor moment (null anchor = the start). virtual_opens_minutes stays the derived minutes before the start. */
+  virtual_opens_lead?: number | null;
+  virtual_opens_anchor?: string | null;
+  /** v6.16 (016): the optional welcome line on the invitation; null text = standard wording. */
+  welcome_on?: boolean;
+  welcome_text?: string | null;
   gift_mode: GiftMode;
   /** numeric(10,2) comes back as a number or string depending on the driver. */
   gift_budget: number | string | null;
@@ -105,8 +111,8 @@ export type Card = {
 /** Where Secret Santa gifts go (migration 009). */
 export type GiftHandoff = "party" | "mail" | "mixed";
 
-/** The three joining choices (migration 009). */
-export type JoinKey = "in_person" | "online" | "either";
+/** The joining choices (migration 009; "drop_in" added in 016). */
+export type JoinKey = "in_person" | "online" | "either" | "drop_in";
 
 /** One "who gets what" group on a card (public.invite_types, migration 004). */
 export type InviteType = {
