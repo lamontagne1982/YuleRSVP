@@ -8,7 +8,8 @@ export async function signOut() {
   const supabase = await createClient();
   await supabase.auth.signOut();
   revalidatePath("/", "layout");
-  redirect("/login");
+  // v6.17.1: after signing out, land on the home page (with the tour link), not the sign-in page.
+  redirect("/");
 }
 
 /** v6.12: the first-sign-in tour prompt was dismissed or the tour started. It never shows again. */

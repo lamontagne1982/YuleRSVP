@@ -6,7 +6,9 @@ export function SiteFooter() {
     <footer className="bg-pine-950 text-cream/70">
       <div className="mx-auto grid max-w-6xl gap-8 px-4 py-12 sm:px-6 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
         <div>
-          <Logo tone="light" size="md" />
+          <Link href="/" aria-label="YuleRSVP home" className="inline-block">
+            <Logo tone="light" size="md" />
+          </Link>
           <p className="mt-4 max-w-xs text-sm leading-relaxed">
             Holiday invitations with private RSVP links, a little magic, and
             every reply in one place.

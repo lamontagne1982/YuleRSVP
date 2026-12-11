@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef } from "react";
+import { audioSafetyMs, recordedAudioFor, speechIsStandIn } from "@/lib/tour/audio";
 
 /** Voices that sound natural, best first. Matched against the voice name. */
 const PREFERRED = [
@@ -33,7 +34,9 @@ function pickVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | null 
 }
 
 /**
- * Speaks tour lines. A recorded file (audioSrc) wins over the browser's voice.
+ * Speaks tour lines. A recorded file wins over the browser's voice: the one passed as audioSrc, or
+ * else the one the audio manifest has for this exact line (v6.18, Azure "Ava Multilingual"). If the
+ * recording can't load or play, the browser's voice says the line instead.
  * Call speak() only from a visitor's action (browsers block sound until the first tap).
  * stop() cancels whatever is playing, so the tour never talks over the visitor.
  */
@@ -42,6 +45,9 @@ export function useNarrator(muted: boolean) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const mutedRef = useRef(muted);
   const tokenRef = useRef(0);
+  const timerRef = useRef<number | null>(null);
+  /** Ends the line that is playing now (used when the visitor moves on or mutes). */
+  const settleRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     mutedRef.current = muted;
@@ -62,11 +68,18 @@ export function useNarrator(muted: boolean) {
 
   const stop = useCallback(() => {
     tokenRef.current += 1;
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    const settle = settleRef.current;
+    settleRef.current = null;
     if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current = null;
     }
+    settle?.();
   }, []);
 
   /** Plays one line. Resolves when it ends, is stopped, or right away when muted. */
@@ -76,17 +89,30 @@ export function useNarrator(muted: boolean) {
       const token = tokenRef.current;
       if (mutedRef.current || typeof window === "undefined") return Promise.resolve();
       return new Promise<void>((resolve) => {
-        const finish = () => resolve();
-        if (audioSrc) {
-          const audio = new Audio(audioSrc);
-          audioRef.current = audio;
-          audio.onended = finish;
-          audio.onerror = finish;
-          audio.play().catch(finish);
-          return;
-        }
-        if (!("speechSynthesis" in window)) return finish();
-        const utterance = new SpeechSynthesisUtterance(text);
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          if (settleRef.current === finish) settleRef.current = null;
+          resolve();
+        };
+        settleRef.current = finish;
+        const clearTimer = () => {
+          if (timerRef.current !== null) {
+            window.clearTimeout(timerRef.current);
+            timerRef.current = null;
+          }
+        };
+        const armTimer = (ms: number, then: () => void = finish) => {
+          clearTimer();
+          timerRef.current = window.setTimeout(then, ms);
+        };
+
+        /** The browser's voice (also the stand-in the automated walks install). */
+        const speakWithBrowser = () => {
+          if (token !== tokenRef.current || mutedRef.current) return finish();
+          if (!("speechSynthesis" in window)) return finish();
+          const utterance = new SpeechSynthesisUtterance(text);
         if (!voiceRef.current) voiceRef.current = pickVoice(window.speechSynthesis.getVoices());
         if (voiceRef.current) {
           utterance.voice = voiceRef.current;
@@ -96,13 +122,62 @@ export function useNarrator(muted: boolean) {
         }
         utterance.rate = 0.97;
         utterance.pitch = 1;
-        utterance.onend = finish;
-        utterance.onerror = finish;
-        // A stale line (the visitor already moved on) is never started.
-        if (token !== tokenRef.current) return finish();
-        window.speechSynthesis.speak(utterance);
-        // Safety net: some browsers never fire onend.
-        window.setTimeout(finish, Math.max(4000, text.length * 110));
+          utterance.onend = finish;
+          utterance.onerror = finish;
+          // A stale line (the visitor already moved on) is never started.
+          if (token !== tokenRef.current) return finish();
+          window.speechSynthesis.speak(utterance);
+          // Safety net: some browsers never fire onend.
+          armTimer(Math.max(4000, text.length * 110));
+        };
+
+        const src = audioSrc ?? (speechIsStandIn() ? null : recordedAudioFor(text));
+        if (src && typeof Audio !== "undefined") {
+          const audio = new Audio(src);
+          audio.preload = "auto";
+          audioRef.current = audio;
+          let started = false;
+          let fellBack = false;
+          const fallback = () => {
+            if (fellBack || done) return;
+            fellBack = true;
+            clearTimer();
+            if (audioRef.current === audio) audioRef.current = null;
+            audio.onended = null;
+            audio.onerror = null;
+            try {
+              audio.pause();
+            } catch {
+              /* already gone */
+            }
+            // Stopped or muted meanwhile: say nothing.
+            if (token !== tokenRef.current || mutedRef.current) return finish();
+            speakWithBrowser();
+          };
+          audio.onended = () => {
+            clearTimer();
+            finish();
+          };
+          audio.onerror = fallback;
+          audio.onloadedmetadata = () => {
+            if (started && !done) armTimer(audioSafetyMs(text, audio.duration));
+          };
+          // If playback hasn't begun shortly (a missing file, a stalled load), use the browser voice.
+          armTimer(6000, () => {
+            if (!started) fallback();
+          });
+          audio
+            .play()
+            .then(() => {
+              started = true;
+              if (done || fellBack) return;
+              // Completion is driven by onended; this only rescues a line whose end never arrives.
+              armTimer(audioSafetyMs(text, audio.duration));
+            })
+            .catch(fallback);
+          return;
+        }
+        speakWithBrowser();
       });
     },
     [stop],

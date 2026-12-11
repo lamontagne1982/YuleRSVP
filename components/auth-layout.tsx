@@ -5,7 +5,31 @@ import { Logo } from "@/components/logo";
 import { Snowfall, Sparkles } from "@/components/snowfall";
 
 /** Two-panel frame for sign-in, sign-up and password pages. */
-export function AuthLayout({ children, footnote }: { children: React.ReactNode; footnote?: React.ReactNode }) {
+/**
+ * v6.17.1: a quiet "Not sure yet? Take a little tour" link to the public demos (/tour), so a visitor
+ * who lands on sign-in can look around first. `tourLink={false}` hides it (the password page, where
+ * the person is already signed in).
+ */
+function TourLink({ tone }: { tone: "dark" | "light" }) {
+  return (
+    <Link
+      href="/tour"
+      data-testid={tone === "dark" ? "login-tour-panel" : "login-tour-phone"}
+      className={
+        "inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold ring-1 ring-inset transition " +
+        (tone === "dark"
+          ? "text-cream/90 ring-cream/25 hover:bg-cream/10 hover:ring-cream/50"
+          : "text-pine ring-line hover:bg-parchment")
+      }
+    >
+      <span className={tone === "dark" ? "font-normal text-cream/60" : "font-normal text-muted"}>Not sure yet?</span>
+      Take a little tour
+      <Icon name="arrowRight" className="h-3.5 w-3.5" />
+    </Link>
+  );
+}
+
+export function AuthLayout({ children, footnote, tourLink = true }: { children: React.ReactNode; footnote?: React.ReactNode; tourLink?: boolean }) {
   return (
     <div className="grid min-h-screen lg:grid-cols-[1.05fr_1fr]">
       <aside className="relative hidden overflow-hidden bg-pine-950 text-cream lg:flex lg:flex-col">
@@ -34,6 +58,11 @@ export function AuthLayout({ children, footnote }: { children: React.ReactNode; 
                 </li>
               ))}
             </ul>
+            {tourLink && (
+              <div className="mt-8">
+                <TourLink tone="dark" />
+              </div>
+            )}
             <div className="mt-12 max-w-[17rem] [@media(max-height:820px)]:hidden">
               <InviteMockup />
             </div>
@@ -51,6 +80,11 @@ export function AuthLayout({ children, footnote }: { children: React.ReactNode; 
         <p className="mt-8 text-center text-xs text-muted">
           {footnote ?? "Guests never need an account. This sign-in is for hosts only."}
         </p>
+        {tourLink && (
+          <div className="mt-4 lg:hidden">
+            <TourLink tone="light" />
+          </div>
+        )}
       </main>
     </div>
   );

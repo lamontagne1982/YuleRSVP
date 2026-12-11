@@ -10,7 +10,7 @@ type PageProps = { searchParams: Promise<{ from?: string | string[] }> };
 
 export default function PasswordPage({ searchParams }: PageProps) {
   return (
-    <AuthLayout footnote="Your reset link signed you in on this device.">
+    <AuthLayout footnote="Your reset link signed you in on this device." tourLink={false}>
       <Suspense fallback={<div className="surface h-80 w-full max-w-md animate-pulse" />}>
         <PasswordView searchParams={searchParams} />
       </Suspense>

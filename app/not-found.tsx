@@ -4,7 +4,9 @@ import { Logo } from "@/components/logo";
 export default function NotFound() {
   return (
     <main className="flex min-h-screen flex-col items-center justify-center bg-cream px-4 text-center">
-      <Logo size="lg" />
+      <Link href="/" aria-label="YuleRSVP home">
+        <Logo size="lg" />
+      </Link>
       <h1 className="mt-10 font-display text-4xl font-semibold text-pine">
         This page wandered off
       </h1>
