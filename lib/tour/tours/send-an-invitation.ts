@@ -3,6 +3,7 @@ import {
   chosenGuests,
   featuredGuest,
   giftRecipient,
+  guestPronouns,
   nextPartyDate,
   shortName,
 } from "@/lib/tour/helpers";
@@ -15,10 +16,8 @@ const guest = (d: TourData) => {
   return g ? shortName(g.name) : "Your guest";
 };
 
-/** "her" / "his" for the example contacts. */
-const their = (d: TourData) =>
-  ["joe", "chris", "sam"].includes(featuredGuest(d)?.id ?? "") ? "his" : "her";
-const he = (d: TourData) => (their(d) === "his" ? "he" : "she");
+/** "his", "her" or "their" for the guest we follow (v6.19: the narration uses guestPronouns for the rest). */
+const their = (d: TourData) => guestPronouns(d).his;
 const recipient = (d: TourData) => {
   const r = giftRecipient(d);
   return r ? shortName(r.name) : "Maya";
@@ -60,10 +59,12 @@ const guestView = (via: "email" | "link"): TourStep => ({
       ? { kind: "page" as const }
       : { kind: "window" as const, title: "YuleRSVP · Your invitation" },
   prompt: "Tap the envelope to open it.",
-  narration: (d: TourData) =>
-    via === "link"
-      ? "Both ways end up here. " + guest(d) + " lands on " + their(d) + " own invitation. One tap opens it."
-      : "Both ways end up here. The email opens " + guest(d) + "'s own invitation. One tap opens it.",
+  narration: (d: TourData) => {
+    const p = guestPronouns(d);
+    return via === "link"
+      ? `Both ways of inviting lead to the same place. ${guest(d)} arrives at ${p.his} own invitation, and one tap opens it.`
+      : `Both ways of inviting lead to the same place. The email opens ${guest(d)}'s own invitation, and one tap opens it.`;
+  },
   pathLabel: via === "link" ? "Group-chat link (rejoins here)" : "Email (rejoins here)",
   advanceOn: { on: "event" as const, target: "envelope-opened" },
   arrivedVia: (d: TourData) =>
@@ -79,7 +80,7 @@ const STEPS: TourStep[] = [
     screen: { id: "home", place: "yulersvp.com" },
     highlight: { targets: ["sign-in"], pointer: true },
     prompt: "Click Sign in.",
-    narration: "Welcome to Yule R.S.V.P. Click sign in to get started.",
+    narration: "Welcome to Yule R.S.V.P. To get started, click the Sign in button.",
     advanceOn: { on: "click", target: "sign-in" },
     arrivedVia: "You opened YuleRSVP",
   },
@@ -90,7 +91,7 @@ const STEPS: TourStep[] = [
     transition: { kind: "page" },
     highlight: { targets: ["identifier", "#tour-password", "sign-in-submit"], sequence: true, sequenceMs: 1300 },
     prompt: "Your email and password are filled in. Click Sign in.",
-    narration: "Type your email and password, then click sign in.",
+    narration: "Your email and password are already filled in for you. Just click Sign in.",
     advanceOn: { on: "submit", target: "sign-in" },
     arrivedVia: "You clicked Sign in",
   },
@@ -101,7 +102,7 @@ const STEPS: TourStep[] = [
     transition: { kind: "page" },
     highlight: { targets: ["new-card"], pointer: true },
     prompt: "Click New card.",
-    narration: "Here is your dashboard. Click new card to make your invitation.",
+    narration: "This is your dashboard, where all of your cards will live. To make your invitation, click New card.",
     advanceOn: { on: "click", target: "new-card" },
     arrivedVia: "You signed in",
   },
@@ -114,7 +115,7 @@ const STEPS: TourStep[] = [
       targets: ["label:has(> input[name=design][value=snowman])", "label:has(> input[name=design][value=christmas_tree])"],
     },
     prompt: "Click a design you like.",
-    narration: "Pick a design. Click the one you like.",
+    narration: "First, choose a design for your card. Just click the one you like best.",
     advanceOn: { on: "event", target: "design-picked" },
     arrivedVia: "You clicked New card",
   },
@@ -135,8 +136,7 @@ const STEPS: TourStep[] = [
       sequenceMs: 1700,
     },
     prompt: "Change anything you like, then click Next.",
-    narration:
-      "Add a greeting, the date and the address. Pick how people come: in person, with a video call for family far away. Then a reply-by date. It starts as the party day, and it closes replies and the gift exchange.",
+    narration: "Next, add a greeting, the date, and the address. Then choose how your guests will join. They can be there in person, and family who live far away can join by video call. The last thing is the reply-by date. It starts out as the day of the party, and after that date, replies and the gift exchange are closed.",
     advanceOn: { on: "continue", label: "Next" },
     arrivedVia: (d) => "You picked the " + designLabel(d.design),
   },
@@ -152,8 +152,7 @@ const STEPS: TourStep[] = [
       sequenceMs: 1600,
     },
     prompt: "Secret Santa is on with a $30 limit. Click Next.",
-    narration:
-      "Turn on Secret Santa and set a spending limit. You're in it too. As soon as three people join, everyone sees their person. There's no drawing day to wait for.",
+    narration: "You can turn on Secret Santa and set a spending limit. You're included too. As soon as three people have joined, everyone can see who they're shopping for, so there's no drawing day to wait for.",
     advanceOn: { on: "continue", label: "Next" },
     arrivedVia: "You added the details",
   },
@@ -164,7 +163,7 @@ const STEPS: TourStep[] = [
     transition: { kind: "stay" },
     highlight: { targets: ["[data-testid=quick-add] button"], pointer: true },
     prompt: "Click Family to add everyone in it.",
-    narration: "Choose who gets this card. Check the names you want, then click create card.",
+    narration: "Now choose who gets this card. Check the names you want, and then click Create card.",
     beats: [
       {
         after: { on: "click", target: "quick-add" },
@@ -185,7 +184,7 @@ const STEPS: TourStep[] = [
     transition: { kind: "page" },
     highlight: { targets: ["next-step-send", "copy-link"], sequence: true, sequenceMs: 1800 },
     prompt: "Fork 1 of 2: how do you want to invite people?",
-    narration: "Your card is ready. Two ways to invite. Pick one; they meet again at the invitation.",
+    narration: "Your card is ready. There are two ways to send the invitations, by email or with one link in a group text. Pick the one you like. Either way, we'll meet again when your guest opens the invitation.",
     advanceOn: {
       on: "choice",
       options: [
@@ -206,7 +205,7 @@ const STEPS: TourStep[] = [
     transition: { kind: "stay" },
     highlight: { targets: ["confirm-send"], pointer: true },
     prompt: "Check who gets it, then confirm.",
-    narration: "Here's who gets it. Confirm, and each guest gets their own private link.",
+    narration: "Here's everyone who will receive the invitation. When you confirm, each guest is sent their own private link.",
     pathLabel: INVITE_PATH,
     beats: [{ after: { on: "click", target: "confirm-send" }, prompt: "Sent. Each guest gets their own private link." }],
     advanceOn: { on: "event", target: "sent" },
@@ -220,7 +219,7 @@ const STEPS: TourStep[] = [
     transition: { kind: "person", caption: (d) => "Meanwhile, " + guest(d) + " checks " + their(d) + " email…" },
     highlight: { targets: ["mail-new"], pointer: true },
     prompt: "Open the new email.",
-    narration: (d) => "Meanwhile, " + guest(d) + " gets your invitation and opens the email.",
+    narration: (d) => `Meanwhile, ${guest(d)} receives your invitation, and opens the email.`,
     beats: [
       {
         after: { on: "click", target: "mail-new" },
@@ -240,7 +239,7 @@ const STEPS: TourStep[] = [
     transition: { kind: "stay" },
     highlight: { targets: ["copy-link"], pointer: true },
     prompt: "Click Copy invite link.",
-    narration: "One link works for the whole family. Copy it, and your phone opens.",
+    narration: "With this choice, one link works for the whole family. Click to copy it, and your phone's Messages app will open.",
     advanceOn: { on: "click", target: "copy-link" },
     arrivedVia: "You chose Share a link in a group chat",
   },
@@ -252,7 +251,7 @@ const STEPS: TourStep[] = [
     transition: { kind: "window", title: (d) => "Messages · " + d.chatName },
     highlight: { targets: ["chat-input"], pointer: true },
     prompt: "Tap the message box.",
-    narration: (d) => "The link is copied, and Messages opens on the " + d.chatName.toLowerCase() + " group text. Paste it and send.",
+    narration: (d) => `The link is copied, and Messages opens to the ${d.chatName.toLowerCase()} group text. Tap the message box, paste the link, and send it.`,
     pathLabel: INVITE_PATH,
     beats: [
       { after: { on: "click", target: "chat-input" }, highlight: { targets: ["paste"], pointer: true }, prompt: "Tap Paste." },
@@ -270,7 +269,7 @@ const STEPS: TourStep[] = [
     transition: { kind: "person", caption: (d) => "Meanwhile, " + guest(d) + " sees it in the " + d.chatName.toLowerCase() + " group text…" },
     highlight: { targets: ["open-link"], pointer: true },
     prompt: "Tap the invitation.",
-    narration: (d) => "Meanwhile, " + guest(d) + " sees it in the group text, and taps it.",
+    narration: (d) => `Meanwhile, ${guest(d)} sees the invitation in the group text, and taps the link.`,
     pathLabel: INVITE_PATH,
     advanceOn: { on: "click", target: "open-link" },
     arrivedVia: (d) => "Now you're seeing " + guest(d) + "'s phone",
@@ -283,7 +282,10 @@ const STEPS: TourStep[] = [
     transition: { kind: "window", title: (d) => d.hostName + " invited you" },
     highlight: { targets: ["share-value", "share-continue"], sequence: true, sequenceMs: 1400 },
     prompt: "The email is filled in. Click Continue.",
-    narration: "He confirms his email or phone, so only people on your list get in.",
+    narration: (d) => {
+      const p = guestPronouns(d);
+      return `First, ${guest(d)} confirms ${p.his} email address or phone number, so only the people on your guest list can open it.`;
+    },
     pathLabel: INVITE_PATH,
     advanceOn: { on: "submit", target: "share-confirm" },
     arrivedVia: (d) => guest(d) + " tapped the link",
@@ -297,8 +299,10 @@ const STEPS: TourStep[] = [
     transition: { kind: "stay" },
     highlight: { targets: ["rsvp-choices"] },
     prompt: "Fork 2 of 2: how is Uncle Joe coming? Your pick sends his reply.",
-    narration: (d) =>
-      guest(d) + " can come in person, join on the video call, or say " + he(d) + " can't make it. Pick how " + he(d) + " comes.",
+    narration: (d) => {
+      const p = guestPronouns(d);
+      return `Now ${guest(d)} replies. ${p.He} can join in person, join on the video call, or let you know ${p.he} can't make it. Choose how ${p.he}'d like to join.`;
+    },
     advanceOn: {
       on: "choice",
       options: [
@@ -315,7 +319,10 @@ const STEPS: TourStep[] = [
     transition: { kind: "stay" },
     highlight: { targets: ["sms-optin"] },
     prompt: "Tick the box, then Join texts.",
-    narration: "Reply sent. Below it, an optional box: tick it, and next time the host can text him the invitation and a party-day reminder.",
+    narration: (d) => {
+      const p = guestPronouns(d);
+      return `${p.His} reply is sent. Just below it, there's an optional box. If ${p.he} ${p.v("tick")} it, the host can send ${p.him} the invitation by text next time, along with a reminder on the day of the party.`;
+    },
     pathLabel: JOE_PATH,
     beats: [
       { after: { on: "click", target: "sms-box" }, highlight: { targets: ["sms-join"], pointer: true }, prompt: "Tap Join texts." },
@@ -335,8 +342,10 @@ const STEPS: TourStep[] = [
     transition: { kind: "stay" },
     highlight: { targets: ["gift-join"], pointer: true },
     prompt: "Tap Join the gift exchange.",
-    narration: (d) =>
-      "Online or in person, the next part is the same. " + guest(d) + " joins the Secret Santa with one tap. He makes three, so his person is ready.",
+    narration: (d) => {
+      const p = guestPronouns(d);
+      return `Whether ${p.hes} joining online or in person, the next part is the same. ${guest(d)} joins the Secret Santa with one tap. ${p.He} ${p.be} the third to join, so now everyone can see who they're shopping for.`;
+    },
     advanceOn: { on: "event", target: "gift-joined" },
     pathLabel: (d) => JOE_PATH(d) + " (rejoins here)",
     arrivedVia: (d) => guest(d) + " joined texts",
@@ -349,8 +358,10 @@ const STEPS: TourStep[] = [
     transition: { kind: "stay" },
     highlight: { targets: ["[data-testid=address-card]", "[data-testid=address-yes]"], sequence: true, sequenceMs: 1800 },
     prompt: "Tap Yes, this is right.",
-    narration:
-      "His address is filled in from last year's party. One tap on yes, this is right, and it's confirmed. If he's moved, change my address is one tap too. Only his Secret Santa ever sees it.",
+    narration: (d) => {
+      const p = guestPronouns(d);
+      return `${p.His} mailing address is already filled in from last year's party. One tap on "Yes, this is right" confirms it. If ${p.he} ${p.have} moved, "Change my address" is just one tap away. Only the person shopping for ${p.him} ever sees it.`;
+    },
     advanceOn: { on: "event", target: "address-confirmed" },
     arrivedVia: (d) => guest(d) + " joined the gift exchange",
   },
@@ -362,8 +373,10 @@ const STEPS: TourStep[] = [
     transition: { kind: "stay" },
     highlight: { targets: ["catalog-filters", "catalog-more", "catalog-list", "wish-summary"], sequence: true, sequenceMs: 1800 },
     prompt: "Tap Add on three ideas (filters are optional).",
-    narration:
-      "Then a wish list, from over a hundred ideas. Filter by price, kind, who it's for or age, six at a time. Three saves gives his Secret Santa a nice choice.",
+    narration: (d) => {
+      const p = guestPronouns(d);
+      return `Then there's the wish list, with more than a hundred ideas. ${p.He} can narrow it down by price, by kind of gift, by who it's for, or by age, and the ideas appear six at a time. Saving three wishes gives the person shopping for ${p.him} a nice choice.`;
+    },
     advanceOn: { on: "event", target: "wishes-done" },
     arrivedVia: (d) => guest(d) + " confirmed " + their(d) + " address",
   },
@@ -378,7 +391,10 @@ const STEPS: TourStep[] = [
     transition: { kind: "person", caption: (d) => "Two days later, " + guest(d) + " opens " + their(d) + " invitation again…" },
     highlight: { targets: ["unwrap"], pointer: true },
     prompt: "Tap the gift to unwrap it.",
-    narration: (d) => "Two days later, " + guest(d) + " is ready to shop. He unwraps who he's shopping for.",
+    narration: (d) => {
+      const p = guestPronouns(d);
+      return `Two days later, ${guest(d)} is ready to do some shopping. ${p.He} ${p.v("unwrap")} the name of the person ${p.he}'ll be shopping for.`;
+    },
     advanceOn: { on: "event", target: "revealed" },
     arrivedVia: (d) => guest(d) + " saved three wishes",
   },
@@ -390,8 +406,7 @@ const STEPS: TourStep[] = [
     transition: { kind: "stay" },
     highlight: { targets: ["[data-testid=shop-list]", "gift-catalog"], sequence: true, sequenceMs: 2200 },
     prompt: "Tap the book light, or any idea below, to open the store.",
-    narration: (d) =>
-      recipient(d) + "'s wishes come first, in budget. Below, more ideas with the same filters. He picks one, and the store opens.",
+    narration: (d) => `${recipient(d)}'s wishes are shown first, all within the budget. Below them are more ideas, with the same handy filters. ${guest(d)} picks one, and the store opens.`,
     advanceOn: { on: "event", target: "open-store" },
     arrivedVia: (d) => guest(d) + " unwrapped " + recipient(d),
   },
@@ -403,8 +418,7 @@ const STEPS: TourStep[] = [
     transition: { kind: "window", title: "Example store · checkout" },
     highlight: { targets: ["store-label", "[data-testid=copy-full_name]", "store-fields"], sequence: true, sequenceMs: 1800 },
     prompt: "Tap each Copy (or Copy all) to fill the address, then Place order.",
-    narration: (d) =>
-      "This is a made-up store, just to show how it works. Copy each line of " + recipient(d) + "'s address into the checkout, so it arrives at the right door. Then place the order.",
+    narration: (d) => `This is a made-up store, just to show you how it works. Copy each line of ${recipient(d)}'s address into the checkout, so the gift arrives at the right door. Then place the order.`,
     beats: [
       { after: { on: "event", target: "filled" }, highlight: { targets: ["place-order"], pointer: true }, prompt: "Tap Place order." },
       { after: { on: "click", target: "place-order" }, prompt: "Ordered." },
@@ -420,8 +434,10 @@ const STEPS: TourStep[] = [
     transition: { kind: "window", title: "YuleRSVP · Your invitation" },
     highlight: { targets: ["[data-testid=bought-gift]"], pointer: true },
     prompt: "Tap I bought the gift.",
-    narration:
-      "Back on his invitation, he taps I bought the gift. Shopping done. His match is now locked, and he can undo it if plans change.",
+    narration: (d) => {
+      const p = guestPronouns(d);
+      return `Back on ${p.his} invitation, ${p.he} ${p.v("tap")} "I bought the gift", and the shopping is done. ${p.His} match is now settled, and ${p.he} can undo it if plans change.`;
+    },
     advanceOn: { on: "event", target: "bought" },
     arrivedVia: (d) => guest(d) + " placed the order and came back",
   },
@@ -436,7 +452,7 @@ const STEPS: TourStep[] = [
     transition: { kind: "person", caption: (d) => "A week before the party, " + d.hostName + " signs in…" },
     highlight: { targets: ["card-gift-badge", "card-link"], sequence: true, sequenceMs: 1800, pointer: true },
     prompt: "Click the Christmas party card.",
-    narration: (d) => d.hostName + " signs in to the dashboard. The card says four people still need a gift. Open it.",
+    narration: (d) => `A week before the party, ${d.hostName} signs in to the dashboard. The card shows that four people still need to buy a gift. Let's open it.`,
     advanceOn: { on: "click", target: "card-link" },
     arrivedVia: (d) => d.hostName + " signed in",
   },
@@ -448,8 +464,7 @@ const STEPS: TourStep[] = [
     transition: { kind: "page" },
     highlight: { targets: ["page-title", "gift-status-line", "remind-shop"], sequence: true, sequenceMs: 1600, pointer: true },
     prompt: "Click Remind the 4 still shopping.",
-    narration:
-      "On the card page, one button reminds just the four still shopping: one email each, never more. Then copy a message for the family group text, free.",
+    narration: "On the card page, one button sends a reminder to just those four people, one email each, and never more than once. You can also copy a message to paste into the family group text, and that costs nothing.",
     beats: [
       { after: { on: "click", target: "remind-shop" }, highlight: { targets: ["copy-group"], pointer: true }, prompt: "Click Copy a message for your group text." },
     ],
@@ -464,7 +479,7 @@ const STEPS: TourStep[] = [
     transition: { kind: "window", title: (d) => "Messages · " + d.chatName },
     highlight: { targets: ["chat-input"], pointer: true },
     prompt: "Tap the message box, then Paste and send.",
-    narration: "Messages opens on the same group text as the invite. Paste and send. It comes from your phone, so it's free.",
+    narration: "Messages opens to the same family group text where the invitation went. Paste the message, and send it. It comes from your own phone, so there's no charge.",
     beats: [
       { after: { on: "click", target: "chat-input" }, highlight: { targets: ["paste"], pointer: true }, prompt: "Tap Paste." },
       { after: { on: "click", target: "paste" }, highlight: { targets: ["chat-send"], pointer: true }, prompt: "Send it." },
@@ -479,7 +494,7 @@ const STEPS: TourStep[] = [
     transition: { kind: "window", title: "Browser · an example recipe site" },
     highlight: { targets: ["address-bar"], pointer: true },
     prompt: "Click the address bar, then Copy.",
-    narration: (d) => d.hostName + " wants Grandma's gingerbread on the card. It's on a favorite recipe site. Copy the web address from the address bar.",
+    narration: (d) => `${d.hostName} would like to put Grandma's gingerbread recipe on the card. She found it on a favorite recipe website, so she copies the web address from the address bar.`,
     beats: [{ after: { on: "click", target: "address-bar" }, highlight: { targets: ["copy-url"], pointer: true }, prompt: "Click Copy." }],
     advanceOn: { on: "click", target: "copy-url" },
     arrivedVia: (d) => (d.secretSanta ? "You sent the group text" : "You opened your browser"),
@@ -491,8 +506,7 @@ const STEPS: TourStep[] = [
     transition: { kind: "window", title: (d) => "YuleRSVP · " + d.title },
     highlight: { targets: ["recipe-how", "link-input"], sequence: true, sequenceMs: 1800, pointer: true },
     prompt: "Click the link box, then Paste.",
-    narration:
-      "Back on the card, three ways to add a recipe. Turn a link into steps is picked. Paste the address, and load it.",
+    narration: "Back on the card, there are three ways to add a recipe. \"Turn a link into steps\" is already selected. Paste the address, and click to load it.",
     beats: [
       { after: { on: "click", target: "link-input" }, highlight: { targets: ["link-paste"], pointer: true }, prompt: "Tap Paste." },
       { after: { on: "click", target: "link-paste" }, highlight: { targets: ["recipe-link-load"], pointer: true }, prompt: "Click Load recipe." },
@@ -509,8 +523,7 @@ const STEPS: TourStep[] = [
     transition: { kind: "page" },
     highlight: { targets: ["moments-link"], pointer: true },
     prompt: "Click Parts of the party.",
-    narration: (d) =>
-      d.hostName + " wants the family far away to know when to join. Back on the card, she jumps to the parts of the party, and gives the gift exchange a time. About is the friendly default; At means exactly. Then she picks when the video room opens: thirty minutes before the gift exchange.",
+    narration: (d) => `${d.hostName} wants the family who live far away to know when to join. Back on the card, she goes to the parts of the party, and gives the gift exchange a time. She can say "About" a certain time, which is the friendly choice, or "At" that time, which means exactly. Then she chooses when the video room opens, which is thirty minutes before the gift exchange.`,
     beats: [
       { after: { on: "click", target: "moments-link" }, highlight: { targets: ["time-gifts"], pointer: true }, prompt: "Click Add a time for the gift exchange." },
       { after: { on: "click", target: "time-gifts" }, highlight: { targets: ["mode-gifts", "room-opens-row"], sequence: true, sequenceMs: 1900 }, prompt: "About is picked. Now choose Gift exchange in the room-opens box." },
@@ -524,11 +537,13 @@ const STEPS: TourStep[] = [
     title: "Guests see the times",
     when: (d) => d.joeOnline,
     screen: { id: "momentPicks", side: "guest", place: "yulersvp.com/invite/…" },
-    transition: { kind: "person", caption: (d) => "Meanwhile, " + guest(d) + " opens his invitation…" },
+    transition: { kind: "person", caption: (d) => "Meanwhile, " + guest(d) + " opens " + their(d) + " invitation…" },
     highlight: { targets: ["pick-gifts"], pointer: true },
     prompt: "Tap Gift exchange.",
-    narration: (d) =>
-      guest(d) + " sees the parts of the party in time order, each with its time, in his own time zone. He can only stay for the gift exchange, so he picks it. The invitation tells him just when to come: around five minutes before.",
+    narration: (d) => {
+      const p = guestPronouns(d);
+      return `On ${p.his} invitation, ${guest(d)} sees the parts of the party in order, each with its time, shown in ${p.his} own time zone. ${p.He} can only stay for the gift exchange, so that's the one ${p.he} ${p.v("pick")}. The invitation then tells ${p.him} exactly when to join, about five minutes before it starts.`;
+    },
     beats: [{ after: { on: "click", target: "pick-gifts" }, highlight: { targets: ["pick-status"] }, prompt: "He knows when to join." }],
     advanceOn: { on: "continue", label: "Next" },
     arrivedVia: (d) => d.hostName + " saved the times",
@@ -543,7 +558,7 @@ const STEPS: TourStep[] = [
     transition: { kind: "person", caption: (d) => "Party day. " + d.hostName + " signs in…" },
     highlight: { targets: ["card-today-badge", "card-link"], sequence: true, sequenceMs: 1800, pointer: true },
     prompt: "Click the Christmas party card.",
-    narration: (d) => d.hostName + "'s dashboard says the party is today. Open the card.",
+    narration: (d) => `It's party day, and ${d.hostName}'s dashboard says the party is today. Let's open the card.`,
     advanceOn: { on: "click", target: "card-link" },
     arrivedVia: (d) => d.hostName + " signed in",
     music: "lift",
@@ -554,8 +569,7 @@ const STEPS: TourStep[] = [
     screen: { id: "partyDay", place: CARD, props: { host: true } },
     transition: { kind: "page" },
     highlight: { targets: ["page-title", "host-party-now", "party-day-text"], sequence: true, sequenceMs: 1900 },
-    narration:
-      "The same card page turns festive: a countdown, who's in, the phone number and party code, and one click texts the party-day reminder to everyone who opted in.",
+    narration: (d) => `On party day, the same card page turns festive. It shows a countdown, who is joining, and the phone number and party code. With one click, ${d.hostName} can text the party-day reminder to everyone who asked to receive texts.`,
     advanceOn: { on: "continue", label: "Next" },
     arrivedVia: "You opened the card from the dashboard",
   },
@@ -567,8 +581,10 @@ const STEPS: TourStep[] = [
     transition: { kind: "person", caption: (d) => "Meanwhile, " + guest(d) + "'s phone buzzes…" },
     highlight: { targets: ["notif-email", "notif-text", "notif-phone"], sequence: true, sequenceMs: 1600 },
     prompt: "Fork: pick how Uncle Joe gets into the party.",
-    narration: (d) =>
-      guest(d) + " has three ways in: the link in this morning's email, the link in the reminder text, or his landline, with a number and a party code. Pick one.",
+    narration: (d) => {
+      const p = guestPronouns(d);
+      return `${guest(d)} has three ways to join the party. ${p.He} can use the link in this morning's email, or the link in the reminder text, or ${p.he} can call in from ${p.his} landline, using a phone number and a party code. Pick one.`;
+    },
     advanceOn: {
       on: "choice",
       options: [
@@ -587,7 +603,7 @@ const STEPS: TourStep[] = [
     transition: { kind: "window", title: "Mail" },
     highlight: { targets: ["party-mail-open"], pointer: true },
     prompt: "Open the email.",
-    narration: (d) => "He opens the email. It says the room opens at " + (d.opensAt ? spokenClock(d.opensAt) : "six") + ", and has the phone line too. Tap Join the room.",
+    narration: (d) => `${guest(d)} opens the email. It says the room opens at ${d.opensAt ? spokenClock(d.opensAt) : "six"}, and it also gives the phone number for anyone who'd rather call in. Tap "Join the room".`,
     beats: [{ after: { on: "click", target: "party-mail-open" }, highlight: { targets: ["email-join"], pointer: true }, prompt: "Tap Join the room." }],
     advanceOn: { on: "click", target: "email-join" },
     pathLabel: JOIN_PATH,
@@ -601,7 +617,10 @@ const STEPS: TourStep[] = [
     transition: { kind: "window", title: "Messages · YuleRSVP" },
     highlight: { targets: ["party-text-msg", "text-link"], sequence: true, sequenceMs: 1500, pointer: true },
     prompt: "Tap the link.",
-    narration: (d) => "He joined texts when he replied, so " + d.hostName + "'s one click sent this reminder. He taps the link.",
+    narration: (d) => {
+      const p = guestPronouns(d);
+      return `${guest(d)} signed up for texts when ${p.he} replied, so ${d.hostName}'s one click sent ${p.him} this reminder. ${p.He} ${p.v("tap")} the link.`;
+    },
     advanceOn: { on: "click", target: "text-link" },
     pathLabel: JOIN_PATH,
     arrivedVia: "You chose the text link",
@@ -614,7 +633,7 @@ const STEPS: TourStep[] = [
     transition: { kind: "window", title: (d) => "YuleRSVP · " + d.title },
     highlight: { targets: ["next-moment", "whos-in", "join-party"], sequence: true, sequenceMs: 1600 },
     prompt: "Tap Join the party.",
-    narration: (d) => "The link opens " + guest(d) + "'s own invitation: it's party day, with the countdown, who's in, and a glowing join button.",
+    narration: (d) => `The link opens ${guest(d)}'s own invitation. It's party day, and the page shows the countdown, who is joining, and a glowing button to join.`,
     advanceOn: { on: "click", target: "join-party" },
     pathLabel: JOIN_PATH,
     arrivedVia: (d) => (d.joinWay === "text" ? guest(d) + " tapped the link in the text" : guest(d) + " tapped Join the room in the email"),
@@ -626,7 +645,10 @@ const STEPS: TourStep[] = [
     screen: { id: "partyDay", side: "guest", place: "yulersvp.com/invite/…" },
     transition: { kind: "window", title: (d) => "YuleRSVP · " + d.title },
     highlight: { targets: ["dialin-line"], pointer: true },
-    narration: "His invitation has the phone line: one number, and a seven digit code for this party. No camera, no app, no internet.",
+    narration: (d) => {
+      const p = guestPronouns(d);
+      return `${p.His} invitation shows the phone number to call, along with a seven-digit code for this party. ${p.He} ${p.doesnt} need a camera, an app, or an internet connection.`;
+    },
     advanceOn: { on: "continue", label: "Pick up the phone" },
     pathLabel: JOIN_PATH,
     arrivedVia: "You chose his landline",
@@ -639,7 +661,10 @@ const STEPS: TourStep[] = [
     transition: { kind: "window", title: "Uncle Joe's landline" },
     highlight: { targets: ["phone-call"], pointer: true },
     prompt: "Tap Call.",
-    narration: "He dials the number. A friendly voice asks for the party code, and if he is still hunting for it, it kindly asks again. He types it, then presses pound.",
+    narration: (d) => {
+      const p = guestPronouns(d);
+      return `${guest(d)} dials the number. A friendly voice asks for the party code, and if ${p.he} ${p.be} still looking for it, the voice kindly asks again. ${p.He} ${p.v("enter")} the code, and then presses the pound key.`;
+    },
     beats: [
       { after: { on: "event", target: "ivr-welcome" }, highlight: { targets: ["phone-display", "phone-code"], sequence: true, sequenceMs: 1400, pointer: true }, prompt: "Tap Type the code, then #." },
       { after: { on: "click", target: "phone-code" }, highlight: { targets: ["keypad"] }, prompt: "Typing the code…" },
@@ -656,7 +681,7 @@ const STEPS: TourStep[] = [
     screen: { id: "room", place: CARD + "/live", props: { mode: "arrive" } },
     transition: { kind: "person", caption: (d) => "Meanwhile, in the video room, " + d.hostName + " sees who's arriving…" },
     highlight: { targets: ["room-grid"] },
-    narration: "On the video call, Uncle Joe shows up as a phone tile, next to Grandma Rose on her landline. Everyone hears them.",
+    narration: (d) => `On the video call, ${guest(d)} appears in a small box marked as a phone call, right beside Grandma Rose, who is calling from her landline. Everyone can hear them both.`,
     advanceOn: { on: "event", target: "arrived" },
     pathLabel: JOIN_PATH,
     arrivedVia: "Uncle Joe entered the party code",
@@ -669,7 +694,10 @@ const STEPS: TourStep[] = [
     transition: { kind: "page" },
     highlight: { targets: ["lobby-whos-in", "lobby-join"], sequence: true, sequenceMs: 1800 },
     prompt: "Tap Join now.",
-    narration: "A warm lobby first: his camera, and who's already there. Then join.",
+    narration: (d) => {
+      const p = guestPronouns(d);
+      return `First, there's a friendly waiting room, where ${p.he} can see ${p.his} camera and who is already there. Then ${p.he} ${p.v("join")} the party.`;
+    },
     advanceOn: { on: "click", target: "lobby-join" },
     arrivedVia: (d) => guest(d) + " tapped Join the party",
   },
@@ -680,7 +708,10 @@ const STEPS: TourStep[] = [
     screen: { id: "room", side: "guest", place: "yulersvp.com/invite/…/live", props: { mode: "arrive" } },
     transition: { kind: "page" },
     highlight: { targets: ["room-grid"] },
-    narration: "He's in. Grandma Rose calls in from her landline and shows up too, with a gentle note when anyone arrives.",
+    narration: (d) => {
+      const p = guestPronouns(d);
+      return `${p.Hes} in. Grandma Rose calls in from her landline and appears as well, and a gentle note appears whenever someone joins.`;
+    },
     advanceOn: { on: "event", target: "arrived" },
     arrivedVia: (d) => guest(d) + " joined the video party",
   },
@@ -691,7 +722,7 @@ const STEPS: TourStep[] = [
     screen: { id: "room", place: CARD + "/live", props: { mode: "arrive" } },
     transition: { kind: "person", caption: (d) => "At the party, " + d.hostName + "'s laptop is the party cam. " + guest(d) + " is right there in the living room." },
     highlight: { targets: ["room-grid"] },
-    narration: "The family far away joins the video call. Grandma Rose calls in from her landline, with a gentle note when anyone arrives.",
+    narration: "The family who live far away join the video call. Grandma Rose calls in from her landline, and a gentle note appears whenever someone joins.",
     advanceOn: { on: "event", target: "arrived" },
     arrivedVia: "The party started",
   },
@@ -702,9 +733,13 @@ const STEPS: TourStep[] = [
     transition: { kind: "stay" },
     highlight: { targets: ["schedule-open"], pointer: true },
     prompt: "Tap Schedule.",
-    narration: (d) =>
-      "Inside the room there's a Schedule, in the same side panel, so no one's face is covered. It shows what's happening now and what's up next, with the times. " +
-      (joeScreen(d) ? guest(d) + "'s moment is marked, with when he said he'd join." : d.hostName + " can tap Starting now on the next one."),
+    narration: (d) => {
+      const p = guestPronouns(d);
+      return (
+        "Inside the room, there's a Schedule in the side panel, so nobody's face is covered. It shows what's happening now and what's coming up next, along with the times. " +
+        (joeScreen(d) ? `${guest(d)}'s part of the party is marked, along with the time ${p.he} said ${p.he}'d join.` : `When it's time, ${d.hostName} can tap "Starting now" on the next part.`)
+      );
+    },
     beats: [{ after: { on: "click", target: "schedule-open" }, highlight: { targets: ["schedule-sheet"] }, prompt: "Now and Up next, in order." }],
     advanceOn: { on: "continue", label: "Next" },
     arrivedVia: "Everyone's here",
@@ -714,7 +749,7 @@ const STEPS: TourStep[] = [
     title: "The gift exchange",
     screen: { id: "room", side: (d) => (joeScreen(d) ? "guest" : "host"), place: "yulersvp.com/…/live", props: { mode: "moment" } },
     transition: { kind: "stay" },
-    narration: (d) => "When " + d.hostName + " starts the gift exchange, everyone on video gets a small celebration. The phone guests hear the cheering.",
+    narration: (d) => `When ${d.hostName} starts the gift exchange, everyone on video sees a little celebration. The guests who called in by phone hear the cheering.`,
     advanceOn: { on: "event", target: "celebrated" },
     arrivedVia: "Everyone's here",
     music: "lift",
@@ -727,8 +762,7 @@ const STEPS: TourStep[] = [
     transition: { kind: "stay" },
     highlight: { targets: ["cook-step", "cook-react"], sequence: true, sequenceMs: 1800 },
     prompt: "Tap Ready.",
-    narration: (d) =>
-      "Later, " + d.hostName + " starts the baking moment, and the gingerbread recipe opens by itself, beside everyone's faces. One big step, amounts marked. " + guest(d) + " taps ready.",
+    narration: (d) => `Later on, ${d.hostName} starts the baking part of the party, and the gingerbread recipe opens by itself, right beside everyone's faces. It shows one big step at a time, with the amounts clearly marked. ${guest(d)} taps Ready.`,
     advanceOn: { on: "click", target: "cook-ready" },
     arrivedVia: (d) => d.hostName + " started the baking moment",
   },
@@ -740,8 +774,8 @@ const STEPS: TourStep[] = [
     highlight: { targets: ["cook-counts", "cook-next"], sequence: true, sequenceMs: 1800 },
     prompt: "Click Next to move everyone on.",
     narration: (d) =>
-      (joeScreen(d) ? "" : "The recipe opens by itself for everyone, beside the faces. ") +
-      d.hostName + " sees who's ready on screen. Grandma Rose is on her landline, so she can't tap anything. She just says it out loud, and everyone hears her. Then " + d.hostName + " moves everyone on.",
+      (joeScreen(d) ? "" : "The recipe opens by itself for everyone, right beside the faces. ") +
+      `${d.hostName} can see on the screen who is ready. Grandma Rose is calling from her landline, so she can't tap anything. She simply says so out loud, and everyone hears her. Then ${d.hostName} moves everyone on to the next step.`,
     advanceOn: { on: "click", target: "cook-next" },
     arrivedVia: (d) => (joeScreen(d) ? guest(d) + " tapped Ready" : "The recipe opened by itself"),
   },
@@ -752,7 +786,7 @@ const STEPS: TourStep[] = [
     transition: { kind: "stay" },
     highlight: { targets: ["tab-santa"], pointer: true },
     prompt: "Tap Where's Santa? at the top of the panel.",
-    narration: "While the cookies bake, the kids ask where Santa is. Same panel, one tap: the globe, with Santa on the far side of the world, where it's the middle of the night.",
+    narration: "While the cookies bake, the children ask where Santa is. With one tap, the same side panel shows the globe, with Santa on the far side of the world, where it's the middle of the night.",
     beats: [{ after: { on: "event", target: "santa-open" }, highlight: { targets: ["santa-panel"] }, prompt: "Everyone sees the same globe." }],
     advanceOn: { on: "continue", label: "Next" },
     arrivedVia: "Everyone's following the recipe",
@@ -763,8 +797,7 @@ const STEPS: TourStep[] = [
     screen: { id: "finish" },
     transition: { kind: "page" },
     highlight: { targets: ["dashboard-link"], pointer: true },
-    narration:
-      "That's the whole party. No group texts chasing replies, no spreadsheet of addresses, no hunting for a video link. About an hour saved, and nobody was left out.",
+    narration: "And that's the whole party. There are no group texts chasing people for replies, no spreadsheet of addresses, and no hunting for a video link. That's about an hour saved, and nobody was left out.",
     advanceOn: { on: "click", target: "dashboard-link" },
     arrivedVia: "Party over",
   },
@@ -791,8 +824,7 @@ const PAGE_STEPS: TourStep[] = [
     transition: { kind: "page" },
     highlight: { targets: ["page-crumb", "recipe-how", "pick-pages"], sequence: true, sequenceMs: 1500, pointer: true },
     prompt: "Click Choose a PDF, or photos of the pages.",
-    narration: (d) =>
-      "On the card page, " + d.hostName + " picks show my recipe page as-is, and adds two photos of Grandma's handwritten card. Page two came first, so move it down.",
+    narration: (d) => `On the card page, ${d.hostName} chooses "Show my recipe page as-is", and adds two photos of Grandma's handwritten recipe card. Page two ended up first, so she moves it down.`,
     beats: [
       { after: { on: "click", target: "pick-pages" }, highlight: { targets: ["page-up"], pointer: true }, prompt: "Move page 2 up." },
       { after: { on: "click", target: "page-up" }, highlight: { targets: ["recipe-share"], pointer: true }, prompt: "Share the recipe." },
@@ -807,7 +839,7 @@ const PAGE_STEPS: TourStep[] = [
     transition: { kind: "person", caption: (d) => "Party day. " + d.hostName + " opens the card…" },
     highlight: { targets: ["page-title", "host-join"], sequence: true, sequenceMs: 1500, pointer: true },
     prompt: "Click Open the video room.",
-    narration: "On party day, the same card page has the way into the video room.",
+    narration: "On party day, the same card page has the button that opens the video room.",
     advanceOn: { on: "click", target: "host-join" },
     arrivedVia: (d) => d.hostName + " opened the card",
   },
@@ -818,7 +850,7 @@ const PAGE_STEPS: TourStep[] = [
     transition: { kind: "page" },
     highlight: { targets: ["doc-viewer", "doc-next"], sequence: true, sequenceMs: 1500, pointer: true },
     prompt: "Click the next-page arrow.",
-    narration: "The baking moment opens Grandma's card beside the faces, just as she wrote it. Turn to page two, and zoom in on the method.",
+    narration: "When the baking part begins, Grandma's recipe card opens beside everyone's faces, just as she wrote it. Turn to page two, and zoom in on the method.",
     beats: [
       { after: { on: "click", target: "doc-next" }, highlight: { targets: ["doc-zoom-in"], pointer: true }, prompt: "Zoom in." },
       { after: { on: "click", target: "doc-zoom" }, highlight: { targets: ["doc-follow"] }, prompt: "Everyone sees what you see." },
@@ -832,7 +864,10 @@ const PAGE_STEPS: TourStep[] = [
     screen: { id: "room", side: "guest", place: "yulersvp.com/…/live", props: { mode: "docJoe" } },
     transition: { kind: "person", caption: "Meanwhile, on Uncle Joe's laptop…" },
     highlight: { targets: ["doc-viewer", "doc-follow"], sequence: true, sequenceMs: 1600 },
-    narration: (d) => "Uncle Joe's view follows along: the same page, the same zoom, the same spot. " + d.hostName + " turns the pages for everyone.",
+    narration: (d) => {
+      const p = guestPronouns(d);
+      return `${guest(d)} sees exactly the same thing on ${p.his} screen, with the same page, the same zoom, and the same spot. ${d.hostName} turns the pages for everyone.`;
+    },
     advanceOn: { on: "continue", label: "Next" },
     arrivedVia: (d) => d.hostName + " zoomed in",
   },
@@ -847,7 +882,7 @@ const PHONE_STEPS: TourStep[] = [
     title: "Grandma's invitation",
     screen: { id: "partyDay", side: "guest", place: "yulersvp.com/invite/…", person: "Grandma Rose", props: { who: "Grandma Rose" } },
     transition: { kind: "page" },
-    narration: "Grandma Rose's invitation has the phone line: one number, and a seven digit code for this party. Her landline is all she needs.",
+    narration: "Grandma Rose's invitation shows the phone number to call, along with a seven-digit code for this party. Her landline is all she needs.",
     pathLabel: undefined,
     arrivedVia: "Grandma opened her invitation",
   },
@@ -857,7 +892,7 @@ const PHONE_STEPS: TourStep[] = [
     when: undefined,
     screen: { id: "phoneDial", side: "guest", place: "Landline", person: "Grandma Rose", props: { who: "Grandma Rose" } },
     transition: { kind: "window", title: "Grandma's landline" },
-    narration: "She dials the number. A friendly voice asks for the party code, and if she is still hunting for it, it kindly asks again. She types it, then presses pound.",
+    narration: "She dials the number. A friendly voice asks for the party code, and if she is still looking for it, the voice kindly asks again. She enters the code, and then presses the pound key.",
     pathLabel: undefined,
     arrivedVia: "She read the number off her invitation",
   },
@@ -867,7 +902,7 @@ const PHONE_STEPS: TourStep[] = [
     screen: { id: "room", place: CARD + "/live", props: { mode: "phoneArrive", caller: "Grandma Rose" } },
     transition: { kind: "person", caption: (d) => "Meanwhile, in the video room, " + d.hostName + " sees who's arriving…" },
     highlight: { targets: ["room-grid"] },
-    narration: "On the video call, Grandma Rose appears as a phone tile. Everyone hears her, and she hears everyone.",
+    narration: "On the video call, Grandma Rose appears in a small box marked as a phone call. Everyone can hear her, and she can hear everyone.",
     advanceOn: { on: "event", target: "arrived" },
     arrivedVia: "Grandma entered the party code",
   },
@@ -882,7 +917,7 @@ const EASTER_STEPS: TourStep[] = [
     transition: { kind: "page" },
     highlight: { targets: ["page-title", "host-join"], sequence: true, sequenceMs: 1500, pointer: true },
     prompt: "Click Open the video room.",
-    narration: (d) => d.hostName + "'s Easter brunch card is ready for the day. Open the video room.",
+    narration: (d) => `${d.hostName}'s Easter brunch card is ready for the day. Let's open the video room.`,
     advanceOn: { on: "click", target: "host-join" },
     arrivedVia: (d) => d.hostName + " opened the Easter card",
   },
@@ -893,7 +928,7 @@ const EASTER_STEPS: TourStep[] = [
     transition: { kind: "page" },
     highlight: { targets: ["santa-open"], pointer: true },
     prompt: "Tap Where's the Easter Bunny?",
-    narration: "Easter cards come with the Easter Bunny tracker. One tap, and the bunny hops across the far side of the world with a basket of eggs.",
+    narration: "Easter cards come with the Easter Bunny tracker. With one tap, the bunny hops across the far side of the world, carrying a basket of eggs.",
     beats: [{ after: { on: "event", target: "santa-open" }, highlight: { targets: ["santa-panel"] }, prompt: "Everyone sees the same globe." }],
     advanceOn: { on: "continue", label: "Next" },
     arrivedVia: "You opened the video room",
@@ -907,7 +942,7 @@ const ONLINE_STEPS: TourStep[] = [
     screen: { id: "newCard", place: "yulersvp.com/cards/new" },
     highlight: { targets: ["[data-testid=party-format]"], pointer: true },
     prompt: "Online only is picked. Click Next.",
-    narration: "Make a card and pick online only. There's one start time, and the recipe is part of it.",
+    narration: "Make a card, and choose online only. There's just one start time, and the recipe is part of the party.",
     advanceOn: { on: "continue", label: "Next" },
     arrivedVia: "You clicked New card",
   },
@@ -919,14 +954,14 @@ const ONLINE_STEPS: TourStep[] = [
     ...byId("party-joe"),
     when: undefined,
     screen: { id: "partyDay", side: "guest", place: "yulersvp.com/invite/…", props: { online: true } },
-    transition: { kind: "person", caption: (d) => "Cookie night. " + guest(d) + " opens his invitation…" },
-    narration: (d) => "On the night, " + guest(d) + "'s invitation counts down to the start, shows who's in, and glows when it's time.",
+    transition: { kind: "person", caption: (d) => "Cookie night. " + guest(d) + " opens " + their(d) + " invitation…" },
+    narration: (d) => `On the night, ${guest(d)}'s invitation counts down to the start and shows who is joining. When it's time, the join button glows.`,
     pathLabel: undefined,
     arrivedVia: "It's cookie night",
   },
   { ...byId("lobby"), when: undefined },
   { ...byId("cook-joe"), when: undefined, transition: { kind: "page" }, arrivedVia: (d) => guest(d) + " joined" },
-  { ...byId("cook-host"), transition: { kind: "person", caption: "Meanwhile, in the host's kitchen…" }, narration: "The host sees who's ready and who needs a minute, then moves everyone on.", arrivedVia: "Uncle Joe tapped Ready" },
+  { ...byId("cook-host"), transition: { kind: "person", caption: "Meanwhile, in the host's kitchen…" }, narration: "The host can see who is ready and who needs another minute, and then moves everyone on to the next step.", arrivedVia: "Uncle Joe tapped Ready" },
 ];
 
 const HYBRID = "An in-person party, with a video call for family far away";
@@ -944,7 +979,7 @@ const GROUP_STEPS: TourStep[] = [
     screen: { id: "dashboard", place: "yulersvp.com/dashboard", props: { variant: "replies" } },
     highlight: { targets: ["nav-contacts"], pointer: true },
     prompt: "Click Contacts.",
-    narration: (d) => d.hostName + " is on her dashboard. Everyone she has ever invited lives under Contacts, up here in the menu. Open it.",
+    narration: (d) => `${d.hostName} is on her dashboard. Everyone she has ever invited is kept under Contacts, up here in the menu. Let's open it.`,
     advanceOn: { on: "click", target: "nav-contacts" },
   },
   {
@@ -954,7 +989,7 @@ const GROUP_STEPS: TourStep[] = [
     transition: { kind: "page" },
     highlight: { targets: ["new-group-button"], pointer: true },
     prompt: "Click New group.",
-    narration: "This is her guest list. A group is a shortcut, like Family or Work, so she can invite everyone in it at once. Click New group.",
+    narration: "This is her guest list. A group is a handy shortcut, like Family or Work, so she can invite everyone in it all at once. Click New group.",
     advanceOn: { on: "click", target: "new-group-button" },
     arrivedVia: "You clicked Contacts",
   },
@@ -965,7 +1000,7 @@ const GROUP_STEPS: TourStep[] = [
     transition: { kind: "stay" },
     highlight: { targets: ["name-chip-family"], pointer: true },
     prompt: "Click Family.",
-    narration: "A group needs a name. The suggestions save typing, so pick Family.",
+    narration: "Every group needs a name. To save typing, there are a few suggestions, so let's pick Family.",
     advanceOn: { on: "click", target: "name-chip-family" },
     arrivedVia: "You clicked New group",
   },
@@ -976,8 +1011,7 @@ const GROUP_STEPS: TourStep[] = [
     transition: { kind: "stay" },
     highlight: { targets: ["pick-linda", "pick-rose", "pick-joe"], sequence: true, sequenceMs: 1300, pointer: true },
     prompt: "Tick Aunt Linda, Grandma Rose and Uncle Joe.",
-    narration:
-      "Now tick who belongs in Family: Aunt Linda, Grandma Rose and Uncle Joe. Cousin Ben isn't in the list yet. No problem: you can type a new person right here, and they're saved to your contacts as well.",
+    narration: "Now tick the people who belong in Family. That's Aunt Linda, Grandma Rose, and Uncle Joe. Cousin Ben isn't in the list yet, but that's no problem. You can type in a new person right here, and they'll be saved to your contacts as well.",
     beats: [{ after: { on: "event", target: "picked3" }, highlight: { targets: ["new-person-add"], pointer: true }, prompt: "Click Add them." }],
     advanceOn: { on: "click", target: "new-person-add" },
     arrivedVia: "You named the group Family",
@@ -989,7 +1023,7 @@ const GROUP_STEPS: TourStep[] = [
     transition: { kind: "stay" },
     highlight: { targets: ["make-group"], pointer: true },
     prompt: "Click Make the group with 4 people.",
-    narration: "Four people: three from the list, and Ben, who is brand new. The button says exactly how many. Make the group.",
+    narration: "That makes four people. Three were already in the list, and Ben is brand new. The button tells you exactly how many people you're adding. Go ahead and make the group.",
     advanceOn: { on: "click", target: "make-group" },
     arrivedVia: "You added Cousin Ben",
   },
@@ -1000,8 +1034,7 @@ const GROUP_STEPS: TourStep[] = [
     transition: { kind: "stay" },
     highlight: { targets: ["row-check-chris", "row-check-maya"], sequence: true, sequenceMs: 1300, pointer: true },
     prompt: "Tick Chris Rivera and Maya Chen.",
-    narration:
-      "Family is made, and the list now shows who is in it. Two more people already in her list belong too. To add people to a group, tick their rows. A bar appears with Add to group.",
+    narration: "Family is made, and the list now shows who is in it. Two more people who are already in her list belong in Family too. To add people to a group, tick the box beside their names. A bar then appears with an Add to group button.",
     beats: [
       { after: { on: "event", target: "ticked2" }, highlight: { targets: ["bar-select"], pointer: true }, prompt: "Choose Family." },
       { after: { on: "event", target: "bar-chosen" }, highlight: { targets: ["bar-add"], pointer: true }, prompt: "Click Add 2 to Family." },
@@ -1016,7 +1049,7 @@ const GROUP_STEPS: TourStep[] = [
     transition: { kind: "stay" },
     highlight: { targets: ["chip-family"], pointer: true },
     prompt: "Click Family.",
-    narration: "Family now has six people. Click Family to see just them.",
+    narration: "Family now has six people. Click Family to see just those six.",
     advanceOn: { on: "click", target: "chip-family" },
     arrivedVia: "You added two more people",
   },
@@ -1027,8 +1060,7 @@ const GROUP_STEPS: TourStep[] = [
     transition: { kind: "stay" },
     highlight: { targets: ["row-remove-chris"], pointer: true },
     prompt: "Click Remove from Family next to Chris.",
-    narration:
-      "Inside a group, every row says Remove from Family. That only takes the person out of this group. Chris stays in her guest list, and a toast offers Undo. Take Chris out.",
+    narration: "Inside a group, every row has a \"Remove from Family\" button. That only takes the person out of this one group. Chris stays in her guest list, and a small message offers Undo. Let's take Chris out.",
     advanceOn: { on: "click", target: "row-remove-chris" },
     arrivedVia: "You opened Family",
   },
@@ -1039,7 +1071,7 @@ const GROUP_STEPS: TourStep[] = [
     transition: { kind: "stay" },
     highlight: { targets: ["chip-all"], pointer: true },
     prompt: "Click All.",
-    narration: "Chris is out of Family, and still in her list. Click All to go back to everyone.",
+    narration: "Chris is out of Family, but still in her guest list. Click All to go back to everyone.",
     advanceOn: { on: "click", target: "chip-all" },
     arrivedVia: "You removed Chris from Family",
   },
@@ -1050,8 +1082,7 @@ const GROUP_STEPS: TourStep[] = [
     transition: { kind: "stay" },
     highlight: { targets: ["row-delete-ben"], pointer: true },
     prompt: "Click Delete next to Cousin Ben.",
-    narration:
-      "Deleting is a different thing, so it only appears here, on the full list, in red. Say Jamie really does want Cousin Ben gone. Click Delete, and it asks first.",
+    narration: (d) => `Deleting someone is a different matter, so the Delete button only appears here, on the full list, and it's shown in red. Suppose ${d.hostName} really does want to remove Cousin Ben. Click Delete, and it will ask you to confirm first.`,
     beats: [{ after: { on: "click", target: "row-delete-ben" }, highlight: { targets: ["delete-confirm", "delete-yes"], sequence: true, sequenceMs: 1800, pointer: true }, prompt: "Click Yes, delete Cousin Ben." }],
     advanceOn: { on: "click", target: "delete-yes" },
     arrivedVia: "You went back to All",
@@ -1063,8 +1094,7 @@ const GROUP_STEPS: TourStep[] = [
     transition: { kind: "stay" },
     highlight: { targets: ["toast-undo"] },
     prompt: "Undo is right there.",
-    narration:
-      "Cousin Ben is gone from her contacts and from Family. For ten seconds a toast offers Undo, in case it was a slip. And nobody on a party's guest list can be deleted until you take them off that list, so an invitation never changes by accident. That's guest groups.",
+    narration: "Cousin Ben is now gone from her contacts and from Family. For ten seconds, a small message offers Undo, in case it was a mistake. And no one who is on a party's guest list can be deleted until you take them off that list, so an invitation never changes by accident. That's how guest groups work.",
     advanceOn: { on: "continue", label: "Finish" },
     arrivedVia: "You deleted Cousin Ben",
   },
@@ -1081,8 +1111,7 @@ const GRAB_STEPS: TourStep[] = [
     transition: { kind: "page" },
     highlight: { targets: ["[data-testid=grab-categories]"], pointer: true },
     prompt: "Tap a silly category, like Gag gifts.",
-    narration: (d) =>
-      "The party has a grab bag too: everyone brings one wrapped gift, around thirty dollars. " + guest(d) + " scrolls to the grab bag on her invitation. Ship it to yourself, wrap it, and bring it to the party. Under it, six kinds of silly. She taps one.",
+    narration: "This party has a grab bag, too. Everyone brings one wrapped gift, worth around thirty dollars. Aunt Linda scrolls down to the grab bag on her invitation. The idea is to have it shipped to yourself, wrap it, and bring it to the party. Below that are six kinds of silly gift ideas, and she taps one.",
     beats: [],
     advanceOn: { on: "click", target: "grab-cat" },
     arrivedVia: (d) => guest(d) + " opened her invitation",
@@ -1094,8 +1123,7 @@ const GRAB_STEPS: TourStep[] = [
     transition: { kind: "window", title: "Browser · an example results page" },
     highlight: { targets: ["price-filter"], pointer: true },
     prompt: "Look at the price filter, then Add to cart.",
-    narration:
-      "It opens a search on Amazon in a new window, already limited to the card's budget, so nothing silly costs too much. This is an example page; the real one will have real results. She adds one to her cart.",
+    narration: "That opens a search on Amazon in a new window, already limited to the card's budget, so nothing silly costs too much. This is only an example page, and the real one will show real results. She adds one to her cart.",
     advanceOn: { on: "click", target: "add-to-cart" },
     arrivedVia: (d) => guest(d) + " tapped a silly category",
   },
@@ -1106,7 +1134,7 @@ const GRAB_STEPS: TourStep[] = [
     transition: { kind: "window", title: (d) => "YuleRSVP · " + d.title },
     highlight: { targets: ["[data-testid=grab-search]"], pointer: true },
     prompt: "Tap Search Amazon.",
-    narration: (d) => "Back on the invitation, " + guest(d) + " has her own idea. She types it in the search box: gift card plunger.",
+    narration: "Back on the invitation, Aunt Linda has an idea of her own. She types it into the search box. It's a gift card plunger.",
     advanceOn: { on: "click", target: "grab-search-go" },
     arrivedVia: (d) => guest(d) + " added a gift to her cart",
   },
@@ -1117,7 +1145,7 @@ const GRAB_STEPS: TourStep[] = [
     transition: { kind: "window", title: "Browser · an example results page" },
     highlight: { targets: ["add-to-cart"], pointer: true },
     prompt: "Click Add to cart.",
-    narration: "The same budget filter applies to her own search. She finds a plunger that holds a gift card, ships it to herself, and wraps it when it arrives.",
+    narration: "The same budget limit applies to her own search. She finds a plunger that holds a gift card, has it shipped to herself, and wraps it when it arrives.",
     advanceOn: { on: "click", target: "add-to-cart" },
     arrivedVia: (d) => guest(d) + " searched for a gift card plunger",
   },
@@ -1128,7 +1156,7 @@ const GRAB_STEPS: TourStep[] = [
     transition: { kind: "window", title: (d) => "YuleRSVP · " + d.title },
     highlight: { targets: ["grab-ready"], pointer: true },
     prompt: "Tap I've got my grab bag gift.",
-    narration: (d) => "When it's wrapped and ready, " + guest(d) + " taps I've got my grab bag gift. The host can see she's ready, and the reminders stop.",
+    narration: "When it's wrapped and ready, Aunt Linda taps \"I've got my grab bag gift\". The host can see that she's ready, and the reminders stop.",
     beats: [{ after: { on: "click", target: "grab-ready" }, prompt: "Done. Your host can see you're ready." }],
     advanceOn: { on: "event", target: "grab-ready-done" },
     arrivedVia: (d) => guest(d) + " ordered the gift",
@@ -1144,8 +1172,7 @@ const GIFT_GROUP_STEPS: TourStep[] = [
     transition: { kind: "page" },
     highlight: { targets: ["gg-group"], pointer: true },
     prompt: "Pick the group Extended family.",
-    narration: (d) =>
-      d.hostName + " has two groups on the guest list. Family is in the grab bag and the Secret Santa. Extended family just wants to say hi. She picks Extended family, then Drop in, no pressure, and applies it to the whole group.",
+    narration: (d) => `${d.hostName} has two groups on her guest list. Family is in the grab bag and the Secret Santa. Extended family just wants to say hello. She picks Extended family, chooses "Drop in, no pressure", and applies it to the whole group.`,
     beats: [
       { after: { on: "click", target: "gg-group-extended" }, highlight: { targets: ["gg-type"], pointer: true }, prompt: "Now pick Drop in, no pressure." },
       { after: { on: "click", target: "gg-type-drop" }, highlight: { targets: ["gg-apply"], pointer: true }, prompt: "Apply to the group." },
@@ -1160,8 +1187,7 @@ const GIFT_GROUP_STEPS: TourStep[] = [
     transition: { kind: "window", title: "Messages · Family" },
     highlight: { targets: ["open-link"], pointer: false },
     prompt: "Look at the preview under the link.",
-    narration:
-      "Here is the same invite link, pasted in the family group text. The preview now adds one short line: come in person or drop in by video or phone. It never shows the address, and it reads the same for everyone.",
+    narration: "Here is the same invitation link, pasted into the family group text. The preview now adds one short line, saying guests can join in person or drop in by video or phone. It never shows the address, and it reads the same for everyone.",
     advanceOn: { on: "continue" },
     arrivedVia: (d) => d.hostName + " pasted the invite link",
   },
@@ -1171,8 +1197,7 @@ const GIFT_GROUP_STEPS: TourStep[] = [
     screen: { id: "dropInInvite", side: "guest", place: "yulersvp.com/invite/…" },
     transition: { kind: "person", caption: "Meanwhile, Sam Patel opens the invitation…" },
     prompt: "See what Sam sees.",
-    narration:
-      "Sam is in Extended family. The invitation opens with a warm welcome: drop in by video or phone, even for a few minutes. No gifts, no pressure, just say hi. There is no address, and no gift exchange to join.",
+    narration: "Sam is in Extended family. His invitation opens with a warm welcome, inviting him to drop in by video or phone, even if only for a few minutes. There are no gifts and no pressure, just a chance to say hello. There's no address, and no gift exchange to join.",
     advanceOn: { on: "continue" },
     arrivedVia: "Now you're seeing Sam's invitation",
   },

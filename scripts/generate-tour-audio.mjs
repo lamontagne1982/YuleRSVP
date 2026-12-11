@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * v6.18: make the tour's recorded narration with Microsoft Azure AI Speech.
+ * v6.19: make the tour's recorded narration with Microsoft Azure AI Speech, voice Ava Dragon HD
+ * (en-US-Ava:DragonHDLatestNeural), at a relaxed pace.
  *
  *   npm run tour:audio -- --dry-run   show every spoken line, no Azure call, nothing written
  *   npm run tour:audio -- --sample    make just the opening line, to listen to first
@@ -9,7 +10,7 @@
  * Settings (environment, or asked in the terminal):
  *   AZURE_SPEECH_KEY      your Azure Speech key. If it isn't set, it is typed hidden and never saved.
  *   AZURE_SPEECH_REGION   default eastus
- *   AZURE_SPEECH_VOICE    default en-US-AvaMultilingualNeural
+ *   AZURE_SPEECH_VOICE    default en-US-Ava:DragonHDLatestNeural
  *
  * Needs Node 22.6 or newer (it reads the tour's TypeScript files directly). No extra packages.
  */
@@ -18,6 +19,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import readline from "node:readline";
 import { collectTourLines, ROOT } from "./tour-lines.mjs";
+import { AUDIO_TAG, DEFAULT_VOICE, buildSsml } from "./tour-ssml.mjs";
 
 const AUDIO_DIR = path.join(ROOT, "public", "tour", "audio");
 const MANIFEST = path.join(ROOT, "lib", "tour", "audio-manifest.json");
@@ -35,8 +37,9 @@ if (major < 22 || (major === 22 && minor < 6)) {
   process.exit(1);
 }
 
-const keyOf = (text) => crypto.createHash("sha256").update(text.trim(), "utf8").digest("hex").slice(0, 12);
-const escapeXml = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+// v6.19: the name of a recording is the hash of AUDIO_TAG + the line, exactly as lib/tour/audio.ts computes it.
+// The tag means every line is made again for the new voice, and the old recordings are pruned.
+const keyOf = (text) => crypto.createHash("sha256").update(AUDIO_TAG + text.trim(), "utf8").digest("hex").slice(0, 12);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const fileFor = (dir, text) => path.join(dir, keyOf(text) + ".mp3");
 const exists = (f) => fs.existsSync(f) && fs.statSync(f).size > 0;
@@ -63,7 +66,7 @@ function ask(question, { hidden = false, fallback = "" } = {}) {
 }
 
 async function synthesize(text, { key, region, voice }) {
-  const ssml = "<speak version='1.0' xml:lang='en-US'><voice name='" + escapeXml(voice) + "'>" + escapeXml(text) + "</voice></speak>";
+  const ssml = buildSsml(text, voice);
   for (let attempt = 1; attempt <= 6; attempt++) {
     let res;
     try {
@@ -91,7 +94,7 @@ async function synthesize(text, { key, region, voice }) {
     }
     const detail = (await res.text().catch(() => "")).slice(0, 200);
     if (res.status === 401 || res.status === 403) throw new Error("Azure didn't accept the key or region (HTTP " + res.status + "). Check AZURE_SPEECH_KEY and AZURE_SPEECH_REGION.");
-    throw new Error("Azure returned HTTP " + res.status + (detail ? ": " + detail : ""));
+    throw new Error("Azure returned HTTP " + res.status + (detail ? ": " + detail : "") + (res.status === 400 ? " (Ava Dragon HD is offered in eastus, westeurope and southeastasia. Check AZURE_SPEECH_REGION.)" : ""));
   }
   throw new Error("Azure kept refusing the request. Try again in a few minutes.");
 }
@@ -122,7 +125,7 @@ function prune(lines) {
 async function main() {
   const lines = collectTourLines();
   const chars = lines.reduce((n, l) => n + l.text.length, 0);
-  const voice = process.env.AZURE_SPEECH_VOICE || "en-US-AvaMultilingualNeural";
+  const voice = process.env.AZURE_SPEECH_VOICE || DEFAULT_VOICE;
   console.log("Tour narration: " + lines.length + " distinct spoken lines, " + chars.toLocaleString("en-US") + " characters. Voice: " + voice + ".");
 
   if (dryRun) {
@@ -175,7 +178,7 @@ async function main() {
   const removed = prune(lines);
   const count = writeManifest(lines);
   console.log("\nDone. " + count + " of " + lines.length + " lines are recorded." + (removed ? " Removed " + removed + " old recording" + (removed === 1 ? "" : "s") + " no longer used." : ""));
-  console.log("Next: git add public/tour/audio lib/tour/audio-manifest.json && git commit -m \"Add Ava Multilingual tour audio\" && git push");
+  console.log("Next: git add -A public/tour/audio lib/tour/audio-manifest.json && git commit -m \"Add Ava Dragon HD tour audio\" && git push");
 }
 
 main().catch((e) => {

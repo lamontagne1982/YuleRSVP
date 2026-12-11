@@ -1,14 +1,16 @@
 import manifestJson from "@/lib/tour/audio-manifest.json";
 
 /**
- * v6.18: pre-recorded tour narration (Microsoft Azure AI Speech, en-US-AvaMultilingualNeural).
+ * v6.19: pre-recorded tour narration (Microsoft Azure AI Speech, en-US-Ava:DragonHDLatestNeural, a relaxed pace).
+ * (v6.18 used en-US-AvaMultilingualNeural.)
  *
- * Every spoken line is named by a short hash of its exact text (the text the player passes to speak(),
- * with "Yule R.S.V.P." as spoken). lib/tour/audio-manifest.json maps that hash to the MP3 under
+ * Every spoken line is named by a short hash of AUDIO_TAG plus its exact text (the text the player passes to speak(),
+ * with "Yule R.S.V.P." as spoken). The tag changed in v6.19, so every line has a new name: `npm run tour:audio` makes all
+ * of them again with the new voice and removes the old ones. lib/tour/audio-manifest.json maps that hash to the MP3 under
  * public/tour/audio/. scripts/generate-tour-audio.mjs writes both. Before it has run, the manifest is {}
  * and every line uses the browser's voice, exactly as before.
  *
- * The hash is SHA-256, first 12 hex characters. It is computed here in plain TypeScript so the lookup
+ * The hash is SHA-256 of AUDIO_TAG + text, first 12 hex characters. It is computed here in plain TypeScript so the lookup
  * is instant and works the same in the browser and in tests. scripts/generate-tour-audio.mjs uses
  * Node's crypto and must give the same result (checked by the unit test).
  */
@@ -60,9 +62,12 @@ function sha256Hex(text: string): string {
   return Array.from(h, (x) => x.toString(16).padStart(8, "0")).join("");
 }
 
-/** The name of a spoken line: first 12 hex characters of the SHA-256 of its exact text. */
+/** Part of every recording's name: the voice and version. Must equal AUDIO_TAG in scripts/tour-ssml.mjs (a test checks it). */
+export const AUDIO_TAG = "ava-hd-1:";
+
+/** The name of a spoken line: first 12 hex characters of the SHA-256 of AUDIO_TAG + its exact text. */
 export function audioKey(text: string): string {
-  return sha256Hex(text.trim()).slice(0, 12);
+  return sha256Hex(AUDIO_TAG + text.trim()).slice(0, 12);
 }
 
 /** Where a line's recording lives. */

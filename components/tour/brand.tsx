@@ -26,16 +26,18 @@ const RAYS = Array.from({ length: 14 }, (_, i) => ({ a: (360 / 14) * i + (i % 2)
  * Branded open and close for every tour and refresher.
  * - intro: a title card of about 2.4 s (logo, wordmark, a quick sparkle sweep, the line), skippable.
  * - outro (v6.15): a wide, magical close. The YuleRSVP logo and wordmark are revealed by a sweeping spark and a trail of
- *   glitter, twinkling stars fill the screen, the chime's last note lands on the peak (a burst of stars), then "Invite. Gift.
+ *   glitter, twinkling stars fill the screen, the chime's peak lands on the logo sparkle (a burst of stars), then "Invite. Gift.
  *   Gather." and the sub-line, held for about five seconds, ending on Replay / Done. Skip is there the whole time.
  * Reduced motion: no animation; everything is simply shown, with the choices right away.
  */
-export function BrandCard({ mode, onDone, onReplay, onChime, signedIn = true, share }: { mode: "intro" | "outro"; onDone: () => void; onReplay?: () => void; onChime?: () => void; signedIn?: boolean; share?: { slug: string; title: string } }) {
+export function BrandCard({ mode, onDone, onReplay, onChime, onChimeStop, signedIn = true, share }: { mode: "intro" | "outro"; onDone: () => void; onReplay?: () => void; onChime?: () => void; onChimeStop?: () => void; signedIn?: boolean; share?: { slug: string; title: string } }) {
   const done = useRef(onDone);
   const chime = useRef(onChime);
+  const chimeStop = useRef(onChimeStop);
   useEffect(() => {
     done.current = onDone;
     chime.current = onChime;
+    chimeStop.current = onChimeStop;
   });
   const [choices, setChoices] = useState(false);
   const [burst, setBurst] = useState(false);
@@ -55,6 +57,8 @@ export function BrandCard({ mode, onDone, onReplay, onChime, signedIn = true, sh
     return () => {
       timers.forEach((t) => window.clearTimeout(t));
       window.removeEventListener("keydown", onKey);
+      // v6.19: leaving the close (Done, Replay, Escape, or the tour closing) stops the recorded chime.
+      if (mode === "outro") chimeStop.current?.();
     };
   }, [mode]);
   const outro = mode === "outro";

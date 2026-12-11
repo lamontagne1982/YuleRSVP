@@ -51,6 +51,69 @@ export function pronoun(
 }
 
 /**
+ * v6.19: the words for the guest the story follows, so every line says "he" for Uncle Joe, "she" for
+ * Aunt Linda and "they" when we don't know. Verbs follow the pronoun: be ("is" or "are"), have, "doesn't"
+ * or "don't", and v("tap") for "taps" or "tap".
+ */
+export type GuestPronouns = {
+  he: string;
+  He: string;
+  him: string;
+  his: string;
+  His: string;
+  hers: string;
+  /** "he's", "she's", "they're" */
+  hes: string;
+  Hes: string;
+  be: "is" | "are";
+  have: "has" | "have";
+  doesnt: "doesn't" | "don't";
+  /** The verb after he/she/they: v("tap") is "taps" for he and she, "tap" for they. */
+  v: (verb: string) => string;
+};
+
+const HE = new Set(["joe", "chris", "sam"]);
+const SHE = new Set(["linda", "rose", "maya"]);
+
+/** "he", "she" or "they", from the contact's id, or else from a title in the name (Uncle, Aunt, Grandma...). */
+export function pronounKind(c: TourContact | null): "he" | "she" | "they" {
+  if (!c) return "they";
+  if (HE.has(c.id)) return "he";
+  if (SHE.has(c.id)) return "she";
+  const title = c.name.trim().split(/\s+/)[0].toLowerCase();
+  if (/^(uncle|grandpa|granddad|papa|mr\.?|brother|dad)$/.test(title)) return "he";
+  if (/^(aunt|auntie|grandma|nana|mama|mrs\.?|ms\.?|sister|mom)$/.test(title)) return "she";
+  return "they";
+}
+
+export function pronounsFor(c: TourContact | null): GuestPronouns {
+  const kind = pronounKind(c);
+  const cap = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
+  const set =
+    kind === "he"
+      ? { he: "he", him: "him", his: "his", hers: "his", hes: "he's" }
+      : kind === "she"
+        ? { he: "she", him: "her", his: "her", hers: "hers", hes: "she's" }
+        : { he: "they", him: "them", his: "their", hers: "theirs", hes: "they're" };
+  const plural = kind === "they";
+  return {
+    ...set,
+    He: cap(set.he),
+    His: cap(set.his),
+    Hes: cap(set.hes),
+    be: plural ? "are" : "is",
+    have: plural ? "have" : "has",
+    doesnt: plural ? "don't" : "doesn't",
+    v: (verb: string) => (plural ? verb : verb.endsWith("s") || verb.endsWith("sh") || verb.endsWith("ch") ? verb + "es" : verb + "s"),
+  };
+}
+
+/** The pronouns for the guest whose side we watch. */
+export function guestPronouns(data: TourData): GuestPronouns {
+  return pronounsFor(featuredGuest(data));
+}
+
+/**
  * Who our guest shops for in the Secret Santa: someone joining online (so the mailing
  * address shows), never themselves. Maya when she's invited.
  */

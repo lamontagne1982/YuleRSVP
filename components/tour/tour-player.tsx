@@ -426,7 +426,10 @@ export function TourPlayer({ slug, part: partId = null, demoSlug, demoTitle }: {
 
   // Muting mid-line stops the voice right away.
   useEffect(() => {
-    if (muted) stop();
+    if (muted) {
+      stop();
+      music.current?.stopChime();
+    }
   }, [muted, stop]);
 
   // Links inside screens never leave the tour (real components use real links).
@@ -487,7 +490,7 @@ export function TourPlayer({ slug, part: partId = null, demoSlug, demoTitle }: {
     return (
       <div className="relative flex min-h-[100dvh] flex-col overflow-hidden bg-pine-950 text-cream">
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(45,92,69,0.5),transparent_60%),radial-gradient(ellipse_at_bottom_right,rgba(122,31,31,0.28),transparent_55%)]" />
-        {brand && <BrandCard key={brand} mode={brand} onDone={afterBrand} onReplay={restart} onChime={() => music.current?.sparkle(muted)} signedIn={signedIn} share={share} />}
+        {brand && <BrandCard key={brand} mode={brand} onDone={afterBrand} onReplay={restart} onChime={() => music.current?.sparkle(muted)} onChimeStop={() => music.current?.stopChime()} signedIn={signedIn} share={share} />}
         <header className="relative z-10 flex items-center justify-between gap-3 px-4 py-4 sm:px-6">
           <Link href="/" aria-label="YuleRSVP home">
             <LogoMark className="h-9 w-9" />
@@ -521,7 +524,7 @@ export function TourPlayer({ slug, part: partId = null, demoSlug, demoTitle }: {
         } as CSSProperties
       }
     >
-      {brand && <BrandCard key={brand} mode={brand} onDone={afterBrand} onReplay={restart} onChime={() => music.current?.sparkle(muted)} signedIn={signedIn} share={share} />}
+      {brand && <BrandCard key={brand} mode={brand} onDone={afterBrand} onReplay={restart} onChime={() => music.current?.sparkle(muted)} onChimeStop={() => music.current?.stopChime()} signedIn={signedIn} share={share} />}
       <TourBar
         side={side}
         name={

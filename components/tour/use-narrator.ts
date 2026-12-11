@@ -35,7 +35,7 @@ function pickVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | null 
 
 /**
  * Speaks tour lines. A recorded file wins over the browser's voice: the one passed as audioSrc, or
- * else the one the audio manifest has for this exact line (v6.18, Azure "Ava Multilingual"). If the
+ * else the one the audio manifest has for this exact line (Azure "Ava Dragon HD"). If the
  * recording can't load or play, the browser's voice says the line instead.
  * Call speak() only from a visitor's action (browsers block sound until the first tap).
  * stop() cancels whatever is playing, so the tour never talks over the visitor.

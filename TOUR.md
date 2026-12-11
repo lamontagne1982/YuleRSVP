@@ -170,7 +170,9 @@ Screens: `home`, `signIn`, `dashboard` (variants `new`, `replies`, `epilogue`), 
 ## Change a spoken line
 
 Open `lib/tour/tours/send-an-invitation.ts`, find the step by its `id` (for example
-`id: "dashboard"`) and edit `narration`. Keep lines short and use the real button names.
+`id: "dashboard"`) and edit `narration`. Keep lines short and use the real button names. (v6.19: plain, warm sentences, no colons or
+semicolons, no "he comes" wording; for the guest the story follows use `guestPronouns(d)` from
+`lib/tour/helpers.ts` so Aunt Linda gets "she" and Uncle Joe gets "he".)
 Write the name as `Yule R.S.V.P.` so the voice says "Yule" and then the letters; the
 subtitle shows "YuleRSVP" automatically. To show different subtitle text, add
 `caption: "..."`. A line can be a function of what the visitor typed (see steps 8 and 10).
@@ -256,7 +258,7 @@ A browser walk of both paths at 1920, 1440, 1280 and 390 wide lives outside the 
   earpiece with sound arcs and ripples, the voice's line in a speech bubble revealed word by word, keys that press, digits on the LCD, then "You're in".
   The IVR lines come from `lib/dialin-prompts.ts` (`DIALIN_PROMPTS`), so the tour and the real call cannot drift apart.
 - **Phone callers speak** (`cook-host`): Grandma Rose can't tap, so her tile pulses and a bubble says "I'm ready, let's go to the group!"; phone tiles never have buttons.
-- **Branded close** (`brand.tsx`, `OUTRO` timings): wand sweep and glitter reveal, chime at the peak, "Invite. Gift. Gather." held, then Replay / Done after about 7 s.
+- **Branded close** (`brand.tsx`, `OUTRO` timings): wand sweep and glitter reveal, the recorded chime (`public/tour/sparkle-chime.mp3`, v6.19; `sparkle()` in `music.ts`, with the old Web Audio chime as a fallback) starting at 1.4 s so its peak lands on the 1.9 s sparkle, "Invite. Gift. Gather." held, then Replay / Done after about 7 s.
   Starts after the narration finishes (`phase === "done"` effect in `tour-player.tsx`).
 - **Refresher 11: Guest groups** (`?part=guest-groups`, 11 steps, screen `groups` = `GroupsScreen` in `screens/v615.tsx`): dashboard > Contacts (the host-shell menu is clickable: `data-tour=nav-contacts`),
   New group, name, tick people, add someone new, make, bulk add (select, Add to group…), open the group, Remove from Family, All, Delete with confirm, Undo.
@@ -308,3 +310,12 @@ A browser walk of both paths at 1920, 1440, 1280 and 390 wide lives outside the 
 - **Gift-groups fix.** After **Apply to the group** the bar collapses to its summary and the guest list scrolls up under the tour bar, so all six rows (Family and Extended family) sit between the bar and the caption box at 1920, 1440 and 390. Rows are one line shorter; Family is listed first.
 - **Walker.** `smoke/shots/tour617.js` (public addresses, opener, badge, hints, free-card ending, gift-groups rows, no Supabase request), `gallery617.js` (gallery at three sizes, landing hero, Share, every address), `og617.js` (every route's tags and picture), `v617-entry.ts` (unit, 77 checks). `SIGNED_IN=1` walks the signed-in ending.
 - **Guest-list filter (not a tour step).** The host's card page has filter chips (`components/guest-filter.tsx`, logic in `lib/guest-filter.ts`, ?show= in the address). The walkthrough's host card page shows the guest list only before replies, and later steps change person (guest, host, guest), so a step about filtering would break the "Your path" thread. It can become a short refresher later; the walkthrough's card page would need the same chips (`screens/card-page.tsx`).
+
+## v6.19: recorded narration and chime
+
+- Voice: Azure **Ava Dragon HD** (`en-US-Ava:DragonHDLatestNeural`) at a relaxed pace (`<prosody rate="-6%">`).
+  `scripts/tour-ssml.mjs` builds the SSML: "Yule R.S.V.P." becomes `<phoneme alphabet="ipa" ph="juːl">Yule</phoneme> <say-as interpret-as="characters">RSVP</say-as>`,
+  keeping the sentence period only when it ends a sentence.
+- Recordings are named by a hash of `AUDIO_TAG` (`"ava-hd-1:"`, in `lib/tour/audio.ts` and `scripts/tour-ssml.mjs`) plus the line. Change the tag to make every line again.
+- `npm run tour:audio` makes them, writes `lib/tour/audio-manifest.json` and removes recordings no longer used.
+- The sparkle chime (`public/tour/sparkle-chime.mp3`) is outside `public/tour/audio/` so that clean-up never touches it.

@@ -17,6 +17,9 @@ export const TRACKS: { id: TrackId; label: string }[] = [
 ];
 
 const KEY = "yt-music";
+/** v6.19: the brand sparkle is a real recording (a warm music box and golden chord, 3.8 s). It lives outside public/tour/audio/ so the narration generator never prunes it. */
+export const SPARKLE_CHIME_SRC = "/tour/sparkle-chime.mp3";
+const CHIME_VOLUME = 0.6;
 const BASE = 0.11;
 const DUCK = 0.035;
 const LIFT = 0.2;
@@ -56,6 +59,8 @@ export class TourMusic {
   private nextAt = 0;
   private beat = 0;
   private ducked = false;
+  private chime: HTMLAudioElement | null = null;
+  private chimeToken = 0;
   private lifted = 0;
   track: TrackId = "off";
 
@@ -71,7 +76,10 @@ export class TourMusic {
     } catch {
       /* private mode */
     }
-    if (track === "off") return this.silence();
+    if (track === "off") {
+      this.stopChime();
+      return this.silence();
+    }
     if (!this.ctx) {
       const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!AC) return;
@@ -105,13 +113,61 @@ export class TourMusic {
   }
 
   /**
-   * v6.13 the brand sparkle: a short rising chime (about 1.6 s), generated here and played on
-   * this music bus, so the music switch (and the tour's Sound off) silence it too. The player
-   * calls it only when no line is being spoken.
+   * v6.19 the brand sparkle: plays the recorded chime (/tour/sparkle-chime.mp3). Its peak is about half a second in, so
+   * starting it at OUTRO.chimeAt lands the peak on the logo's sparkle. The music switch and the tour's Sound off silence it
+   * too, and the player calls it only when no line is being spoken. If the recording can't load or play, the old
+   * Web Audio chime (sparkleSynth) plays instead.
    */
   sparkle(muted = false) {
+    if (this.track === "off" || muted) return;
+    this.stopChime(true);
+    const token = ++this.chimeToken;
+    const fallback = () => {
+      if (token !== this.chimeToken) return; // stopped or replaced meanwhile (or already handled): stay quiet
+      this.chimeToken++;
+      this.chime = null;
+      this.sparkleSynth();
+    };
+    try {
+      const el = new Audio(SPARKLE_CHIME_SRC);
+      el.volume = CHIME_VOLUME;
+      el.preload = "auto";
+      this.chime = el;
+      el.addEventListener("error", fallback, { once: true });
+      const started = el.play();
+      if (started && typeof started.catch === "function") started.catch(fallback);
+    } catch {
+      fallback();
+    }
+  }
+
+  /** Stops the recorded chime (with a very short fade, so it never clicks). Safe to call at any time. */
+  stopChime(immediate = false) {
+    this.chimeToken++;
+    const el = this.chime;
+    this.chime = null;
+    if (!el) return;
+    const finish = () => {
+      el.pause();
+      el.removeAttribute("src");
+    };
+    if (immediate || el.paused) return finish();
+    const v0 = el.volume;
+    let n = 0;
+    const id = window.setInterval(() => {
+      n++;
+      el.volume = Math.max(0, v0 * (1 - n / 6));
+      if (n >= 6) {
+        window.clearInterval(id);
+        finish();
+      }
+    }, 20);
+  }
+
+  /** The v6.13 Web Audio chime: the fallback when the recording can't be played. */
+  private sparkleSynth() {
     const ctx = this.ctx;
-    if (!ctx || this.track === "off" || muted) return;
+    if (!ctx || this.track === "off") return;
     void ctx.resume();
     const bus = ctx.createGain();
     bus.gain.value = 0.9;
@@ -153,6 +209,7 @@ export class TourMusic {
   }
 
   stop() {
+    this.stopChime(true);
     this.silence();
     if (this.timer !== null) window.clearInterval(this.timer);
     this.timer = null;
