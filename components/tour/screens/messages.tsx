@@ -7,7 +7,8 @@ import { Icon } from "@/components/icons";
 import type { ScreenProps } from "@/components/tour/screens/screen-props";
 import { TOUR_SHARE_URL } from "@/components/tour/screens/gift-panel";
 import { shortDay } from "@/lib/gift-v2";
-import { shareDescription, shareFormats, shareHint, shareWhen } from "@/lib/share-link";
+import { shareDescription, shareHint, shareTitle, shareWays, shareWhen } from "@/lib/share-link";
+import { TOUR_HOST_LAST } from "@/components/tour/screens/v620";
 import { chosenGuests, featuredGuest, shortName } from "@/lib/tour/helpers";
 import type { TourData } from "@/lib/tour/types";
 import { tourGroupText } from "@/components/tour/screens/v611";
@@ -38,7 +39,7 @@ function LinkPreview({
           design={data.design}
           className="absolute inset-y-0 right-0 h-full w-[46%]"
         />
-        <span className="absolute inset-y-0 left-0 flex w-[58%] flex-col justify-center bg-gradient-to-r from-cream via-cream to-cream/0 px-3.5">
+        <span className={"absolute left-0 flex w-[58%] flex-col justify-center bg-gradient-to-r from-cream via-cream to-cream/0 px-3.5 " + (hint ? "top-0 bottom-[27px]" : "inset-y-0")}>
           <span className="text-[9px] font-semibold tracking-[0.2em] text-berry uppercase">
             You&apos;re invited
           </span>
@@ -48,16 +49,19 @@ function LinkPreview({
           <span className="mt-1.5 inline-flex self-start rounded-full bg-pine px-2 py-0.5 text-[9px] font-bold text-cream">
             {when}
           </span>
-          {hint && (
-            <span className="mt-1.5 text-[9px] font-semibold text-pine/70" data-testid="preview-formats">
-              {shareFormats({ in_person: data.inPerson, virtual: data.virtual }, true).join(" \u00b7 ")}
-            </span>
-          )}
         </span>
+        {/* v6.20: the ways to join, big, in a band across the bottom (as on the real preview image). */}
+        {hint && (
+          <span className="absolute inset-x-0 bottom-0 flex gap-1 border-t-2 border-gold bg-pine px-2 py-1.5" data-testid="preview-formats">
+            {shareWays({ in_person: data.inPerson, virtual: data.virtual }, true).map((w) => (
+              <span key={w} className="rounded-full bg-cream px-1.5 py-0.5 text-[8.5px] font-bold whitespace-nowrap text-pine">{w}</span>
+            ))}
+          </span>
+        )}
       </span>
       <span className="block px-3 py-2 text-left">
         <span className="block text-[13px] leading-snug font-semibold text-black/85">
-          {data.hostName} invited you
+          {hint ? shareTitle(data.hostName + " " + TOUR_HOST_LAST, { in_person: data.inPerson, virtual: data.virtual }, true) : data.hostName + " invited you"}
         </span>
         <span className="mt-0.5 line-clamp-2 block text-[11px] leading-snug text-black/55">
           {hint

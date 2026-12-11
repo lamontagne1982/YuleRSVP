@@ -1203,6 +1203,59 @@ const GIFT_GROUP_STEPS: TourStep[] = [
   },
 ];
 
+/**
+ * v6.20 "Find your invitation without the link" (refresher): Aunt Linda lost the text with her link,
+ * finds her invitation from the home page by her phone number (and sees the phone line), the host sees
+ * each guest's email and phone on the guest list, and Sam sees "Parties you're invited to" when he signs in.
+ * New lines only: nothing in the existing steps changed, so every recording made for v6.19 still matches.
+ */
+const FIND_STEPS: TourStep[] = [
+  {
+    id: "find-home",
+    title: "Find your invitation",
+    screen: { id: "findInvite", side: "guest", place: "yulersvp.com", person: "Aunt Linda" },
+    transition: { kind: "page" },
+    highlight: { targets: ["find-input", "find-submit"], pointer: true, sequence: true, sequenceMs: 1800 },
+    prompt: "Tap Find my invitation.",
+    narration: "Aunt Linda can't find the text with her invitation link. That's all right. She goes to the Yule R.S.V.P. home page, where a box asks if she's been invited to a party. She types the phone number her invitation was sent to, and taps \"Find my invitation\".",
+    advanceOn: { on: "click", target: "find-submit" },
+    arrivedVia: "Aunt Linda opened yulersvp.com",
+  },
+  {
+    id: "find-result",
+    title: "Her invitation, and the phone line",
+    screen: { id: "findInvite", side: "guest", place: "yulersvp.com", person: "Aunt Linda", props: { found: true } },
+    transition: { kind: "stay" },
+    highlight: { targets: ["find-result", "find-open", "find-phone"], sequence: true, sequenceMs: 2200 },
+    prompt: "Her invitation and the phone number are right here.",
+    narration: "And there it is. She sees the name of the party, the host's full name, and the date and time. One big button opens her invitation, and just below it are the phone number to call and the seven-digit party code, so she could join by phone without the link at all.",
+    advanceOn: { on: "continue" },
+    arrivedVia: "She tapped Find my invitation",
+  },
+  {
+    id: "find-host",
+    title: "Which email or phone was it?",
+    screen: { id: "guestContacts", place: CARD },
+    transition: { kind: "person", caption: (d) => "Meanwhile, " + d.hostName + " opens the guest list…" },
+    highlight: { targets: ["gc-linda"], pointer: false },
+    prompt: "Each guest's email and phone are right under their name.",
+    narration: "If a guest isn't sure which email or phone number the invitation went to, the host can help. On the guest list, each person's email address and phone number are shown right under their name, easy to read at a glance.",
+    advanceOn: { on: "continue" },
+    arrivedVia: "You opened the guest list",
+  },
+  {
+    id: "find-account",
+    title: "Parties you're invited to",
+    screen: { id: "invitedParties", side: "guest", place: "yulersvp.com/dashboard", person: "Sam Patel" },
+    transition: { kind: "person", caption: "Later, Sam signs in to his own account…" },
+    highlight: { targets: ["invited-section", "find-phone"], sequence: true, sequenceMs: 2400 },
+    prompt: "Sam sees the parties he's invited to.",
+    narration: "Sam has a Yule R.S.V.P. account of his own. When he signs in, a section called \"Parties you're invited to\" shows every party where he's a guest, with his reply, his own invitation, and the phone details. He can open his invitation, but he never sees the host's controls or anyone else's details.",
+    advanceOn: { on: "continue", label: "Next" },
+    arrivedVia: "Sam signed in",
+  },
+];
+
 /** Refreshers. Each reuses the main story's steps and screens from a ready-made state. */
 const PARTS: TourPart[] = [
   {
@@ -1233,6 +1286,15 @@ const PARTS: TourPart[] = [
     from: "choose",
     to: "texts",
     data: (b) => ({ guestIds: b.contacts.map((c) => c.id) }),
+  },
+  {
+    id: "find-invitation",
+    title: "Find your invitation without the link",
+    kind: HYBRID,
+    intro: "Aunt Linda deleted the family group text by accident, and her invitation link went with it.",
+    steps: FIND_STEPS,
+    data: (b) => ({ ...joeReplied(b), friendId: "linda" }),
+    note: "On the home page, Invited to a party? Find your invitation. A guest types the email or phone number the invitation went to and sees only their own invitation, with Open my invitation and the phone number and party code. The host's guest list shows each guest's email and phone, and a signed-in account sees Parties you're invited to.",
   },
   {
     id: "gift-exchange",

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CardArt } from "@/components/card-art";
+import { FindInvitationPanel } from "@/components/find-invitation";
 import { Icon, type IconName } from "@/components/icons";
 import { InviteMockup } from "@/components/invite-mockup";
 import { SiteFooter } from "@/components/site-footer";
@@ -157,6 +158,11 @@ export default function LandingPage() {
                 Take a little tour
               </Link>
             </div>
+            <a href="#find" className="mt-6 inline-flex items-center gap-2 rounded-full bg-white/10 px-4 py-2 text-sm font-semibold text-cream ring-1 ring-gold/40 transition hover:bg-white/15" data-testid="hero-find">
+              <Icon name="envelope" className="h-4 w-4 text-gold-300" />
+              Invited to a party? Find your invitation
+              <Icon name="arrowRight" className="h-3.5 w-3.5" />
+            </a>
             <ul className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm text-cream/60">
               {["Free to host", "No app. No sign-up for guests.", "Drop in for a moment"].map((item) => (
                 <li key={item} className="flex items-center gap-2">
@@ -183,6 +189,9 @@ export default function LandingPage() {
           />
         </svg>
       </section>
+
+      {/* v6.20: guests get in without the link */}
+      <FindSection />
 
       {/* v6.9: the story, then why it's different */}
       <StorySection />
@@ -388,12 +397,12 @@ function DreamSection({
   return (
     <section id={id} className={`scroll-mt-10 py-20 ${tint ? "bg-parchment/60" : ""}`}>
       <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 sm:px-6 lg:grid-cols-2 lg:gap-16">
-        <div className={flip ? "lg:order-2" : ""}>
+        <div className={flip ? "min-w-0 lg:order-2" : "min-w-0"}>
           <p className="eyebrow">{eyebrow}</p>
           <h2 className="mt-3 font-display text-4xl font-semibold tracking-tight sm:text-5xl">{title}</h2>
           <p className="mt-4 text-lg leading-relaxed text-muted">{body}</p>
         </div>
-        <div className={flip ? "lg:order-1" : ""} aria-hidden="true">
+        <div className={flip ? "min-w-0 lg:order-1" : "min-w-0"} aria-hidden="true">
           {art}
         </div>
       </div>
@@ -510,6 +519,15 @@ const STORY: { icon: IconName; title: string; body: string }[] = [
   { icon: "video", title: "A laptop stays open in the room", body: "At gift time, Joe and a cousin pop in together, watch the gifts, say hello, and head back to their own party." },
   { icon: "check", title: "One person still needs to buy", body: "You see who has their gift without seeing who drew whom, and tap Send a friendly reminder." },
 ];
+
+/** v6.20: "Invited to a party?" A guest types the email or phone number the invitation went to. */
+function FindSection() {
+  return (
+    <section id="find" className="scroll-mt-10 px-4 pt-16 pb-6 sm:px-6" data-testid="home-find" aria-labelledby="find-title">
+      <FindInvitationPanel />
+    </section>
+  );
+}
 
 function StorySection() {
   return (

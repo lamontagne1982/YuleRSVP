@@ -14,6 +14,7 @@ export const metadata: Metadata = {
 const SAY: Record<string, string> = {
   "create-card": "Pick a design, add the date and address, turn on Secret Santa and choose guests.",
   invite: "Send by email, or copy one link into the family group text, then see the guest's side.",
+  "find-invitation": "A guest finds their invitation from the home page by email or phone, no link needed, and sees the phone line.",
   "gift-exchange": "A guest joins the Secret Santa, confirms an address and picks wishes with filters.",
   shop: "Unwrap who you're shopping for, filter gift ideas by price, check out and mark it bought.",
   "check-in": "See who still needs a gift, remind them once by email, or copy a message for your group text.",

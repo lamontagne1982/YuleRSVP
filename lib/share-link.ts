@@ -83,5 +83,47 @@ export function shareDescription(i: { title: string; when: string; hint: string 
   return `${i.title} · ${i.when}.${tail}`;
 }
 
+/**
+ * v6.20: the host's name for the link preview and the shared-link page: the full name the host
+ * typed (first and last, "Daniel Lamontagne"), or the short one an older database sends.
+ * Null means the page says "You're invited".
+ */
+export function shareHostName(p: { host_full?: string | null; host_short?: string | null }): string | null {
+  return (p.host_full ?? "").trim() || (p.host_short ?? "").trim() || null;
+}
+
+/** v6.20: the ways to be there, as big labels for the preview image: "In person", "By video", "By phone". */
+export function shareWays(p: { in_person?: boolean | null; virtual?: boolean | null }, phone: boolean): string[] {
+  const out: string[] = [];
+  if (p.in_person) out.push("In person");
+  if (p.virtual) out.push("By video");
+  if (p.virtual && phone) out.push("By phone");
+  return out;
+}
+
+/** v6.20: one plain sentence: "Join in person, by video, or by phone." Null when the party is in person only. */
+export function shareJoinSentence(p: { in_person?: boolean | null; virtual?: boolean | null }, phone: boolean): string | null {
+  if (!p.virtual) return null;
+  const ways = [p.in_person ? "in person" : null, "by video", phone ? "by phone" : null].filter(Boolean) as string[];
+  if (ways.length === 1) return "Join " + ways[0] + ".";
+  if (ways.length === 2) return "Join " + ways[0] + " or " + ways[1] + ".";
+  return "Join " + ways.slice(0, -1).join(", ") + ", or " + ways[ways.length - 1] + ".";
+}
+
+/**
+ * v6.20: the link preview title (the bold line under the image in Messages):
+ * "Daniel Lamontagne invited you · Join in person, by video, or by phone".
+ */
+export function shareTitle(host: string | null, p: { in_person?: boolean | null; virtual?: boolean | null }, phone: boolean): string {
+  const lead = host ? host + " invited you" : "You're invited";
+  const join = shareJoinSentence(p, phone);
+  return join ? lead + " · " + join.replace(/\.$/, "") : lead;
+}
+
+/** v6.20: the link preview description: "Christmas party · Fri, Dec 25 · 1 PM. Join in person, by video, or by phone. Tap to see your invitation and RSVP." */
+export function sharePreviewDescription(i: { title: string; when: string; join: string | null; giftSentence?: string | null }): string {
+  return [i.title + " · " + i.when + ".", i.join, i.giftSentence, "Tap to see your invitation and RSVP."].filter(Boolean).join(" ");
+}
+
 /** Cookie set when a guest arrives through the shared link (value: their invite token), so their RSVP shows as "via invite link". */
 export const VIA_COOKIE = "yr_via_link";

@@ -13,7 +13,7 @@ import { nameLaterAction, saveHostNameAction } from "@/app/account/actions";
  */
 export function HostNameForm({
   title = "What should guests call you?",
-  body = "Your name goes on every invitation and link preview, like \u201cDaniel L. invited you\u201d. Guests never see your username or email.",
+  body = "Your name goes on every invitation and link preview, like \u201cDaniel Lamontagne invited you\u201d. Guests never see your username or email.",
   compact = false,
   allowLater = false,
 }: {

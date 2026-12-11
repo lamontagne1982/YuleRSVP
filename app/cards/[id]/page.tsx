@@ -32,6 +32,7 @@ import { GuestShareLinks } from "@/components/guest-share-links";
 import { GuestTextsPanel, TextStatusChip, type GuestTextRow, type TextStatus } from "@/components/guest-texts-panel";
 import { GuestTypeSelect } from "@/components/guest-type-select";
 import { GuestFilter } from "@/components/guest-filter";
+import { GuestContact } from "@/components/guest-contact";
 import { filterCounts, matchesShow, parseShow } from "@/lib/guest-filter";
 import { GroupGiftsBar } from "@/components/group-gifts-bar";
 import { giftCounts, giftSummaryLine, giftsFor } from "@/lib/gift-caps";
@@ -855,7 +856,7 @@ async function CardDetail({ params, searchParams }: PageProps) {
       {/* v6.5: guests always see who's inviting them, so sharing waits for the host's name */}
       {hostInfo.neutral && (
         <div id="your-name" className="mt-8 scroll-mt-24">
-          <HostNameForm body="Add it once and it goes on every invitation, email and link preview, like “Daniel L. invited you”. Sending and copying links turn on right after." />
+          <HostNameForm body="Add it once and it goes on every invitation, email and link preview, like “Daniel Lamontagne invited you”. Sending and copying links turn on right after." />
         </div>
       )}
 
@@ -1040,7 +1041,7 @@ async function CardDetail({ params, searchParams }: PageProps) {
                               </span>
                             )}
                           </p>
-                          <p className="truncate text-xs text-muted">{[contact?.email, contact?.phone].filter(Boolean).join(" · ") || "No email or phone saved"}</p>
+                          <GuestContact email={contact?.email} phone={contact?.phone} textPhone={smsById.get(guest.id)?.phone_source === "guest" ? smsById.get(guest.id)?.phone : null} />
                           <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
                             <StatusBadge status={status} mode={mode} />
                             <span className="text-[11px] text-muted">

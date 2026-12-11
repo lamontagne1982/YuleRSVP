@@ -131,8 +131,15 @@ async function main() {
   if (dryRun) {
     const todo = lines.filter((l) => !exists(fileFor(AUDIO_DIR, l.text)));
     console.log("Already recorded: " + (lines.length - todo.length) + ". Still to make: " + todo.length + ".");
-    console.log("\nSample lines:");
-    for (const l of lines.slice(0, 5)) console.log("  [" + keyOf(l.text) + "] " + l.text);
+    // v6.20: when only a few lines are new, list them all (so it's easy to see nothing else will be made again).
+    if (todo.length > 0 && todo.length < lines.length && todo.length <= 40) {
+      const est = Math.ceil((todo.length * PACE_MS) / 60000);
+      console.log("\nStill to make (" + todo.length + ", about " + est + " min):");
+      for (const l of todo) console.log("  [" + keyOf(l.text) + "] " + l.text);
+    } else {
+      console.log("\nSample lines:");
+      for (const l of lines.slice(0, 5)) console.log("  [" + keyOf(l.text) + "] " + l.text);
+    }
     console.log("\nDry run: nothing was sent to Azure and nothing was written.");
     return;
   }

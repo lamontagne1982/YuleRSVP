@@ -6,7 +6,7 @@
  *
  * Formats:
  *   full  "Daniel Lamontagne"  private, addressed to one guest (invite page, email)
- *   short "Daniel L."          public or shared surfaces (link previews, live room)
+ *   short "Daniel L."          shared surfaces (the live room). v6.20: link previews use the full name
  *   first "Daniel"             friendly copy ("Ask Daniel to add me")
  */
 

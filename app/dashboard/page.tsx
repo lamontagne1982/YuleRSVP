@@ -21,6 +21,8 @@ import { resolveHostName, nameLaterActive } from "@/lib/host-name";
 import { ActivityFeed } from "@/components/activity-feed";
 import { ShareRequests } from "@/components/share-requests";
 import { loadActivity } from "@/lib/activity";
+import { InvitedParties } from "@/components/invited-parties";
+import { loadMyInvitations } from "@/lib/my-invitations-server";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -36,13 +38,15 @@ async function Dashboard({ searchParams }: { searchParams: Promise<{ notice?: st
   const { notice, tour } = await searchParams;
   const { supabase, email } = await requireUser();
 
-  const [{ data: profile }, { cards, error }, contactsRes, activity, promptRes] = await Promise.all([
+  const [{ data: profile }, { cards, error }, contactsRes, activity, promptRes, invited] = await Promise.all([
     supabase.from("profiles").select("*").maybeSingle<Profile>(),
     listCardsWithTallies(supabase),
     supabase.from("contacts").select("id", { count: "exact", head: true }),
     loadActivity(supabase, { limit: 12 }),
     // v6.12 (015): the optional full-tour prompt, until dismissed or started. Off on an older database.
     supabase.rpc("tour_prompt_state"),
+    // v6.20 (017): parties other hosts invited this account to (its confirmed email or phone).
+    loadMyInvitations(supabase),
   ]);
   const offerTour = !promptRes.error && promptRes.data === true && tour !== "1";
 
@@ -191,6 +195,8 @@ async function Dashboard({ searchParams }: { searchParams: Promise<{ notice?: st
         </section>
       )}
 
+      {cards.length === 0 && <InvitedParties items={invited.items} verified={invited.verified} email={email ?? null} />}
+
       <section className="mt-10">
         <div className="mb-4 flex items-end justify-between gap-3">
           <h2 className="font-display text-2xl font-semibold">Your cards</h2>
@@ -208,6 +214,8 @@ async function Dashboard({ searchParams }: { searchParams: Promise<{ notice?: st
           <CardList cards={cards} />
         )}
       </section>
+
+      {cards.length > 0 && <InvitedParties items={invited.items} verified={invited.verified} email={email ?? null} />}
 
       {activity.items.length > 0 && (
         <section className="surface mt-10 p-5 sm:p-6" id="activity">

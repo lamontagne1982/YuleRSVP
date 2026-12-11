@@ -319,3 +319,11 @@ A browser walk of both paths at 1920, 1440, 1280 and 390 wide lives outside the 
 - Recordings are named by a hash of `AUDIO_TAG` (`"ava-hd-1:"`, in `lib/tour/audio.ts` and `scripts/tour-ssml.mjs`) plus the line. Change the tag to make every line again.
 - `npm run tour:audio` makes them, writes `lib/tour/audio-manifest.json` and removes recordings no longer used.
 - The sparkle chime (`public/tour/sparkle-chime.mp3`) is outside `public/tour/audio/` so that clean-up never touches it.
+
+## v6.20: Find your invitation without the link
+
+- New refresher `find-invitation` (`/tour/find-invitation`, also listed on `/demo`), 4 steps, inserted before gift-exchange in the list:
+  find-home (Aunt Linda types her phone number into "Find my invitation" on the home page), find-result (her invitation, the host's full name, Open my invitation, and the phone number with the party code), find-host (the host's guest list shows each guest's email and phone under their name, with the filter chips), find-account (Sam signs in and sees "Parties you're invited to", with no host controls).
+- Screens: `components/tour/screens/v620.tsx` (findInvite, guestContacts, invitedParties). The tour's host has the surname Morgan so the full name shows.
+- Narration: 4 new lines. All 195 v6.19 lines are unchanged, so `npm run tour:audio` records only the 4 new ones. The dry run now lists the lines it still has to make.
+- The link preview in the Messages screen (the hint variant) shows the In person / By video / By phone pills and the full-name title, matching the real preview.

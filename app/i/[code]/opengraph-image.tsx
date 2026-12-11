@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
 import { categoryOf } from "@/lib/occasions";
-import { shareFormats, shareWhen, SHARE_CODE_RE } from "@/lib/share-link";
+import { shareHostName, shareWays, shareWhen, SHARE_CODE_RE } from "@/lib/share-link";
 import { dialinConfig } from "@/lib/dialin";
 import type { SharePreview } from "@/lib/share-link-server";
 import { createJobClient } from "@/lib/supabase/job";
@@ -11,8 +11,13 @@ import { loadShareGift, shareGiftRibbon } from "@/lib/share-gift";
 
 /**
  * Rich link preview for the shared invite link (iMessage, WhatsApp, Android
- * Messages). Public, no sign-in, no guest data: host short name, event, date
+ * Messages). Public, no sign-in, no guest data: the host's full name, event, date
  * and time, a festive motif in the card's occasion colors, and the domain.
+ *
+ * v6.20: guests read this at thumbnail size, and some thought "in person" was the only
+ * way to come. The ways to join (In person / By video / By phone) now sit in a full-width
+ * band of big, high-contrast pills, and the host is named in full ("Daniel Lamontagne
+ * invited you"), so it doesn't look like spam.
  */
 export const alt = "Party invitation on YuleRSVP";
 export const size = { width: 1200, height: 630 };
@@ -151,51 +156,118 @@ async function loadFonts(): Promise<OgFont[]> {
   return out;
 }
 
+/** Small line icons for the pills (satori draws inline SVG). */
+function WayIcon({ way, color }: { way: string; color: string }) {
+  const common = { width: 40, height: 40, viewBox: "0 0 24 24", fill: "none", stroke: color, strokeWidth: 2.4, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
+  if (way === "By video") {
+    return (
+      <svg {...common}>
+        <rect x="2.5" y="6" width="13" height="12" rx="2.5" />
+        <path d="M15.5 10.5 L21.5 7 V17 L15.5 13.5 Z" />
+      </svg>
+    );
+  }
+  if (way === "By phone") {
+    return (
+      <svg {...common}>
+        <path d="M5 3.5h3.5l1.8 4.6-2.4 1.5a11.5 11.5 0 0 0 6.5 6.5l1.5-2.4 4.6 1.8V19a2 2 0 0 1-2 2A17.5 17.5 0 0 1 3 5.5a2 2 0 0 1 2-2Z" />
+      </svg>
+    );
+  }
+  return (
+    <svg {...common}>
+      <path d="M3.5 11 L12 4 L20.5 11" />
+      <path d="M6 9.5 V20 H18 V9.5" />
+      <path d="M10 20 V14.5 H14 V20" />
+    </svg>
+  );
+}
+
+/** Font size so the host's name stays on one line in the right panel (about 800px wide). */
+function nameSize(name: string): number {
+  const n = name.length;
+  if (n <= 16) return 74;
+  if (n <= 20) return 64;
+  if (n <= 24) return 56;
+  if (n <= 30) return 46;
+  return 40;
+}
+
+function clip(s: string, max: number): string {
+  return s.length > max ? s.slice(0, max - 1).trimEnd() + "\u2026" : s;
+}
+
 export default async function Image({ params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
   const [p, fonts, gift] = await Promise.all([preview(code), loadFonts(), loadShareGift(code)]);
 
   const on = p?.enabled === true ? p : null;
   const cat = categoryOf(on?.category);
-  const headline = on ? (on.host_short ? `${on.host_short} invited you` : "You're invited") : "You're invited";
-  const event = on ? on.title : "A party on YuleRSVP";
+  const host = on ? shareHostName(on) : null;
+  const name = host ? clip(host, 36) : null;
+  const event = clip(on ? on.title : "A party on YuleRSVP", 44);
   const when = on ? shareWhen(on.party_date, on.party_time) : null;
   const ribbon = on && gift ? shareGiftRibbon(gift, giftName(on.category)) : null;
-  // v6.16: how people can be there ("In person · Video · Phone"). No address, nothing per guest.
-  const formats = on?.virtual ? shareFormats(on, dialinConfig() !== null).join(" \u00b7 ") : null;
+  // v6.20: the ways to be there, big. Phone only when dial-in is on. No address, nothing per guest.
+  const ways = on ? shareWays(on, dialinConfig() !== null) : [];
+  const several = ways.length > 1;
+  const pillFont = ways.length >= 3 ? 46 : 52;
 
   return new ImageResponse(
     (
-      <div style={{ width: "100%", height: "100%", display: "flex", background: CREAM, fontFamily: "Inter" }}>
-        <div style={{ width: 430, height: "100%", display: "flex", alignItems: "center", justifyContent: "center", background: PINE, position: "relative" }}>
-          <div style={{ position: "absolute", top: 24, left: 24, right: 24, bottom: 24, border: `2px solid ${GOLD}`, borderRadius: 28, opacity: 0.55, display: "flex" }} />
-          <Motif category={cat.id} accent={cat.theme.accent} />
+      <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", background: CREAM, fontFamily: "Inter" }}>
+        {/* Top: motif + who invited you to what, and when */}
+        <div style={{ display: "flex", height: 404 }}>
+          <div style={{ width: 320, height: "100%", display: "flex", alignItems: "center", justifyContent: "center", background: PINE, position: "relative" }}>
+            <div style={{ position: "absolute", top: 22, left: 22, right: 22, bottom: 22, border: "2px solid " + GOLD, borderRadius: 26, opacity: 0.55, display: "flex" }} />
+            <div style={{ display: "flex", transform: "scale(0.78)" }}>
+              <Motif category={cat.id} accent={cat.theme.accent} />
+            </div>
+          </div>
+          <div style={{ flex: 1, display: "flex", flexDirection: "column", padding: "40px 52px 30px 52px", color: PINE }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+              <div style={{ display: "flex", fontSize: 24, fontWeight: 700, letterSpacing: 4, color: cat.theme.accent, textTransform: "uppercase" }}>
+                {cat.eyebrow}
+              </div>
+              <div style={{ display: "flex", alignItems: "center", fontSize: 22, fontWeight: 500, color: "#4a5748" }}>
+                <div style={{ display: "flex", width: 12, height: 12, borderRadius: 6, background: GOLD, marginRight: 10 }} />
+                yulersvp.com
+              </div>
+            </div>
+            {name ? (
+              <div style={{ display: "flex", flexDirection: "column", marginTop: 16 }}>
+                <div style={{ display: "flex", fontFamily: "Fraunces", fontSize: nameSize(name), lineHeight: 1.04 }}>{name}</div>
+                <div style={{ display: "flex", marginTop: 6, fontSize: 38, fontWeight: 500, color: "#2d5c45" }}>invited you to</div>
+              </div>
+            ) : (
+              <div style={{ display: "flex", marginTop: 16, fontFamily: "Fraunces", fontSize: 74, lineHeight: 1.04 }}>You&apos;re invited</div>
+            )}
+            <div style={{ display: "flex", marginTop: 10, fontSize: event.length > 30 ? 34 : 40, fontWeight: 700, color: PINE }}>{event}</div>
+            {(when || ribbon) && (
+              <div style={{ display: "flex", alignItems: "center", marginTop: "auto" }}>
+                {when && <div style={{ display: "flex", background: PINE, color: CREAM, borderRadius: 999, padding: "10px 24px", fontSize: 28, fontWeight: 700 }}>{when}</div>}
+                {ribbon && <div style={{ display: "flex", marginLeft: 14, background: GOLD, color: PINE, borderRadius: 999, padding: "10px 22px", fontSize: 24, fontWeight: 700 }}>{clip(ribbon, 30)}</div>}
+              </div>
+            )}
+          </div>
         </div>
-        <div style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "center", padding: "56px 64px", color: PINE }}>
-          <div style={{ display: "flex", fontSize: 24, fontWeight: 700, letterSpacing: 4, color: cat.theme.accent, textTransform: "uppercase" }}>
-            {cat.eyebrow}
+        {/* Bottom: how you can be there, big enough to read as a thumbnail */}
+        <div style={{ display: "flex", flex: 1, flexDirection: "column", justifyContent: "center", background: PINE, borderTop: "6px solid " + GOLD, padding: "0 52px" }}>
+          <div style={{ display: "flex", fontSize: 24, fontWeight: 700, letterSpacing: 5, color: GOLD, textTransform: "uppercase" }}>
+            {several ? "Join any way you like" : ways.length === 1 ? "How to join" : "Tap to see your invitation"}
           </div>
-          <div style={{ display: "flex", marginTop: 18, fontFamily: "Fraunces", fontSize: headline.length > 22 ? 62 : 74, lineHeight: 1.05 }}>{headline}</div>
-          <div style={{ display: "flex", marginTop: 22, fontSize: 36, fontWeight: 500, color: "#2d5c45" }}>
-            {event.length > 48 ? `${event.slice(0, 46)}…` : event}
-          </div>
-          {when && (
-            <div style={{ display: "flex", alignItems: "center", marginTop: 26 }}>
-              <div style={{ display: "flex", background: PINE, color: CREAM, borderRadius: 999, padding: "12px 26px", fontSize: 28, fontWeight: 700 }}>{when}</div>
+          {ways.length > 0 ? (
+            <div style={{ display: "flex", marginTop: 16, alignItems: "center" }}>
+              {ways.map((w, k) => (
+                <div key={w} style={{ display: "flex", alignItems: "center", marginLeft: k === 0 ? 0 : 20, background: CREAM, color: PINE, borderRadius: 999, padding: "14px 30px 14px 24px", fontSize: pillFont, fontWeight: 700 }}>
+                  <WayIcon way={w} color={PINE} />
+                  <div style={{ display: "flex", marginLeft: 14 }}>{w}</div>
+                </div>
+              ))}
             </div>
+          ) : (
+            <div style={{ display: "flex", marginTop: 12, fontSize: 40, fontWeight: 700, color: CREAM }}>and reply in one tap</div>
           )}
-          {formats && (
-            <div style={{ display: "flex", marginTop: 18, fontSize: 26, fontWeight: 500, color: "#2d5c45" }}>{formats}</div>
-          )}
-          {ribbon && (
-            <div style={{ display: "flex", alignItems: "center", marginTop: 16 }}>
-              <div style={{ display: "flex", background: GOLD, color: PINE, borderRadius: 999, padding: "10px 24px", fontSize: 26, fontWeight: 700 }}>{ribbon}</div>
-            </div>
-          )}
-          <div style={{ display: "flex", marginTop: "auto", paddingTop: 30, alignItems: "center", fontSize: 24, color: "#4a5748" }}>
-            <div style={{ display: "flex", width: 14, height: 14, borderRadius: 7, background: GOLD, marginRight: 12 }} />
-            yulersvp.com
-          </div>
         </div>
       </div>
     ),

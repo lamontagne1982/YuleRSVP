@@ -5,7 +5,7 @@ import { after } from "next/server";
 import { Suspense } from "react";
 import { Logo } from "@/components/logo";
 import { categoryOf } from "@/lib/occasions";
-import { hostFirst, hostLabel, isPreviewBot, SHARE_CODE_RE, shareDescription, shareHint, shareWhen } from "@/lib/share-link";
+import { hostFirst, hostLabel, isPreviewBot, SHARE_CODE_RE, shareHostName, shareJoinSentence, sharePreviewDescription, shareTitle, shareWhen } from "@/lib/share-link";
 import { dialinConfig } from "@/lib/dialin";
 import { shareOrigin, visitorHash, type SharePreview } from "@/lib/share-link-server";
 import { createJobClient } from "@/lib/supabase/job";
@@ -41,13 +41,15 @@ export async function generateMetadata({ params }: { params: Promise<{ code: str
   if (!p || !p.enabled) {
     return { ...base, title: "Invitation", openGraph: { title: "You're invited", siteName: "YuleRSVP", type: "website" } };
   }
-  const host = p.host_short;
-  const title = host ? `${host} invited you` : "You're invited";
-  // v6.16: a type-neutral hint about video and phone (never the address). Phone only when dial-in is on.
-  const description = shareDescription({
+  // v6.20: the host's full name, and the ways to join right in the title (Messages shows the
+  // title, not the description, under the image). Phone only when dial-in is on. Never the address.
+  const host = shareHostName(p);
+  const phone = dialinConfig() !== null;
+  const title = shareTitle(host, p, phone);
+  const description = sharePreviewDescription({
     title: p.title,
     when: shareWhen(p.party_date, p.party_time),
-    hint: shareHint(p, dialinConfig() !== null),
+    join: shareJoinSentence(p, phone),
     giftSentence: gift ? shareGiftSentence(gift, giftName(p.category)) : null,
   });
   return {
@@ -106,7 +108,9 @@ async function SharedLink({ params }: { params: Promise<{ code: string }> }) {
   }
 
   const cat = categoryOf(p.category);
-  const host = hostLabel(p.host_short);
+  const hostName = shareHostName(p);
+  const host = hostLabel(hostName);
+  const join = shareJoinSentence(p, dialinConfig() !== null);
   return (
     <Shell>
       <p className="text-xs font-semibold tracking-[0.2em] uppercase" style={{ color: cat.theme.accent }}>
@@ -120,7 +124,12 @@ async function SharedLink({ params }: { params: Promise<{ code: string }> }) {
           {shareGiftSentence(gift, giftName(p.category))}
         </p>
       )}
-      <ConfirmForm code={code} host={host} hostFirst={hostFirst(p.host_short)} />
+      {join && (
+        <p className="mt-2 inline-flex self-start items-center gap-2 rounded-full bg-pine px-3.5 py-1.5 text-sm font-semibold text-cream" data-testid="share-join-ways">
+          {join}
+        </p>
+      )}
+      <ConfirmForm code={code} host={host} hostFirst={hostFirst(hostName)} />
     </Shell>
   );
 }

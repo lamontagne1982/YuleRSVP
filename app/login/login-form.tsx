@@ -259,7 +259,7 @@ export function LoginForm() {
                 />
               </label>
             </div>
-            <p className="-mt-2 text-xs text-muted">Shown on your invitations, like &ldquo;Daniel L. invited you&rdquo;.</p>
+            <p className="-mt-2 text-xs text-muted">Shown on your invitations, like &ldquo;Daniel Lamontagne invited you&rdquo;.</p>
             <UsernameField value={username} onChange={setUsername} onStateChange={setUsernameState} />
             <label className="field-label">
               Email

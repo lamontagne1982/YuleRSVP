@@ -51,6 +51,7 @@ const ROWS: Row[] = [
   { slug: "create-card", part: "create-card", title: "Make your party card", line: "Pick a design, add the date and address, and watch your invitation come together.", art: "card" },
   { slug: "guest-groups", part: "guest-groups", title: "Sort your guests into groups", line: "Family, friends and neighbors in tidy groups, and how to delete one safely.", art: "groups" },
   { slug: "invite", part: "invite", title: "Send your invitations", line: "Email them, or drop one link in the family group text, then see what your guest sees.", art: "envelope" },
+  { slug: "find-invitation", part: "find-invitation", title: "Find your invitation without the link", line: "Lost the text? Type your email or phone on the home page and your invitation, and the number to call, are right there.", art: "envelope" },
   { slug: "moment-times", part: "moment-times", title: "Set times for each part of the party", line: "Dinner, gifts and games each get their own time, so guests can drop in for what they can make.", art: "clock" },
   { slug: "gift-groups", part: "gift-groups", title: "Choose who joins what", line: "Decide which groups join the gift exchange and which just drop in, and see how each invitation reads.", art: "venn" },
   { slug: "gift-exchange", part: "gift-exchange", title: "Join the gift exchange", line: "A guest says yes to Secret Santa, confirms an address and picks a few wishes.", art: "gifts" },
