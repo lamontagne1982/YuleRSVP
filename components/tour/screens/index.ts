@@ -11,6 +11,7 @@ import { NewCardScreen } from "@/components/tour/screens/new-card";
 import { ShareConfirmScreen } from "@/components/tour/screens/share-confirm";
 import { GroupsScreen } from "@/components/tour/screens/v615";
 import { AmazonResultsScreen, DropInInviteScreen, GiftGroupsScreen, GrabBagScreen, MomentPicksScreen, MomentTimesScreen } from "@/components/tour/screens/v616";
+import { GiftIdeasScreen, OnlineHostScreen } from "@/components/tour/screens/v621";
 import type { ScreenProps } from "@/components/tour/screens/screen-props";
 import { FindInviteScreen, GuestContactsScreen, InvitedPartiesScreen } from "@/components/tour/screens/v620";
 import { JoinWaysScreen, PartyMailScreen, PartyTextScreen, PhoneDialScreen, RecipeSiteScreen } from "@/components/tour/screens/v613";
@@ -55,6 +56,8 @@ export const SCREENS: Record<string, ComponentType<ScreenProps>> = {
   findInvite: FindInviteScreen,
   guestContacts: GuestContactsScreen,
   invitedParties: InvitedPartiesScreen,
+  onlineHost: OnlineHostScreen,
+  giftIdeas: GiftIdeasScreen,
 };
 
 /**

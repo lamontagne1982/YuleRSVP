@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { TourBackLink } from "@/components/tour/back-link";
 import { LogoMark } from "@/components/logo";
 import { ShareDemoButton, WALKTHROUGH } from "@/components/tour/share-demo";
 
@@ -134,6 +135,7 @@ export function BrandCard({ mode, onDone, onReplay, onChime, onChimeStop, signed
               Make your free card
             </Link>
           )}
+          <TourBackLink className="btn btn-outline-light" />
         </div>
       )}
       {outro && share && (

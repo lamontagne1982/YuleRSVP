@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Icon } from "@/components/icons";
 import { Logo } from "@/components/logo";
+import { TourBackLink } from "@/components/tour/back-link";
+
 import { Snowfall } from "@/components/snowfall";
 import { DemoScene } from "@/lib/tour/og-art";
 import { DEMOS, demoMinutes, previewOrigin } from "@/lib/tour/public-demos";
@@ -26,7 +28,8 @@ const TINTS = ["#1f4a37", "#3a2a2a", "#27415a", "#4a3a1c", "#2d4a3a"];
 
 export default function ToursPage() {
   const full = DEMOS.find((d) => d.slug === "full");
-  const rest = DEMOS.filter((d) => d.slug !== "full");
+  const fulls = DEMOS.filter((d) => d.full && d.slug !== "full");
+  const rest = DEMOS.filter((d) => !d.full);
   return (
     <div className="relative min-h-screen overflow-hidden bg-pine-950 text-cream">
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(45,92,69,0.55),transparent_60%),radial-gradient(ellipse_at_bottom_right,rgba(122,31,31,0.3),transparent_55%)]" />
@@ -35,9 +38,12 @@ export default function ToursPage() {
         <Link href="/" aria-label="YuleRSVP home">
           <Logo tone="light" size="md" />
         </Link>
-        <Link href="/login?mode=signup" className="btn btn-sm btn-gold">
-          Make your free card
-        </Link>
+        <div className="flex items-center gap-2">
+          <TourBackLink />
+          <Link href="/login?mode=signup" className="btn btn-sm btn-gold">
+            Make your free card
+          </Link>
+        </div>
       </header>
       <main className="relative mx-auto max-w-6xl px-4 pt-8 pb-20 sm:px-6 sm:pt-14">
         <p className="eyebrow text-gold-300">Little walkthroughs</p>
@@ -49,36 +55,54 @@ export default function ToursPage() {
           needed.
         </p>
 
-        {full && (
-          <Link
-            href={"/tour/" + full.slug}
-            className="group mt-10 grid overflow-hidden rounded-3xl bg-cream text-pine shadow-lift ring-1 ring-gold/40 transition hover:-translate-y-0.5 sm:grid-cols-[minmax(0,2fr)_3fr]"
-            data-testid="demo-card"
-            data-demo={full.slug}
-          >
-            <div className="flex items-center justify-center bg-pine px-6 py-6">
-              <DemoScene art={full.art} size={220} />
-            </div>
-            <div className="flex flex-col justify-center gap-2 p-6 sm:p-9">
-              <span className="text-xs font-semibold tracking-[0.18em] text-berry uppercase">The whole thing · {demoMinutes(full)}</span>
-              <span className="font-display text-3xl leading-tight font-semibold sm:text-4xl">{full.title}</span>
-              <span className="text-base leading-relaxed text-muted sm:text-lg">{full.line}</span>
-              <span className="mt-3 inline-flex items-center gap-2 text-sm font-semibold text-berry">
-                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-pine text-gold-300">
-                  <Icon name="play" className="h-4 w-4" />
+        <div className="mt-10 grid gap-6 lg:grid-cols-2" data-testid="full-tours">
+          {fulls.map((f) => (
+            <Link
+              key={f.slug}
+              href={"/tour/" + f.slug}
+              className="group flex flex-col overflow-hidden rounded-3xl bg-cream text-pine shadow-lift ring-1 ring-gold/40 transition hover:-translate-y-0.5"
+              data-testid="demo-card"
+              data-demo={f.slug}
+            >
+              <div className="flex items-center justify-center bg-pine px-6 py-6">
+                <DemoScene art={f.art} size={180} />
+              </div>
+              <div className="flex flex-1 flex-col gap-2 p-6 sm:p-8">
+                <span className="text-xs font-semibold tracking-[0.18em] text-berry uppercase">Full tour · {demoMinutes(f)}</span>
+                <span className="font-display text-3xl leading-tight font-semibold">{f.title}</span>
+                <span className="text-base leading-relaxed text-muted">{f.line}</span>
+                <span className="mt-auto inline-flex items-center gap-2 pt-3 text-sm font-semibold text-berry">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-full bg-pine text-gold-300">
+                    <Icon name="play" className="h-4 w-4" />
+                  </span>
+                  Start the full tour
+                  <Icon name="arrowRight" className="h-4 w-4 transition group-hover:translate-x-0.5" />
                 </span>
-                Start the full tour
-                <Icon name="arrowRight" className="h-4 w-4 transition group-hover:translate-x-0.5" />
-              </span>
-            </div>
-          </Link>
+              </div>
+            </Link>
+          ))}
+        </div>
+        {full && (
+          <p className="mt-4 text-sm text-cream/65">
+            Not sure which?{" "}
+            <Link href={"/tour/" + full.slug} className="font-semibold text-gold-300 underline-offset-2 hover:underline" data-testid="tour-full-choice">
+              Start the tour and choose your kind of party
+            </Link>
+          </p>
         )}
 
         <section id="refreshers" className="mt-14 scroll-mt-6" data-testid="refreshers">
           <h2 className="font-display text-2xl font-semibold sm:text-3xl">Or just show me how to…</h2>
           <p className="mt-1 text-sm text-cream/65">Short ones, about a minute each. Each starts right where that part begins.</p>
-          <ul className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {rest.map((d, i) => (
+          {([
+            ["both", "For both kinds of party"],
+            ["gathering", "For a Gathering"],
+            ["online", "For an Online Party"],
+          ] as const).map(([g, heading]) => (
+            <div key={g} className="mt-8" data-testid={"demo-group-" + g}>
+              <h3 className="font-display text-xl font-semibold text-gold-300">{heading}</h3>
+              <ul className="mt-4 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {rest.filter((d) => (d.group ?? "both") === g).map((d, i) => (
               <li key={d.slug}>
                 <Link
                   href={"/tour/" + d.slug}
@@ -102,7 +126,9 @@ export default function ToursPage() {
                 </Link>
               </li>
             ))}
-          </ul>
+                        </ul>
+            </div>
+          ))}
         </section>
 
         <section className="mt-16 rounded-3xl bg-white/[0.06] p-7 text-center ring-1 ring-white/10 sm:p-10">

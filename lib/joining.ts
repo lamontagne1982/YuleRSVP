@@ -59,3 +59,30 @@ export function joinKeyOf(types: InviteType[], typeId: string | null | undefined
   const t = types.find((x) => x.id === typeId) ?? types.find((x) => x.is_default && !x.retired_at);
   return t?.system_key ?? null;
 }
+
+/**
+ * v6.21: on a Gathering the video and phone add-on isn't a separate "virtual" party, it simply lets
+ * people drop in on the real party. So guests whose stored choice is "Online only" or "Drop in"
+ * are shown as "Drop in by video or phone", and "In person, online as backup" becomes
+ * "In person, and can drop in". Stored values don't change, so old data stays compatible.
+ */
+export const GATHERING_JOIN_LABEL: Record<JoinKey, string> = {
+  in_person: "In person",
+  online: "Drop in by video or phone",
+  either: "In person, and can drop in",
+  drop_in: "Drop in by video or phone",
+};
+
+export const GATHERING_JOIN_HINT: Record<JoinKey, string> = {
+  in_person: "Comes to the party. Sees the address. Can join the grab bag and Secret Santa.",
+  online: "Drops in on the party by video or phone to say hi. Never sees the address.",
+  either: "Plans to come in person and sees the address. Can drop in by video or phone if plans change.",
+  drop_in: "Drops in on the party by video or phone, even for a few minutes. Never sees the address. No gifts, no grab bag, no Secret Santa.",
+};
+
+export function joinLabelFor(key: JoinKey, gathering: boolean): string {
+  return gathering ? GATHERING_JOIN_LABEL[key] : JOIN_LABEL[key];
+}
+export function joinHintFor(key: JoinKey, gathering: boolean): string {
+  return gathering ? GATHERING_JOIN_HINT[key] : JOIN_HINT[key];
+}

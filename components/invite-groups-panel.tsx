@@ -12,11 +12,13 @@ export function InviteGroupsPanel({
   types,
   guests,
   offers,
+  santaWord = "Secret Santa",
 }: {
   cardId: string;
   types: InviteType[];
   guests: GuestLite[];
   offers: CardOffers;
+  santaWord?: string;
 }) {
   if (types.length === 0) return null;
   const defaultId = types.find((t) => t.is_default)?.id ?? types[0].id;
@@ -32,7 +34,7 @@ export function InviteGroupsPanel({
       declined: count("declined"),
       pending: count("pending"),
       mismatch: mine.filter((g) => g.mismatch).length,
-      badges: typeBadges(t, offers),
+      badges: typeBadges(t, offers, santaWord),
       warning: typeWarning(t, offers),
     };
   });
@@ -69,7 +71,7 @@ export function InviteGroupsPanel({
               <tr key={r.t.id} className="align-top">
                 <td className="py-3 pr-3">
                   <p className="font-semibold text-pine">
-                    {r.t.name}
+                    {santaWord === "Secret Santa" ? r.t.name : r.t.name.replace(/Secret Santa/g, "gift exchange")}
                     {r.t.is_default && <span className="ml-2 text-[11px] font-normal text-muted">default</span>}
                   </p>
                   <p className="mt-1 flex flex-wrap gap-1">

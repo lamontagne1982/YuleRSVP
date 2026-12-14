@@ -10,6 +10,7 @@ import { HighlightLayer } from "@/components/tour/highlight-layer";
 import { SCREEN_BG, SCREENS } from "@/components/tour/screens";
 import { useNarrator } from "@/components/tour/use-narrator";
 import { BrandCard } from "@/components/tour/brand";
+import { TourBackLink } from "@/components/tour/back-link";
 import { ShareDemoButton, WALKTHROUGH } from "@/components/tour/share-demo";
 import { useSignedIn } from "@/components/tour/use-signed-in";
 import { savedTrack, TourMusic, TRACKS, type TrackId } from "@/components/tour/music";
@@ -72,7 +73,7 @@ function reduceMotion() {
  * scrolls, taps or explores. Only Back, Skip ahead, Start over, the sound switch and
  * the next step's line stop it.
  */
-export function TourPlayer({ slug, part: partId = null, demoSlug, demoTitle }: { slug: string; part?: string | null; demoSlug?: string; demoTitle?: string }) {
+export function TourPlayer({ slug, part: partId = null, demoSlug, demoTitle, preset }: { slug: string; part?: string | null; demoSlug?: string; demoTitle?: string; /** v6.21: a full tour for one kind of party skips the opening question. */ preset?: Partial<TourData> }) {
   const found = tourBySlug(slug);
   if (!found) throw new Error(`Unknown tour: ${slug}`);
   const tour = found;
@@ -238,7 +239,7 @@ export function TourPlayer({ slug, part: partId = null, demoSlug, demoTitle }: {
     // v6.11: every run opens with a scene-setter (the tour's or the refresher's intro).
     const opening = introPending.current && direction === "fwd" && target === firstActive();
     if (opening) introPending.current = false;
-    const introCaption = opening && d ? resolve(part ? part.intro : (tour.intro ?? ""), d) : "";
+    const introCaption = opening && d ? (preset?.partyKind === "online" && !part ? d.hostName + " is planning an Online Party, a cookie night where everyone is together on screen." : resolve(part ? part.intro : (tour.intro ?? ""), d)) : "";
     const kind =
       introCaption ? "person" : direction === "fwd" && s && d ? (s.transition?.kind ?? "page") : "page";
     const quick = reduceMotion();
@@ -256,7 +257,7 @@ export function TourPlayer({ slug, part: partId = null, demoSlug, demoTitle }: {
         stage: "cover",
         caption: introCaption || (s.transition?.kind === "person" ? resolve(s.transition.caption, d) : ""),
         who,
-        kicker: introCaption ? (part ? part.kind : tour.kind) : undefined,
+        kicker: introCaption ? (part ? part.kind : preset?.partyKind === "online" ? "An Online Party, everyone together on screen" : preset?.partyKind === "gathering" ? "A Gathering, in person, with drop-in by video or phone" : tour.kind) : undefined,
       });
       const cover = quick ? 150 : 550;
       const hold = quick ? 1500 : 2100;
@@ -356,7 +357,8 @@ export function TourPlayer({ slug, part: partId = null, demoSlug, demoTitle }: {
 
   function freshData(): TourData {
     const base = tour.initialData(new Date());
-    return part ? { ...base, ...part.data(base) } : base;
+    const d = part ? { ...base, ...part.data(base) } : base;
+    return preset ? { ...d, ...preset } : d;
   }
 
   function firstActive(): number {
@@ -495,13 +497,16 @@ export function TourPlayer({ slug, part: partId = null, demoSlug, demoTitle }: {
           <Link href="/" aria-label="YuleRSVP home">
             <LogoMark className="h-9 w-9" />
           </Link>
-          <Link href="/tour" className="btn btn-sm btn-ghost-light">
-            All tours
-          </Link>
+          <div className="flex items-center gap-2">
+            <TourBackLink />
+            <Link href="/tour" className="btn btn-sm btn-ghost-light">
+              All tours
+            </Link>
+          </div>
         </header>
         <Intro
-          title={part ? "Just show me how to " + part.title.charAt(0).toLowerCase() + part.title.slice(1) : tour.title}
-          summary={part ? "This refresher shows " + part.kind.charAt(0).toLowerCase() + part.kind.slice(1) + ". " + (part.steps ? part.steps.length : steps.length) + " short steps." : tour.summary}
+          title={part ? "Just show me how to " + part.title.charAt(0).toLowerCase() + part.title.slice(1) : preset && demoTitle ? demoTitle : tour.title}
+          summary={part ? "This refresher shows " + part.kind.charAt(0).toLowerCase() + part.kind.slice(1) + ". " + (part.steps ? part.steps.length : steps.length) + " short steps." : preset?.partyKind === "online" ? "Everyone together on screen. Make the card, copy the join link, get ready with recipes, gift shopping and breakout rooms, and see who is joining. Nothing is sent." : preset?.partyKind === "gathering" ? "An in-person party, start to finish. Make the card, invite everyone, follow the replies, mark someone as coming, use the guest list filters, and see family drop in by video or phone. Nothing is sent." : tour.summary}
           length={part ? "About a minute" : tour.length}
           onStart={start}
           share={share}
@@ -997,6 +1002,7 @@ function TourBar({
             {muted ? "Sound off" : "Sound on"}
           </span>
         </button>
+        <TourBackLink className="btn btn-sm btn-outline-light ml-1 whitespace-normal px-2 py-0.5 text-center text-[11px] leading-tight max-w-[5.6rem] sm:max-w-none sm:whitespace-nowrap sm:px-2.5 sm:text-xs" />
       </div>
       </div>
       <p className="yt-badge" data-testid="walkthrough-badge">

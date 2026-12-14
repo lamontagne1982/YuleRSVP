@@ -91,10 +91,10 @@ export function MomentsHostPanel({
     <section id="moments" className="surface scroll-mt-24 p-5 sm:p-6" data-testid="moments-host">
       <h2 className="flex items-center gap-2 font-display text-xl font-semibold">
         <Icon name="video" className="h-5 w-5 text-frost" />
-        Moments people can drop in for
+        Drop-in times
       </h2>
       <p className="mt-1 text-sm text-muted">
-        Guests who can&apos;t stay for the whole party pick one or two of these on their invitation and pop into the video room with the same link.
+        Guests who can&apos;t be there in person pick a short time during the party to drop in by video or phone and say hi.
         Add a time so they know when to come: &ldquo;About&rdquo; reads as &ldquo;about 4:00 PM&rdquo;, &ldquo;At&rdquo; as an exact time.
         {party?.timezone ? " Times are in " + timeZoneCity(party.timezone) + " time." : ""}
       </p>

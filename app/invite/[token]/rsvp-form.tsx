@@ -46,6 +46,7 @@ export function RsvpForm({
   inPerson,
   virtual,
   partyInPerson = inPerson,
+  dropIn = false,
   replyBy = null,
   closed = false,
 }: {
@@ -63,10 +64,15 @@ export function RsvpForm({
   virtual: boolean;
   /** The party itself has an in-person gathering (even if this guest's invitation doesn't). */
   partyInPerson?: boolean;
+  /** v6.21: on a Gathering the video choice is "drop in by video or phone". */
+  dropIn?: boolean;
 }) {
   const router = useRouter();
   // Online-only gathering: the "virtual" choice simply means "I'll be there".
-  const virtualChoice: Choice = inPerson
+  const DROP: Choice = { ...VIRTUAL, label: "Drop in by video or phone", hint: "Say hi for a few minutes, from wherever you are" };
+  const virtualChoice: Choice = dropIn && (inPerson || partyInPerson)
+    ? DROP
+    : inPerson
     ? VIRTUAL
     : partyInPerson
       ? { ...VIRTUAL, label: "I'll join online", hint: "On the video call" }

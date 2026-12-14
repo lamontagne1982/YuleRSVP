@@ -11,7 +11,7 @@ import { dialinFor } from "@/lib/dialin";
 import { momentsFor, type CardExtras } from "@/lib/moments";
 import { isUuid } from "@/lib/validation";
 
-export const metadata: Metadata = { title: "Virtual gathering" };
+export const metadata: Metadata = { title: "Party room" };
 
 type PageProps = { params: Promise<{ id: string }> };
 
@@ -40,8 +40,8 @@ async function HostLive({ params }: PageProps) {
     return (
       <LiveUnavailable
         title={card.title}
-        heading="No virtual gathering yet"
-        message="Turn on “Add a virtual gathering” in this card's settings so family who can't travel can join by video."
+        heading={(card as Card & { party_kind?: string | null }).party_kind === "online" ? "The party room is off" : "Drop in by video or phone is off"}
+        message={(card as Card & { party_kind?: string | null }).party_kind === "online" ? "Turn on the party room in this card's settings so everyone can join." : "Turn on “Drop in by video or phone” in this card's settings so family who can't be there can drop in to say hi."}
         backHref={`/cards/${card.id}/edit`}
         backLabel="Open card settings"
       />
@@ -76,7 +76,7 @@ async function HostLive({ params }: PageProps) {
       cardId={card.id}
       displayName="You"
       title={card.title}
-      subtitle={`Virtual guests can join ${opensText}; you can open the room any time.`}
+      subtitle={`${(card as Card & { party_kind?: string | null }).party_kind === "online" ? "Guests" : "Guests dropping in"} can join ${opensText}; you can open the room any time.`}
       notice={<MomentsNotice moments={moments} counts={counts} phone={dialinFor(extras?.dialin_code)} host zone={timeZoneCity(card.timezone) + " time"} />}
       moments={moments.map((m) => ({ key: m.key, label: m.label }))}
       schedule={moments}

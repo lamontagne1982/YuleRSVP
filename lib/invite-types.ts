@@ -134,7 +134,7 @@ export function effective(t: Pick<InviteTypeDraft, "can_attend_in_person" | "can
 }
 
 /** Short badges for a type, e.g. ["In person", "Virtual backup", "Grab bag"]. */
-export function typeBadges(t: Parameters<typeof effective>[0], card: CardOffers): string[] {
+export function typeBadges(t: Parameters<typeof effective>[0], card: CardOffers, santaWord = "Secret Santa"): string[] {
   const e = effective(t, card);
   const out: string[] = [];
   if (e.in_person) out.push("In person");
@@ -142,7 +142,7 @@ export function typeBadges(t: Parameters<typeof effective>[0], card: CardOffers)
   if (!e.in_person && !e.sees_address && card.in_person) out.push("No address");
   if (e.sees_address && !e.in_person) out.push("Sees address");
   if (e.grab_bag) out.push("Grab bag");
-  if (e.secret_santa) out.push("Secret Santa");
+  if (e.secret_santa) out.push(santaWord);
   return out;
 }
 

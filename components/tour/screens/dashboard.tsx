@@ -90,7 +90,7 @@ export function DashboardScreen({ data, act, props }: ScreenProps) {
       tone: "bg-pine-600 text-cream",
     },
     {
-      label: "Joining virtually",
+      label: "By video or phone",
       value: overall.virtual,
       icon: "video",
       tone: "bg-frost text-cream",
@@ -307,7 +307,7 @@ export function DashboardScreen({ data, act, props }: ScreenProps) {
                       </span>
                       <span>
                         {overall.virtual > 0
-                          ? `${overall.in_person} in person · ${overall.virtual} virtual`
+                          ? `${overall.in_person} in person · ${overall.virtual} by video or phone`
                           : `${overall.accepted} coming`}{" "}
                         · {DESIGN_LABELS[data.design] ?? data.design}
                       </span>

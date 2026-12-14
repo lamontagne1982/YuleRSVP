@@ -53,6 +53,7 @@ export function PartyCountdown({
   tone = "dark",
   hostName,
   bare = false,
+  roomWord,
 }: {
   startsAt: number;
   endsAt: number;
@@ -63,6 +64,8 @@ export function PartyCountdown({
   hostName?: string | null;
   /** No panel of its own (for placing inside another dark block). */
   bare?: boolean;
+  /** v6.21: wording for the room line (Gatherings say drop-in room). */
+  roomWord?: string;
 }) {
   const now = useNow();
 
@@ -132,7 +135,7 @@ export function PartyCountdown({
           {joinButton || (
             <p className={`mt-3 flex items-center justify-center gap-1.5 text-xs ${dark ? "text-cream/60" : "text-muted"}`}>
               <Icon name="video" className="h-3.5 w-3.5" />
-              The virtual room opens {opensPhrase(opensMinutes)}
+              {roomWord ?? "The virtual room opens"} {opensPhrase(opensMinutes)}
             </p>
           )}
         </div>

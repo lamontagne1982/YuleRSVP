@@ -10,7 +10,7 @@ const STYLES: Record<Attendance, { pill: string; dot: string }> = {
 };
 
 /** A reply as one pill: In person · Virtual · Maybe · Can't make it · Awaiting reply. */
-export function StatusBadge({ status, mode }: { status: RsvpStatus; mode?: AttendMode | null }) {
+export function StatusBadge({ status, mode, virtualLabel }: { status: RsvpStatus; mode?: AttendMode | null; /** v6.21: "Dropping in" on a Gathering. */ virtualLabel?: string }) {
   const attendance = attendanceFrom(status, mode);
   const style = STYLES[attendance];
   return (
@@ -18,7 +18,7 @@ export function StatusBadge({ status, mode }: { status: RsvpStatus; mode?: Atten
       className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap ring-1 ring-inset ${style.pill}`}
     >
       <span className={`h-1.5 w-1.5 rounded-full ${style.dot}`} />
-      {ATTENDANCE_LABELS[attendance]}
+      {attendance === "virtual" && virtualLabel ? virtualLabel : ATTENDANCE_LABELS[attendance]}
     </span>
   );
 }

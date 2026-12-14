@@ -27,7 +27,10 @@ export function VirtualGathering({
   opensMinutes,
   timeZone,
   hostName,
+  dropIn = false,
 }: {
+  /** v6.21: on a Gathering this is "Drop in by video or phone", not a separate virtual party. */
+  dropIn?: boolean;
   liveHref: string;
   checkHref: string;
   startsAt: number;
@@ -55,7 +58,7 @@ export function VirtualGathering({
         <div className="min-w-0">
           <p className="text-[11px] font-semibold tracking-[0.24em] text-gold-300 uppercase">Your seat</p>
           <h3 id="vg-title" className="mt-0.5 font-display text-2xl leading-tight font-semibold">
-            The virtual gathering
+            {dropIn ? "Drop in by video or phone" : "The party room"}
           </h3>
           <p className="mt-1 text-sm text-cream/70">
             {ended

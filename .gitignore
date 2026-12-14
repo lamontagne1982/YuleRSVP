@@ -45,3 +45,6 @@ next-env.d.ts
 .env*.local
 node_modules/
 .next/
+
+# v6.21: the local voice sample is never committed
+tour-audio-sample/

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { convertJoining, undoJoining } from "@/app/cards/[id]/gift-actions";
 import { ActionForm } from "@/components/action-form";
 import { Icon } from "@/components/icons";
-import { JOIN_HINT, JOIN_KEYS, JOIN_LABEL } from "@/lib/joining";
+import { JOIN_KEYS, joinHintFor, joinLabelFor } from "@/lib/joining";
 import type { InviteType, JoinKey, RsvpStatus } from "@/lib/types";
 
 type GuestLite = { invite_type_id: string | null; status: RsvpStatus };
@@ -16,12 +16,15 @@ export function JoiningPanel({
   types,
   guests,
   undoSince,
+  gathering,
 }: {
   cardId: string;
   types: InviteType[];
   guests: GuestLite[];
   /** Set when this card was switched from custom groups and can still be undone. */
   undoSince: string | null;
+  /** v6.21: a Gathering calls the video choice "Drop in by video or phone". */
+  gathering?: boolean;
 }) {
   const defaultId = types.find((t) => t.is_default)?.id ?? types[0]?.id;
   const keyOf = new Map(types.map((t) => [t.id, t.system_key as JoinKey]));
@@ -49,17 +52,17 @@ export function JoiningPanel({
         </Link>
       </div>
       <p className="mt-1 text-sm text-muted">
-        Each guest has one choice. Change it next to their name in the guest list. Guests marked Online only or Drop in never see the address. Drop in, no pressure means no gifts at all; Online only can still do Secret Santa from afar.
+        Each guest has one choice. Change it next to their name in the guest list. Guests who drop in by video or phone never see the address. Drop in, no pressure means no gifts at all; Online only can still do Secret Santa from afar.
       </p>
       <ul className="mt-4 divide-y divide-line/40 rounded-2xl ring-1 ring-line/60">
         {rows.map((r) => (
           <li key={r.key} className="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
             <div className="min-w-0">
               <p className="font-semibold text-pine">
-                {JOIN_LABEL[r.key]}
+                {joinLabelFor(r.key, gathering ?? true)}
                 {r.isDefault && <span className="ml-2 text-xs font-normal text-muted">(new guests start here)</span>}
               </p>
-              <p className="text-xs text-muted">{JOIN_HINT[r.key]}</p>
+              <p className="text-xs text-muted">{joinHintFor(r.key, gathering ?? true)}</p>
               {r.note && <p className="mt-1 text-sm whitespace-pre-wrap text-pine/80">&ldquo;{r.note}&rdquo;</p>}
             </div>
             <p className="text-right text-sm">

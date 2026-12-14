@@ -73,6 +73,13 @@ export async function createCard(_prev: CardFormState, formData: FormData): Prom
     const { error: morningError } = await supabase.from("cards").update({ party_morning_email: values.party_morning_email === true }).eq("id", card.id);
     if (morningError) console.error("createCard party_morning_email", morningError);
   }
+  // v6.21 (018): which kind of party. Saved separately so a database before 018 still creates the card.
+  {
+    const picked = String(formData.get("party_kind") ?? "");
+    const kind = picked === "online" || picked === "gathering" ? picked : checked.row.in_person === false ? "online" : "gathering";
+    const { error: kindError } = await supabase.from("cards").update({ party_kind: kind }).eq("id", card.id);
+    if (kindError) console.error("createCard party_kind", kindError.message);
+  }
   // v6.16 (016): the optional welcome line, saved separately so an older database still creates the card.
   if (values.welcome_v616 === "1" && values.welcome_on === true) {
     const { error: welcomeError } = await supabase.from("cards").update({ welcome_on: true, welcome_text: cleanWelcomeText(values.welcome_text) }).eq("id", card.id);

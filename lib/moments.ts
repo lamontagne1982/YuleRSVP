@@ -12,7 +12,7 @@ export const PRESET_MOMENTS: { key: string; label: string; hint: string }[] = [
   { key: "toast", label: "The toast", hint: "Raise a glass with everyone" },
   { key: "gifts", label: "Gift exchange", hint: "Watch the gifts get opened" },
   { key: "kids", label: "Time with the kids", hint: "Say hi to the little ones" },
-  { key: "hi", label: "Just to say hi", hint: "Pop in for a few minutes" },
+  { key: "hi", label: "Just to say hi", hint: "Drop in for a few minutes" },
 ];
 export const MAX_PICKS = 2;
 export const MAX_CUSTOM = 3;

@@ -1,20 +1,22 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { Logo } from "@/components/logo";
+import { SiteMenu } from "@/components/site-menu";
 import { createClient } from "@/lib/supabase/server";
 
 function GuestActions() {
   return (
     <>
       <Link href="/tour" className="btn btn-sm btn-ghost-light hidden sm:inline-flex" data-testid="nav-tour">
-        Take a little tour
+        Take the tour
       </Link>
-      <Link href="/login" className="btn btn-sm btn-ghost-light">
+      <Link href="/login" className="btn btn-sm btn-ghost-light hidden sm:inline-flex" data-testid="nav-signin">
         Sign in
       </Link>
-      <Link href="/login?mode=signup" className="btn btn-sm btn-gold">
-        Start free
+      <Link href="/login?mode=signup" className="btn btn-sm btn-gold shadow-[0_0_0_3px_rgba(227,201,118,0.35)]" data-testid="nav-get-started">
+        Get started free
       </Link>
+      <SiteMenu />
     </>
   );
 }

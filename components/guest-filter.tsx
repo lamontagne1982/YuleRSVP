@@ -5,16 +5,42 @@ import { usePathname } from "next/navigation";
 import { GUEST_FILTER_LABELS, type GuestFilterCounts, type GuestShow } from "@/lib/guest-filter";
 
 /**
- * Chips above the guest list: In person (8) · By video or phone (3) · Can't make it (2) · Haven't answered (4) · Everyone.
- * Each is a plain link to ?show=..., so the view can be shared, bookmarked and reloaded. They wrap on a phone.
+ * Chips above the guest list. Each is a plain link to ?show=..., so the view can be shared,
+ * bookmarked and reloaded. They wrap on a phone.
+ * v6.21: "Coming in person", "Joining online", "Can't make it", "Haven't answered", then the
+ * grab bag, Secret Santa, bringing-something and texts chips when the party uses them, and Everyone.
  */
-export function GuestFilter({ counts, active, shown }: { counts: GuestFilterCounts; active: GuestShow; shown: number }) {
+export function GuestFilter({
+  counts,
+  active,
+  shown,
+  chips,
+  virtualLabel,
+  santaLabel,
+}: {
+  counts: GuestFilterCounts;
+  active: GuestShow;
+  shown: number;
+  /** v6.21: which optional chips this party shows. Missing: the v6.17 set. */
+  chips?: { grab?: boolean; santa?: boolean; texts?: boolean; bringing?: boolean; online?: boolean; inPerson?: boolean };
+  /** v6.21: "Dropping in" on a Gathering instead of "Joining online". */
+  virtualLabel?: string;
+  /** v6.21: "In the gift exchange" when the occasion is not Christmas. */
+  santaLabel?: string;
+}) {
   const pathname = usePathname();
-  const order: GuestShow[] = ["in_person", "virtual", "declined", "pending"];
+  const order: GuestShow[] = [];
+  if (!chips || chips.inPerson !== false) order.push("in_person");
+  if (!chips || chips.online !== false) order.push("virtual");
+  order.push("declined", "pending");
   if (counts.maybe > 0) order.push("maybe");
+  if (chips?.grab) order.push("grab");
+  if (chips?.santa) order.push("santa");
+  if (chips?.bringing) order.push("bringing");
+  if (chips?.texts) order.push("texts", "notexts");
   order.push("all");
   return (
-    <nav aria-label="Show guests" data-testid="guest-filter" data-active={active} className="mt-4">
+    <nav aria-label="Show guests" data-testid="guest-filter" data-active={active} className="mt-3">
       <ul className="flex flex-wrap gap-2 max-sm:gap-1.5">
         {order.map((key) => {
           const on = key === active;
@@ -38,7 +64,7 @@ export function GuestFilter({ counts, active, shown }: { counts: GuestFilterCoun
                       : "bg-cream-50 text-pine ring-line hover:bg-parchment")
                 }
               >
-                {GUEST_FILTER_LABELS[key]}
+                {key === "virtual" && virtualLabel ? virtualLabel : key === "santa" && santaLabel ? santaLabel : GUEST_FILTER_LABELS[key]}
                 {key !== "all" && (
                   <span className={"text-xs font-bold " + (on ? "text-cream-50/80" : "text-muted")}>{n}</span>
                 )}
@@ -49,7 +75,7 @@ export function GuestFilter({ counts, active, shown }: { counts: GuestFilterCoun
       </ul>
       {active !== "all" && (
         <p className="mt-2 text-xs text-muted" aria-live="polite" data-testid="guest-filter-note">
-          Showing {shown} of {counts.all} {counts.all === 1 ? "guest" : "guests"}.
+          Showing {shown} of {counts.all} {counts.all === 1 ? "guest" : "guests"}: {(active === "virtual" && virtualLabel ? virtualLabel : active === "santa" && santaLabel ? santaLabel : GUEST_FILTER_LABELS[active]).toLowerCase()}.
         </p>
       )}
     </nav>

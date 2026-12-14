@@ -50,7 +50,7 @@ export function GroupGiftsBar({
         </p>
       </div>
       <p className="mt-1 text-sm text-muted">
-        Put a whole group in the gift exchange, or on Drop in, no pressure (video or phone, no address, no gifts). You can still change one guest at a time below.
+        Put a whole group in the gift exchange, or set them to drop in by video or phone (no address, no gifts). You can still change one guest at a time below.
       </p>
       {groups.length > 0 ? (
         <form

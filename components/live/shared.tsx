@@ -72,7 +72,7 @@ export function LiveTopBar({ title, right, subtitle }: { title: string; right?: 
       </span>
       <div className="min-w-0 flex-1">
         <p className="truncate font-display text-[17px] leading-tight font-semibold text-cream">{title}</p>
-        <p className="text-[11px] tracking-[0.2em] text-gold-300/80 uppercase">{subtitle ?? "Virtual gathering"}</p>
+        <p className="text-[11px] tracking-[0.2em] text-gold-300/80 uppercase">{subtitle ?? "Party room"}</p>
       </div>
       {right}
     </header>

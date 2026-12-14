@@ -19,12 +19,14 @@ export function AmazonPicksPanel({
   tag,
   images,
   secretSanta,
+  santaWord = "Secret Santa",
 }: {
   cardId: string;
   picks: HostPick[];
   tag: string | null;
   images: boolean;
   secretSanta: boolean;
+  santaWord?: string;
 }) {
   const [link, setLink] = useState("");
   const [title, setTitle] = useState("");
@@ -56,7 +58,7 @@ export function AmazonPicksPanel({
         with a <strong className="font-semibold text-pine">View on Amazon</strong> button
         {secretSanta ? (
           <>
-            , and guests can tap <strong className="font-semibold text-pine">Add to my list</strong> to put one on their Secret Santa wish list
+            , and guests can tap <strong className="font-semibold text-pine">Add to my list</strong> to put one on their {santaWord === "Secret Santa" ? "Secret Santa" : "gift exchange"} wish list
           </>
         ) : null}
         . Paste any Amazon product link.

@@ -43,7 +43,7 @@ const CARD = "yulersvp.com/cards/christmas-party";
  * real Santa globe are all shown. Steps after a time jump say how you got there.
  */
 const INVITE_PATH = (d: TourData) => (d.path === "link" ? "Group-chat link" : "Email");
-const JOE_PATH = (d: TourData) => (d.joeOnline ? "Joe joins online" : "Joe comes in person");
+const JOE_PATH = (d: TourData) => (d.joeOnline ? (d.partyKind !== "online" ? "Joe drops in by video or phone" : "Joe joins online") : "Joe comes in person");
 const JOIN_PATH = (d: TourData) => (d.joinWay === "phone" ? "By phone" : d.joinWay === "text" ? "Text link" : "Email link");
 /** v6.13: we watch the party on Joe's screen only when he joined with a link (on the phone, there's no screen). */
 const joeScreen = (d: TourData) => d.joeOnline && d.joinWay !== "phone";
@@ -52,7 +52,7 @@ const joeScreen = (d: TourData) => d.joeOnline && d.joinWay !== "phone";
 const guestView = (via: "email" | "link"): TourStep => ({
   id: "guest-view-" + via,
   title: "What your guest sees",
-  when: (d: TourData) => (via === "link" ? d.path === "link" : d.path !== "link"),
+  when: (d: TourData) => d.partyKind !== "online" && (via === "link" ? d.path === "link" : d.path !== "link"),
   screen: INVITE,
   transition:
     via === "link"
@@ -72,6 +72,24 @@ const guestView = (via: "email" | "link"): TourStep => ({
 });
 
 const STEPS: TourStep[] = [
+  /* v6.21: the tour opens by asking what kind of party this is. */
+  {
+    id: "party-kind",
+    when: (d) => !d.partyKind,
+    chapter: "Make the card",
+    title: "What kind of party are you planning?",
+    screen: { id: "home", place: "yulersvp.com" },
+    prompt: "What kind of party are you planning?",
+    narration: "Welcome to Yule R.S.V.P. What kind of party are you planning? A Gathering is a party where people come together in person, and family who can't be there can drop in by video or phone. An Online Party brings everyone together on screen.",
+    advanceOn: {
+      on: "choice",
+      options: [
+        { label: "A Gathering", detail: "An in-person party. Family who can't be there drop in by video or phone.", icon: "pin", set: { partyKind: "gathering" } },
+        { label: "An Online Party", detail: "Everyone together on screen, with breakout rooms, shared recipes and a gift exchange.", icon: "video", set: { partyKind: "online", inPerson: false, address: "", title: "Online cookie night" } },
+      ],
+    },
+    arrivedVia: "You opened the tour",
+  },
   /* ---------------- Make the card ---------------- */
   {
     id: "start",
@@ -136,7 +154,7 @@ const STEPS: TourStep[] = [
       sequenceMs: 1700,
     },
     prompt: "Change anything you like, then click Next.",
-    narration: "Next, add a greeting, the date, and the address. Then choose how your guests will join. They can be there in person, and family who live far away can join by video call. The last thing is the reply-by date. It starts out as the day of the party, and after that date, replies and the gift exchange are closed.",
+    narration: (d: TourData) => "Next, add a greeting, the date, and the address. Then choose how your guests will join. " + (d.partyKind === "online" ? "In an Online Party, everyone joins on screen." : "They can be there in person, and family who live far away can drop in by video or phone.") + " The last thing is the reply-by date. It starts out as the day of the party, and after that date, replies and the gift exchange are closed.",
     advanceOn: { on: "continue", label: "Next" },
     arrivedVia: (d) => "You picked the " + designLabel(d.design),
   },
@@ -178,6 +196,7 @@ const STEPS: TourStep[] = [
   /* ---------------- Invite (fork 1: email or group chat) ---------------- */
   {
     id: "choose",
+    when: (d) => d.partyKind !== "online",
     chapter: "Invite",
     title: "Two ways to invite",
     screen: { id: "cardPage", place: CARD, props: { variant: "created" } },
@@ -200,7 +219,7 @@ const STEPS: TourStep[] = [
   {
     id: "send",
     title: "Send the invitations",
-    when: (d) => d.path === "email",
+    when: (d) => d.partyKind !== "online" && ((d) => d.path === "email")(d),
     screen: { id: "cardPage", place: CARD, props: { variant: "created", confirmOpen: true } },
     transition: { kind: "stay" },
     highlight: { targets: ["confirm-send"], pointer: true },
@@ -213,8 +232,8 @@ const STEPS: TourStep[] = [
   },
   {
     id: "guest-email",
-    title: "Uncle Joe's inbox",
-    when: (d) => d.path === "email",
+    title: "Your guest's inbox",
+    when: (d) => d.partyKind !== "online" && ((d) => d.path === "email")(d),
     screen: { id: "mail", side: "guest", place: "mail" },
     transition: { kind: "person", caption: (d) => "Meanwhile, " + guest(d) + " checks " + their(d) + " email…" },
     highlight: { targets: ["mail-new"], pointer: true },
@@ -234,7 +253,7 @@ const STEPS: TourStep[] = [
   {
     id: "copy-link",
     title: "Copy the invite link",
-    when: (d) => d.path !== "email" && !d.linkCopied,
+    when: (d) => d.partyKind !== "online" && ((d) => d.path !== "email" && !d.linkCopied)(d),
     screen: { id: "cardPage", place: CARD, props: { variant: "created" } },
     transition: { kind: "stay" },
     highlight: { targets: ["copy-link"], pointer: true },
@@ -246,7 +265,7 @@ const STEPS: TourStep[] = [
   {
     id: "host-chat",
     title: "Paste it in the group chat",
-    when: (d) => d.path !== "email",
+    when: (d) => d.partyKind !== "online" && ((d) => d.path !== "email")(d),
     screen: { id: "messages", place: "Messages", props: { as: "host" } },
     transition: { kind: "window", title: (d) => "Messages · " + d.chatName },
     highlight: { targets: ["chat-input"], pointer: true },
@@ -263,8 +282,8 @@ const STEPS: TourStep[] = [
   },
   {
     id: "friend-chat",
-    title: "Uncle Joe taps the link",
-    when: (d) => d.path !== "email",
+    title: "Your guest taps the link",
+    when: (d) => d.partyKind !== "online" && ((d) => d.path !== "email")(d),
     screen: { id: "messages", side: "guest", place: "Messages", props: { as: "friend" } },
     transition: { kind: "person", caption: (d) => "Meanwhile, " + guest(d) + " sees it in the " + d.chatName.toLowerCase() + " group text…" },
     highlight: { targets: ["open-link"], pointer: true },
@@ -277,7 +296,7 @@ const STEPS: TourStep[] = [
   {
     id: "share-confirm",
     title: "One quick check",
-    when: (d) => d.path !== "email",
+    when: (d) => d.partyKind !== "online" && ((d) => d.path !== "email")(d),
     screen: { id: "shareConfirm", side: "guest", place: "yulersvp.com/i/Hx7Kq2Pm" },
     transition: { kind: "window", title: (d) => d.hostName + " invited you" },
     highlight: { targets: ["share-value", "share-continue"], sequence: true, sequenceMs: 1400 },
@@ -294,26 +313,28 @@ const STEPS: TourStep[] = [
   guestView("link"),
   {
     id: "joe-reply",
-    title: "How is Uncle Joe coming?",
+    when: (d) => d.partyKind !== "online",
+    title: "Your guest replies",
     screen: INVITE,
     transition: { kind: "stay" },
     highlight: { targets: ["rsvp-choices"] },
-    prompt: "Fork 2 of 2: how is Uncle Joe coming? Your pick sends his reply.",
+    prompt: "Fork 2 of 2: pick a reply for your guest.",
     narration: (d) => {
       const p = guestPronouns(d);
-      return `Now ${guest(d)} replies. ${p.He} can join in person, join on the video call, or let you know ${p.he} can't make it. Choose how ${p.he}'d like to join.`;
+      return `Now ${guest(d)} replies. ${p.He} can be there in person, drop in by video or phone, or let you know ${p.he} can't make it. Pick the reply ${guest(d)} would send.`;
     },
     advanceOn: {
       on: "choice",
       options: [
-        { label: "Uncle Joe joins online", detail: "He's far away. Later you'll see the video party from his side.", icon: "video", set: { reply: "virtual", joeOnline: true } },
-        { label: "Uncle Joe comes in person", detail: "He's at the party. Later you'll see it from the living room.", icon: "users", set: { reply: "in_person", joeOnline: false } },
+        { label: "Aunt Linda drops in by video or phone", detail: "She's far away. Later you'll see her drop in to say hi.", icon: "video", set: { reply: "virtual", joeOnline: true } },
+        { label: "Aunt Linda is there in person", detail: "She's at the party. Later you'll see it from the living room.", icon: "users", set: { reply: "in_person", joeOnline: false } },
       ],
     },
     arrivedVia: (d) => guest(d) + " opened " + their(d) + " invitation",
   },
   {
     id: "texts",
+    when: (d) => d.partyKind !== "online",
     title: "Texts, if he wants them",
     screen: { ...INVITE, props: { optIn: true } },
     transition: { kind: "stay" },
@@ -329,7 +350,7 @@ const STEPS: TourStep[] = [
       { after: { on: "click", target: "sms-join" }, highlight: { targets: ["sms-optin"] }, prompt: "Texts are on. Reply STOP any time." },
     ],
     advanceOn: { on: "event", target: "sms-opted-in" },
-    arrivedVia: (d) => (d.joeOnline ? guest(d) + " replied: joining online" : guest(d) + " replied: coming in person"),
+    arrivedVia: (d) => (d.joeOnline ? guest(d) + " replied: dropping in by video or phone" : guest(d) + " replied: coming in person"),
   },
 
   /* ---------------- Secret Santa ---------------- */
@@ -337,14 +358,14 @@ const STEPS: TourStep[] = [
     id: "gift-join",
     chapter: "Secret Santa",
     title: "Join the gift exchange",
-    when: (d) => d.secretSanta,
+    when: (d) => d.partyKind !== "online" && ((d) => d.secretSanta)(d),
     screen: { id: "joeGift", side: "guest", place: "yulersvp.com/invite/…", props: { mode: "join" } },
     transition: { kind: "stay" },
     highlight: { targets: ["gift-join"], pointer: true },
     prompt: "Tap Join the gift exchange.",
     narration: (d) => {
       const p = guestPronouns(d);
-      return `Whether ${p.hes} joining online or in person, the next part is the same. ${guest(d)} joins the Secret Santa with one tap. ${p.He} ${p.be} the third to join, so now everyone can see who they're shopping for.`;
+      return `Whether ${p.hes} dropping in by video or phone or coming in person, the next part is the same. ${guest(d)} joins the Secret Santa with one tap. ${p.He} ${p.be} the third to join, so now everyone can see who they're shopping for.`;
     },
     advanceOn: { on: "event", target: "gift-joined" },
     pathLabel: (d) => JOE_PATH(d) + " (rejoins here)",
@@ -353,7 +374,7 @@ const STEPS: TourStep[] = [
   {
     id: "address",
     title: "Confirm the address",
-    when: (d) => d.secretSanta,
+    when: (d) => d.partyKind !== "online" && ((d) => d.secretSanta)(d),
     screen: { id: "joeGift", side: "guest", place: "yulersvp.com/invite/…", props: { mode: "join" } },
     transition: { kind: "stay" },
     highlight: { targets: ["[data-testid=address-card]", "[data-testid=address-yes]"], sequence: true, sequenceMs: 1800 },
@@ -368,7 +389,7 @@ const STEPS: TourStep[] = [
   {
     id: "wish",
     title: "Three wishes",
-    when: (d) => d.secretSanta,
+    when: (d) => d.partyKind !== "online" && ((d) => d.secretSanta)(d),
     screen: { id: "joeGift", side: "guest", place: "yulersvp.com/invite/…", props: { mode: "wish" } },
     transition: { kind: "stay" },
     highlight: { targets: ["catalog-filters", "catalog-more", "catalog-list", "wish-summary"], sequence: true, sequenceMs: 1800 },
@@ -386,7 +407,7 @@ const STEPS: TourStep[] = [
     id: "reveal",
     chapter: "Shopping",
     title: "Who am I shopping for?",
-    when: (d) => d.secretSanta,
+    when: (d) => d.partyKind !== "online" && ((d) => d.secretSanta)(d),
     screen: { id: "shop", side: "guest", place: "yulersvp.com/invite/…" },
     transition: { kind: "person", caption: (d) => "Two days later, " + guest(d) + " opens " + their(d) + " invitation again…" },
     highlight: { targets: ["unwrap"], pointer: true },
@@ -401,7 +422,7 @@ const STEPS: TourStep[] = [
   {
     id: "shop-list",
     title: "Their list, and more ideas",
-    when: (d) => d.secretSanta,
+    when: (d) => d.partyKind !== "online" && ((d) => d.secretSanta)(d),
     screen: { id: "shop", side: "guest", place: "yulersvp.com/invite/…" },
     transition: { kind: "stay" },
     highlight: { targets: ["[data-testid=shop-list]", "gift-catalog"], sequence: true, sequenceMs: 2200 },
@@ -413,7 +434,7 @@ const STEPS: TourStep[] = [
   {
     id: "store",
     title: "Checkout (an example store)",
-    when: (d) => d.secretSanta,
+    when: (d) => d.partyKind !== "online" && ((d) => d.secretSanta)(d),
     screen: { id: "store", side: "guest", place: "example-store.test/checkout" },
     transition: { kind: "window", title: "Example store · checkout" },
     highlight: { targets: ["store-label", "[data-testid=copy-full_name]", "store-fields"], sequence: true, sequenceMs: 1800 },
@@ -429,7 +450,7 @@ const STEPS: TourStep[] = [
   {
     id: "bought",
     title: "Shopping done",
-    when: (d) => d.secretSanta,
+    when: (d) => d.partyKind !== "online" && ((d) => d.secretSanta)(d),
     screen: { id: "shop", side: "guest", place: "yulersvp.com/invite/…", props: { back: true } },
     transition: { kind: "window", title: "YuleRSVP · Your invitation" },
     highlight: { targets: ["[data-testid=bought-gift]"], pointer: true },
@@ -442,12 +463,66 @@ const STEPS: TourStep[] = [
     arrivedVia: (d) => guest(d) + " placed the order and came back",
   },
 
+  /* v6.21: back on the Gathering's card page, the host sees replies, marks someone as coming, and uses the guest list filters. */
+  {
+    id: "host-replies",
+    chapter: "Replies",
+    title: "See who is coming",
+    when: (d) => d.partyKind !== "online",
+    screen: { id: "cardPage", place: CARD, props: { variant: "replies", tools: true } },
+    transition: { kind: "person", caption: (d: TourData) => "A few days later, " + d.hostName + " opens the card again…" },
+    highlight: { targets: ["replies-summary"] },
+    prompt: "Read the replies. Click Next.",
+    narration: "A few days later, the card page shows the replies in one sentence. Each number shows just those guests, so you can see who is coming in person, who is dropping in, and who hasn't answered yet.",
+    advanceOn: { on: "continue", label: "Next" },
+    arrivedVia: "The replies came in",
+  },
+  {
+    id: "mark-coming",
+    title: "Mark as coming",
+    when: (d) => d.partyKind !== "online",
+    screen: { id: "cardPage", place: CARD, props: { variant: "replies", tools: true } },
+    transition: { kind: "stay" },
+    highlight: { targets: ["mark-pending"], pointer: true },
+    prompt: "Click Mark as coming, then pick In person.",
+    narration: "If a guest tells you in person, by phone or by text, you don't have to wait for a reply. Click Mark as coming on their row, and pick In person or Dropping in by video or phone.",
+    beats: [
+      { after: { on: "click", target: "mark-pending" }, highlight: { targets: ["mark-choice-in_person"], pointer: true }, prompt: "Pick In person." },
+    ],
+    advanceOn: { on: "click", target: "mark-choice-in_person" },
+    arrivedVia: "You looked at the replies",
+  },
+  {
+    id: "guest-filters",
+    title: "Find guests with the filters",
+    when: (d) => d.partyKind !== "online",
+    screen: { id: "cardPage", place: CARD, props: { variant: "replies", tools: true } },
+    transition: { kind: "stay" },
+    highlight: { targets: ["guest-chip-in_person"], pointer: true },
+    prompt: "Click Coming in person.",
+    narration: "Above the guest list, you can search by name, or tap a filter to see just the guests you want, like everyone coming in person. Tap Everyone to see the whole list again.",
+    advanceOn: { on: "click", target: "guest-chip-in_person" },
+    arrivedVia: "You marked a guest as coming",
+  },
+  {
+    id: "bring-what",
+    title: "Who's bringing what, and the grab bag",
+    when: (d) => d.partyKind !== "online",
+    screen: { id: "cardPage", place: CARD, props: { variant: "replies", tools: true } },
+    transition: { kind: "stay" },
+    highlight: { targets: ["bring-list", "grab-bag-panel"], sequence: true, sequenceMs: 2200 },
+    prompt: "Look below the guest list. Click Next.",
+    narration: "Below the guest list are the party extras. Who's bringing what is optional, and when you turn it on, guests can say what they're bringing when they reply. The grab bag, also called Yankee Swap, is here too, and so is the Secret Santa.",
+    advanceOn: { on: "continue", label: "Next" },
+    arrivedVia: "You filtered the guest list",
+  },
+
   /* ---------------- Check in ---------------- */
   {
     id: "check-dash",
     chapter: "Check in",
     title: "A week later",
-    when: (d) => d.secretSanta,
+    when: (d) => d.partyKind !== "online" && ((d) => d.secretSanta)(d),
     screen: { id: "dashboard", place: "yulersvp.com/dashboard", props: { variant: "week" } },
     transition: { kind: "person", caption: (d) => "A week before the party, " + d.hostName + " signs in…" },
     highlight: { targets: ["card-gift-badge", "card-link"], sequence: true, sequenceMs: 1800, pointer: true },
@@ -459,7 +534,7 @@ const STEPS: TourStep[] = [
   {
     id: "check-in",
     title: "Remind the ones still shopping",
-    when: (d) => d.secretSanta,
+    when: (d) => d.partyKind !== "online" && ((d) => d.secretSanta)(d),
     screen: { id: "hostCheck", place: CARD },
     transition: { kind: "page" },
     highlight: { targets: ["page-title", "gift-status-line", "remind-shop"], sequence: true, sequenceMs: 1600, pointer: true },
@@ -474,7 +549,7 @@ const STEPS: TourStep[] = [
   {
     id: "group-text",
     title: "Paste it in the group text",
-    when: (d) => d.secretSanta,
+    when: (d) => d.partyKind !== "online" && ((d) => d.secretSanta)(d),
     screen: { id: "messages", place: "Messages", props: { as: "host", kind: "shop" } },
     transition: { kind: "window", title: (d) => "Messages · " + d.chatName },
     highlight: { targets: ["chat-input"], pointer: true },
@@ -489,6 +564,7 @@ const STEPS: TourStep[] = [
   },
   {
     id: "recipe-site",
+    when: (d) => d.partyKind !== "online" && (d as { recipeStory?: boolean }).recipeStory === true /* v6.21: recipes belong to the Online Party story; the Gathering story skips them */,
     title: "Find the recipe online",
     screen: { id: "recipeSite", place: "hearthandcrumb.example (an example recipe site)" },
     transition: { kind: "window", title: "Browser · an example recipe site" },
@@ -501,6 +577,7 @@ const STEPS: TourStep[] = [
   },
   {
     id: "recipe",
+    when: (d) => d.partyKind !== "online" && (d as { recipeStory?: boolean }).recipeStory === true /* v6.21: recipes belong to the Online Party story; the Gathering story skips them */,
     title: "Paste it on the card",
     screen: { id: "recipeAdd", place: CARD },
     transition: { kind: "window", title: (d) => "YuleRSVP · " + d.title },
@@ -518,6 +595,7 @@ const STEPS: TourStep[] = [
 
   {
     id: "moment-times",
+    when: (d) => d.partyKind !== "online",
     title: "Say when each part happens",
     screen: { id: "momentTimes", place: CARD },
     transition: { kind: "page" },
@@ -530,12 +608,12 @@ const STEPS: TourStep[] = [
       { after: { on: "event", target: "opens-picked" }, highlight: { targets: ["save-moments"], pointer: true }, prompt: "The room opens at 7:00 PM. Click Save moments." },
     ],
     advanceOn: { on: "event", target: "saved" },
-    arrivedVia: "You added the recipe to the card",
+    arrivedVia: (d) => (d.secretSanta ? "You sent the group text" : "You opened your card"),
   },
   {
     id: "moment-picks",
     title: "Guests see the times",
-    when: (d) => d.joeOnline,
+    when: (d) => d.partyKind !== "online" && ((d) => d.joeOnline)(d),
     screen: { id: "momentPicks", side: "guest", place: "yulersvp.com/invite/…" },
     transition: { kind: "person", caption: (d) => "Meanwhile, " + guest(d) + " opens " + their(d) + " invitation…" },
     highlight: { targets: ["pick-gifts"], pointer: true },
@@ -552,6 +630,7 @@ const STEPS: TourStep[] = [
   /* ---------------- Party day ---------------- */
   {
     id: "party-dash",
+    when: (d) => d.partyKind !== "online",
     chapter: "Party day",
     title: "It's party day",
     screen: { id: "dashboard", place: "yulersvp.com/dashboard", props: { variant: "party" } },
@@ -565,6 +644,7 @@ const STEPS: TourStep[] = [
   },
   {
     id: "party-host",
+    when: (d) => d.partyKind !== "online",
     title: "The card turns festive",
     screen: { id: "partyDay", place: CARD, props: { host: true } },
     transition: { kind: "page" },
@@ -575,8 +655,8 @@ const STEPS: TourStep[] = [
   },
   {
     id: "join-way",
-    title: "How does Uncle Joe join?",
-    when: (d) => d.joeOnline,
+    title: "How does your guest drop in?",
+    when: (d) => d.partyKind !== "online" && ((d) => d.joeOnline)(d),
     screen: { id: "joinWays", side: "guest", place: "Uncle Joe's phone" },
     transition: { kind: "person", caption: (d) => "Meanwhile, " + guest(d) + "'s phone buzzes…" },
     highlight: { targets: ["notif-email", "notif-text", "notif-phone"], sequence: true, sequenceMs: 1600 },
@@ -598,7 +678,7 @@ const STEPS: TourStep[] = [
   {
     id: "join-email",
     title: "The party-day email",
-    when: (d) => d.joeOnline && d.joinWay === "email",
+    when: (d) => d.partyKind !== "online" && ((d) => d.joeOnline && d.joinWay === "email")(d),
     screen: { id: "partyMail", side: "guest", place: "mail" },
     transition: { kind: "window", title: "Mail" },
     highlight: { targets: ["party-mail-open"], pointer: true },
@@ -612,7 +692,7 @@ const STEPS: TourStep[] = [
   {
     id: "join-text",
     title: "The reminder text",
-    when: (d) => d.joeOnline && d.joinWay === "text",
+    when: (d) => d.partyKind !== "online" && ((d) => d.joeOnline && d.joinWay === "text")(d),
     screen: { id: "partyText", side: "guest", place: "Messages" },
     transition: { kind: "window", title: "Messages · YuleRSVP" },
     highlight: { targets: ["party-text-msg", "text-link"], sequence: true, sequenceMs: 1500, pointer: true },
@@ -627,8 +707,8 @@ const STEPS: TourStep[] = [
   },
   {
     id: "party-joe",
-    title: "Uncle Joe's party day",
-    when: (d) => d.joeOnline && d.joinWay !== "phone",
+    title: "Your guest's party day",
+    when: (d) => d.partyKind !== "online" && ((d) => d.joeOnline && d.joinWay !== "phone")(d),
     screen: { id: "partyDay", side: "guest", place: "yulersvp.com/invite/…" },
     transition: { kind: "window", title: (d) => "YuleRSVP · " + d.title },
     highlight: { targets: ["next-moment", "whos-in", "join-party"], sequence: true, sequenceMs: 1600 },
@@ -641,7 +721,7 @@ const STEPS: TourStep[] = [
   {
     id: "phone-invite",
     title: "The number on the invitation",
-    when: (d) => d.joeOnline && d.joinWay === "phone",
+    when: (d) => d.partyKind !== "online" && ((d) => d.joeOnline && d.joinWay === "phone")(d),
     screen: { id: "partyDay", side: "guest", place: "yulersvp.com/invite/…" },
     transition: { kind: "window", title: (d) => "YuleRSVP · " + d.title },
     highlight: { targets: ["dialin-line"], pointer: true },
@@ -656,7 +736,7 @@ const STEPS: TourStep[] = [
   {
     id: "phone-dial",
     title: "Dial in",
-    when: (d) => d.joeOnline && d.joinWay === "phone",
+    when: (d) => d.partyKind !== "online" && ((d) => d.joeOnline && d.joinWay === "phone")(d),
     screen: { id: "phoneDial", side: "guest", place: "Landline", props: { who: "Uncle Joe" } },
     transition: { kind: "window", title: "Uncle Joe's landline" },
     highlight: { targets: ["phone-call"], pointer: true },
@@ -676,8 +756,8 @@ const STEPS: TourStep[] = [
   },
   {
     id: "room-phone",
-    title: "Uncle Joe is on the phone",
-    when: (d) => d.joeOnline && d.joinWay === "phone",
+    title: "Your guest is on the phone",
+    when: (d) => d.partyKind !== "online" && ((d) => d.joeOnline && d.joinWay === "phone")(d),
     screen: { id: "room", place: CARD + "/live", props: { mode: "arrive" } },
     transition: { kind: "person", caption: (d) => "Meanwhile, in the video room, " + d.hostName + " sees who's arriving…" },
     highlight: { targets: ["room-grid"] },
@@ -689,7 +769,7 @@ const STEPS: TourStep[] = [
   {
     id: "lobby",
     title: "The video party",
-    when: (d) => d.joeOnline && d.joinWay !== "phone",
+    when: (d) => d.partyKind !== "online" && ((d) => d.joeOnline && d.joinWay !== "phone")(d),
     screen: { id: "lobby", side: "guest", place: "yulersvp.com/invite/…/live" },
     transition: { kind: "page" },
     highlight: { targets: ["lobby-whos-in", "lobby-join"], sequence: true, sequenceMs: 1800 },
@@ -704,12 +784,13 @@ const STEPS: TourStep[] = [
   {
     id: "room-arrive",
     title: "Everyone arrives",
-    when: (d) => d.joeOnline && d.joinWay !== "phone",
+    when: (d) => d.partyKind !== "online" && ((d) => d.joeOnline && d.joinWay !== "phone")(d),
     screen: { id: "room", side: "guest", place: "yulersvp.com/invite/…/live", props: { mode: "arrive" } },
     transition: { kind: "page" },
     highlight: { targets: ["room-grid"] },
     narration: (d) => {
       const p = guestPronouns(d);
+      if (d.partyKind !== "online") return guest(d) === "Aunt Linda" ? `Aunt Linda drops in by video to say hi, and a gentle note appears whenever someone drops in. Grandma Rose drops in by phone from her landline and can hear everyone too.` : `${guest(d)} drops in by video to say hi, and a gentle note appears whenever someone drops in. Aunt Linda drops in by phone from her landline and can hear everyone too.`;
       return `${p.Hes} in. Grandma Rose calls in from her landline and appears as well, and a gentle note appears whenever someone joins.`;
     },
     advanceOn: { on: "event", target: "arrived" },
@@ -718,7 +799,7 @@ const STEPS: TourStep[] = [
   {
     id: "room-arrive-here",
     title: "The party cam",
-    when: (d) => !d.joeOnline,
+    when: (d) => d.partyKind !== "online" && ((d) => !d.joeOnline)(d),
     screen: { id: "room", place: CARD + "/live", props: { mode: "arrive" } },
     transition: { kind: "person", caption: (d) => "At the party, " + d.hostName + "'s laptop is the party cam. " + guest(d) + " is right there in the living room." },
     highlight: { targets: ["room-grid"] },
@@ -728,6 +809,7 @@ const STEPS: TourStep[] = [
   },
   {
     id: "room-schedule",
+    when: (d) => d.partyKind !== "online",
     title: "What's happening now",
     screen: { id: "room", side: (d) => (joeScreen(d) ? "guest" : "host"), place: "yulersvp.com/…/live", props: { mode: "schedule" } },
     transition: { kind: "stay" },
@@ -746,6 +828,7 @@ const STEPS: TourStep[] = [
   },
   {
     id: "moment",
+    when: (d) => d.partyKind !== "online",
     title: "The gift exchange",
     screen: { id: "room", side: (d) => (joeScreen(d) ? "guest" : "host"), place: "yulersvp.com/…/live", props: { mode: "moment" } },
     transition: { kind: "stay" },
@@ -757,7 +840,7 @@ const STEPS: TourStep[] = [
   {
     id: "cook-joe",
     title: "Time to bake",
-    when: (d) => joeScreen(d),
+    when: (d) => d.partyKind !== "online" && (d as { recipeStory?: boolean }).recipeStory === true /* v6.21: recipes belong to the Online Party story; the Gathering story skips them */ && ((d) => joeScreen(d))(d),
     screen: { id: "room", side: "guest", place: "yulersvp.com/…/live", props: { mode: "cook" } },
     transition: { kind: "stay" },
     highlight: { targets: ["cook-step", "cook-react"], sequence: true, sequenceMs: 1800 },
@@ -768,6 +851,7 @@ const STEPS: TourStep[] = [
   },
   {
     id: "cook-host",
+    when: (d) => d.partyKind !== "online" && (d as { recipeStory?: boolean }).recipeStory === true /* v6.21: recipes belong to the Online Party story; the Gathering story skips them */,
     title: "Everyone ready?",
     screen: { id: "room", place: CARD + "/live", props: { mode: "cookHost" } },
     transition: { kind: "person", caption: (d) => (joeScreen(d) ? "Meanwhile, in " + d.hostName + "'s kitchen…" : "Later, " + d.hostName + " starts the baking moment…") },
@@ -781,18 +865,26 @@ const STEPS: TourStep[] = [
   },
   {
     id: "santa",
+    when: (d) => d.partyKind !== "online",
     title: "Where's Santa?",
-    screen: { id: "room", place: CARD + "/live", props: { mode: "santa" } },
+    // v6.21 continuity: stay on the same person's view of the room (the guest's own room when the guest dropped in by video).
+    screen: {
+      id: "room",
+      side: (d) => (joeScreen(d) ? "guest" : "host"),
+      place: "yulersvp.com/…/live",
+      props: { mode: "santa" },
+    },
     transition: { kind: "stay" },
-    highlight: { targets: ["tab-santa"], pointer: true },
-    prompt: "Tap Where's Santa? at the top of the panel.",
-    narration: "While the cookies bake, the children ask where Santa is. With one tap, the same side panel shows the globe, with Santa on the far side of the world, where it's the middle of the night.",
+    highlight: { targets: ["santa-open"], pointer: true },
+    prompt: "Tap Where's Santa?",
+    narration: "The children ask where Santa is. With one tap on Where's Santa, a side panel shows the globe, with Santa on the far side of the world, where it's the middle of the night.",
     beats: [{ after: { on: "event", target: "santa-open" }, highlight: { targets: ["santa-panel"] }, prompt: "Everyone sees the same globe." }],
     advanceOn: { on: "continue", label: "Next" },
-    arrivedVia: "Everyone's following the recipe",
+    arrivedVia: "Everyone dropped in",
   },
   {
     id: "finish",
+    when: (d) => d.partyKind !== "online",
     title: "All done",
     screen: { id: "finish" },
     transition: { kind: "page" },
@@ -808,6 +900,85 @@ const byId = (id: string): TourStep => {
   if (!s) throw new Error("tour step " + id);
   return s;
 };
+
+const isOnline = (d: TourData) => d.partyKind === "online";
+
+/** v6.21: the Online Party story. The online experience and the prep for it are the center. */
+const ONLINE_STORY: TourStep[] = [
+  {
+    id: "online-created",
+    chapter: "Online Party",
+    title: "Your Online Party page",
+    when: isOnline,
+    screen: { id: "onlineHost", place: CARD, props: { stage: "created" } },
+    transition: { kind: "page" },
+    highlight: { targets: ["copy-invite"], pointer: true },
+    prompt: "Click Copy invite link.",
+    narration: "Your Online Party is ready. The page starts with the join link and the start time, because that is what everyone needs. Click Copy invite link, and paste it wherever your friends will see it.",
+    advanceOn: { on: "click", target: "copy-invite" },
+    arrivedVia: "You created the card",
+  },
+  {
+    id: "online-prep",
+    title: "What to prepare ahead",
+    when: isOnline,
+    screen: { id: "onlineHost", place: CARD, props: { stage: "prep" } },
+    transition: { kind: "stay" },
+    highlight: { targets: ["online-prep"] },
+    prompt: "Look over what to prepare ahead. Click Next.",
+    narration: "Next comes the prep. You can share the recipes and what to cook ahead, set up the gift exchange so shopping is easy, and plan the breakout rooms. Guests get a simple step to test their camera and sound before the party.",
+    advanceOn: { on: "continue", label: "Next" },
+    arrivedVia: "You copied the join link",
+  },
+  {
+    id: "online-joining",
+    title: "Who's joining",
+    when: isOnline,
+    screen: { id: "onlineHost", place: CARD, props: { stage: "joining" } },
+    transition: { kind: "stay" },
+    highlight: { targets: ["guest-list"] },
+    prompt: "See who's joining. Click Next.",
+    narration: "Below the prep is who's joining. Replies come in here, and you can search the list or tap a number to see just those guests.",
+    advanceOn: { on: "continue", label: "Next" },
+    arrivedVia: "You looked over the prep",
+  },
+  {
+    id: "online-guest",
+    title: "A guest gets ready",
+    when: isOnline,
+    screen: { id: "partyDay", side: "guest", place: "yulersvp.com/invite/…", props: { online: true } },
+    transition: { kind: "person", caption: (d: TourData) => "On the night, " + guest(d) + " opens the invitation…" },
+    narration: "On the night, one of your guests opens the invitation. It shows the start time and a glowing button to join, and there is a simple step to test the camera and sound before the party starts.",
+    highlight: { targets: ["join-party"], pointer: true },
+    prompt: "Click Join the party.",
+    advanceOn: { on: "click", target: "join-party" },
+    arrivedVia: "It's the night of the party",
+  },
+  { ...byId("lobby"), id: "online-lobby", when: isOnline },
+  { ...byId("cook-joe"), id: "online-cook", when: isOnline, transition: { kind: "page" } },
+  /* v6.21 continuity: show the guest opening the invitation and unwrapping the name before the gift view. */
+  {
+    ...byId("reveal"),
+    id: "online-reveal",
+    when: isOnline,
+    arrivedVia: "The names were drawn",
+  },
+  {
+    id: "online-shop",
+    chapter: "Gift exchange",
+    title: "Gift ideas for your person",
+    when: isOnline,
+    screen: { id: "shop", side: "guest", place: "yulersvp.com/invite/…", props: { back: true } },
+    transition: { kind: "stay" },
+    narration: "When a guest in the gift exchange learns who to shop for, a clean gift view opens right away. It shows what that person asked for, then gift ideas in tidy categories, sorted by the price limit and what that person likes. Each idea opens a search on Amazon.",
+    advanceOn: { on: "continue", label: "Next" },
+    arrivedVia: (d: TourData) => guest(d) + " unwrapped the name",
+  },
+  { ...byId("finish"), id: "online-finish", when: isOnline },
+];
+
+STEPS.push(...ONLINE_STORY);
+
 
 /* ---------------- Refreshers' own steps ---------------- */
 
@@ -872,6 +1043,14 @@ const PAGE_STEPS: TourStep[] = [
     arrivedVia: (d) => d.hostName + " zoomed in",
   },
 ];
+
+
+/** v6.21: the Online Party story also shows adding a recipe, using the same scenes and lines as the cooking refreshers. */
+{
+  const at = STEPS.findIndex((st) => st.id === "online-guest");
+  const strip = (st: TourStep): TourStep => ({ ...st, id: "online-" + st.id, when: isOnline });
+  STEPS.splice(at, 0, strip(RECIPE_SITE), strip(RECIPE_ADD));
+}
 
 /** v6.13 Grandma Rose joins from her landline. */
 const PHONE_STEPS: TourStep[] = [
@@ -964,7 +1143,7 @@ const ONLINE_STEPS: TourStep[] = [
   { ...byId("cook-host"), transition: { kind: "person", caption: "Meanwhile, in the host's kitchen…" }, narration: "The host can see who is ready and who needs another minute, and then moves everyone on to the next step.", arrivedVia: "Uncle Joe tapped Ready" },
 ];
 
-const HYBRID = "An in-person party, with a video call for family far away";
+const HYBRID = "A Gathering, in person, with drop-in by video or phone";
 const allIn = (b: TourData): Partial<TourData> => ({ guestIds: b.contacts.map((c) => c.id), sent: true });
 const joeReplied = (b: TourData): Partial<TourData> => ({ ...allIn(b), path: "link", reply: "virtual", joeOnline: true });
 
@@ -1257,6 +1436,29 @@ const FIND_STEPS: TourStep[] = [
 ];
 
 /** Refreshers. Each reuses the main story's steps and screens from a ready-made state. */
+/** v6.21 continuity: a short demo that starts on the host's card first shows the dashboard and the tap that opens the card. */
+const LEAD_DASH: TourStep = {
+  id: "lead-dashboard",
+  title: "Your dashboard",
+  screen: { id: "dashboard", place: "yulersvp.com/dashboard", props: { variant: "replies" } },
+  highlight: { targets: ["card-link"], pointer: true },
+  prompt: "Click the Christmas party card.",
+  narration: (d) => `${d.hostName} is on her dashboard, where all of her cards live. Let's open the Christmas party card.`,
+  advanceOn: { on: "click", target: "card-link" },
+  arrivedVia: (d) => d.hostName + " signed in",
+};
+/* v6.21 continuity: the gift exchange short demo starts at the top of the guest's invitation, then scrolls down to the Secret Santa. */
+const LEAD_INVITE: TourStep = {
+  id: "lead-invite",
+  title: "Your invitation",
+  screen: { ...INVITE, props: { as: "santa" } },
+  prompt: "Next, scroll down to the Secret Santa.",
+  narration: (d) => guest(d) + " has opened the invitation and replied. Further down the same page is the Secret Santa. Let's scroll down to it.",
+  advanceOn: { on: "continue", label: "Next" },
+  arrivedVia: (d) => guest(d) + " opened the invitation",
+};
+const leadFromDash = (steps: TourStep[]): TourStep[] => [LEAD_DASH, { ...steps[0], transition: { kind: "page" }, arrivedVia: "You opened the card from the dashboard" }, ...steps.slice(1)];
+
 const PARTS: TourPart[] = [
   {
     id: "create-card",
@@ -1283,8 +1485,7 @@ const PARTS: TourPart[] = [
     title: "Send invitations (email or a group-chat link)",
     kind: HYBRID,
     intro: (d) => d.hostName + "'s card is made. Time to invite everyone.",
-    from: "choose",
-    to: "texts",
+    steps: leadFromDash(STEPS.slice(STEPS.findIndex((x) => x.id === "choose"), STEPS.findIndex((x) => x.id === "texts") + 1)),
     data: (b) => ({ guestIds: b.contacts.map((c) => c.id) }),
   },
   {
@@ -1301,8 +1502,7 @@ const PARTS: TourPart[] = [
     title: "Join the gift exchange and make a wish list",
     kind: HYBRID,
     intro: "Uncle Joe tapped the link in the family group text, replied, and joined texts.",
-    from: "gift-join",
-    to: "wish",
+    steps: [LEAD_INVITE, { ...byId("gift-join"), arrivedVia: "You scrolled down to the Secret Santa" }, byId("address"), byId("wish")],
     data: joeReplied,
   },
   {
@@ -1348,7 +1548,7 @@ const PARTS: TourPart[] = [
     title: "Show a recipe page and cook together",
     kind: HYBRID,
     intro: (d) => d.hostName + " wants Grandma's handwritten gingerbread card on the video call, just as it is.",
-    steps: PAGE_STEPS,
+    steps: leadFromDash(PAGE_STEPS),
     data: (b) => ({ ...joeReplied(b), giftJoined: true, bought: true }),
     note: "Three equal ways to add a recipe (show the page as-is, tidy a link or text into steps, or type it in). This one shows the page as-is: photos in order, then the shared viewer where the host turns pages and zooms and everyone follows.",
   },
@@ -1358,7 +1558,7 @@ const PARTS: TourPart[] = [
     kind: HYBRID,
     intro: (d) => d.hostName + " wants the family far away to know when each part of the party happens.",
     introSide: "host",
-    steps: [byId("moment-times"), byId("moment-picks"), { ...byId("room-schedule"), transition: { kind: "person", caption: "Party day. The room is open…" }, arrivedVia: "You saved the times" }],
+    steps: leadFromDash([byId("moment-times"), byId("moment-picks"), { ...byId("room-schedule"), transition: { kind: "person", caption: "Party day. The room is open…" }, arrivedVia: "You saved the times" }]),
     data: (b) => ({ ...joeReplied(b), giftJoined: true, bought: true, smsOptIn: true }),
     note: "Each part of the party can have a time, About (the friendly default) or At (exactly), in the party's time zone. The room can open 30 minutes before the start or before a part you pick. Guests see the times in order on their invitation; in the room, a Schedule shows Now and Up next.",
   },
@@ -1377,18 +1577,28 @@ const PARTS: TourPart[] = [
     kind: HYBRID,
     intro: (d) => d.hostName + " has two groups: Family, who she'll see in person, and Extended family, who she'd love to hear from, even for a few minutes.",
     introSide: "host",
-    steps: GIFT_GROUP_STEPS,
+    steps: leadFromDash(GIFT_GROUP_STEPS),
     data: (b) => ({ ...allIn(b), giftJoined: true, friendId: "sam" }),
     note: "On the card's guest list, the Who joins what bar puts a whole contact group on one choice at once. Drop in, no pressure means video or phone, no address and no gifts. The link preview adds a short, type-neutral hint and never shows the address.",
+  },
+  {
+    id: "gathering-replies",
+    title: "See replies, mark someone as coming and filter the guest list",
+    kind: "A Gathering, in person, with drop-in by video or phone",
+    intro: (d) => "A few days later, " + d.hostName + " opens the card to see who is coming.",
+    introSide: "host",
+    steps: leadFromDash(STEPS.slice(STEPS.findIndex((x) => x.id === "host-replies"), STEPS.findIndex((x) => x.id === "bring-what") + 1)),
+    data: (b) => ({ ...joeReplied(b), partyKind: "gathering" }),
   },
   {
     id: "online-cooking-party",
     title: "Host an online cooking party",
     kind: "An online-only party: one start time, no moments to pick",
     intro: (d) => d.hostName + " is hosting an online cookie night for friends in three cities.",
-    steps: ONLINE_STEPS,
+    steps: leadFromDash(STEPS.slice(STEPS.findIndex((x) => x.id === "online-created"), STEPS.findIndex((x) => x.id === "online-cook") + 1)),
     data: (b) => ({
       ...joeReplied(b),
+      partyKind: "online",
       title: "Cookie night",
       inPerson: false,
       virtual: true,
@@ -1397,11 +1607,29 @@ const PARTS: TourPart[] = [
     }),
   },
   {
+    id: "online-party-page",
+    title: "Get an Online Party ready",
+    kind: "An Online Party, everyone together on screen",
+    intro: (d) => d.hostName + " has just made an Online Party.",
+    introSide: "host",
+    steps: leadFromDash(STEPS.slice(STEPS.findIndex((x) => x.id === "online-created"), STEPS.findIndex((x) => x.id === "online-joining") + 1)),
+    data: (b) => ({ ...allIn(b), partyKind: "online", inPerson: false, address: "", title: "Online cookie night" }),
+  },
+  {
+    id: "online-gift-ideas",
+    title: "Shop with the gift view",
+    kind: "An Online Party gift exchange",
+    intro: (d) => guest(d) + " has just learned who to shop for.",
+    introSide: "guest",
+    steps: [byId("online-reveal"), byId("online-shop")],
+    data: (b) => ({ ...joeReplied(b), partyKind: "online", inPerson: false, address: "", title: "Online cookie night", giftJoined: true }),
+  },
+  {
     id: "easter-bunny",
     title: "Track the Easter Bunny at an Easter party",
     kind: "An Easter party, with a video call for family far away",
     intro: (d) => d.hostName + " is hosting Easter brunch, with the grandkids joining on video.",
-    steps: EASTER_STEPS,
+    steps: leadFromDash(EASTER_STEPS),
     data: (b) => ({ ...joeReplied(b), title: "Easter brunch", design: "easter_eggs", occasion: "easter", secretSanta: false }),
     note: "Easter cards get the Easter Bunny tracker by default (Christmas cards get Santa; other occasions get none).",
   },

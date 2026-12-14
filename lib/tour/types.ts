@@ -230,6 +230,8 @@ export type TourData = {
   wishIds: string[];
   /** v6.11: Uncle Joe joins online (the main story) or comes in person (the fork). */
   joeOnline: boolean;
+  /** v6.21: the kind of party picked at the start of the tour ("" until picked, treated as a Gathering). */
+  partyKind?: "" | "gathering" | "online";
   /** v6.11: the guest confirmed their mailing address / bought the gift / host sent a reminder. */
   addressConfirmed: boolean;
   bought: boolean;

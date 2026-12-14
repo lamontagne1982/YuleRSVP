@@ -15,6 +15,7 @@ import { categoryOf, isEffect, isIntensity, isLightPage, occasionHeadline } from
 import { EnvelopeReveal } from "./envelope-reveal";
 import { StaticReveal } from "./static-reveal";
 import { InviteCard } from "./invite-card";
+import { AnimatedBackground, backgroundFor } from "@/components/animated-background";
 import { loadInviteShop } from "@/lib/amazon-server";
 import { dialinFor } from "@/lib/dialin";
 import { loadInviteExtras } from "@/lib/moments-server";
@@ -124,13 +125,19 @@ async function PublicInviteView({ params }: { params: Promise<{ token: string }>
   const dialin = dialinFor(extras?.dialin_code);
   // v6.11 (migration 014): the reply-by date. Null on an older database.
   const v611Res = await supabase.rpc("get_invite_v611", { p_token: token });
+  // v6.21: who's bringing what, and the optional animated background (null before migration 018).
+  const bringRes = await supabase.rpc("bring_list_for_guest", { p_token: token });
+  const bring = bringRes.error ? null : ((bringRes.data ?? null) as { enabled: boolean; items: { id: string; label: string; mine: boolean; name: string | null }[] } | null);
+  const lookRes = await supabase.rpc("card_look_for_guest", { p_token: token });
+  const look = lookRes.error ? null : ((lookRes.data ?? null) as { animated_background?: string | null; party_kind?: string | null } | null);
   const v611 = v611Res.error ? null : ((v611Res.data ?? null) as { reply_by: string | null; replies_closed: boolean; is_host: boolean } | null);
-  const card = <InviteCard invite={invite} token={token} shared={shared?.ok ? shared.items : []} giftV2={giftV2} shop={shop} extras={extras} dialin={dialin} replyBy={v611?.reply_by ?? null} repliesClosed={v611?.replies_closed ?? false} isHost={v611?.is_host ?? false} />;
+  const card = <InviteCard invite={invite} token={token} shared={shared?.ok ? shared.items : []} giftV2={giftV2} shop={shop} extras={extras} dialin={dialin} replyBy={v611?.reply_by ?? null} repliesClosed={v611?.replies_closed ?? false} isHost={v611?.is_host ?? false} bring={bring} partyKind={look?.party_kind === "online" ? "online" : "gathering"} />;
   const effect = isEffect(invite.effect) ? invite.effect : "none";
   const intensity = isIntensity(invite.effect_intensity) ? invite.effect_intensity : "medium";
 
   return (
     <Backdrop category={invite.category}>
+      {look?.animated_background === "auto" && <AnimatedBackground kind={backgroundFor(invite.category)} />}
       {invite.delivery_style === "animated_envelope" ? (
         <EnvelopeReveal
           recipientName={invite.recipient_name}

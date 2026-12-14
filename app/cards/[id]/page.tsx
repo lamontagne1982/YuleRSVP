@@ -24,7 +24,7 @@ import { JoiningPanel, JoiningSwitchOffer } from "@/components/joining-panel";
 import { NextStepBar } from "@/components/next-step-bar";
 import { HostTodayCard } from "@/components/today-card";
 import { giftName, giftV2Enabled, isGiftV2, longDay } from "@/lib/gift-v2";
-import { JOIN_HINT, JOIN_KEYS, JOIN_LABEL, joinChoicesFor, usesJoiningChoice } from "@/lib/joining";
+import { JOIN_HINT, JOIN_KEYS, JOIN_LABEL, joinChoicesFor, joinHintFor, joinLabelFor, usesJoiningChoice } from "@/lib/joining";
 import { nextStep } from "@/lib/next-step";
 import { runGiftSends } from "@/lib/messaging/gift-sends";
 import { after } from "next/server";
@@ -33,6 +33,13 @@ import { GuestTextsPanel, TextStatusChip, type GuestTextRow, type TextStatus } f
 import { GuestTypeSelect } from "@/components/guest-type-select";
 import { GuestFilter } from "@/components/guest-filter";
 import { GuestContact } from "@/components/guest-contact";
+import { GuestSearch } from "@/components/guest-search";
+import { ReplySentence } from "@/components/reply-sentence";
+import { CohostsPanel } from "@/components/cohosts-panel";
+import { BringListHost } from "@/components/bring-list-host";
+import { PartyKindSwitch } from "@/components/party-kind-switch";
+import { CopyButton } from "@/components/copy-button";
+import { matchesShowV621 } from "@/lib/guest-filter";
 import { filterCounts, matchesShow, parseShow } from "@/lib/guest-filter";
 import { GroupGiftsBar } from "@/components/group-gifts-bar";
 import { giftCounts, giftSummaryLine, giftsFor } from "@/lib/gift-caps";
@@ -302,19 +309,39 @@ async function CardDetail({ params, searchParams }: PageProps) {
   const opens = opensMinutes(card.virtual_opens_minutes);
   const videoReady = isLiveConfigured();
   const mailReady = emailConfigured();
-  const hostInfo = resolveHostName({ firstName: profileRes.data?.first_name, lastName: profileRes.data?.last_name, displayName: profileRes.data?.display_name, username: profileRes.data?.username, signupName, email: hostEmail });
+  // v6.21: kind of party, co-hosts, who's bringing what. Each read ignores errors before migration 018.
+  const v621 = card as Card & { party_kind?: string | null; bring_list_enabled?: boolean | null; animated_background?: string | null };
+  const [cohostsRes, bringRes] = await Promise.all([
+    supabase.rpc("cohosts_for_card", { p_card_id: id }),
+    supabase.rpc("bring_list_for_host", { p_card_id: id }),
+  ]);
+  const v621Ready = !cohostsRes.error && "party_kind" in card;
+  const cohosts = (cohostsRes.data ?? null) as { is_owner: boolean; items: { id: string; email: string; accepted: boolean }[] } | null;
+  const isOwner = card.owner_id === userId;
+  const bring = (bringRes.data ?? null) as { enabled: boolean; items: { id: string; label: string; invitation_id: string | null; name: string | null; by_host: boolean }[] } | null;
+  const partyKind: "gathering" | "online" = v621.party_kind === "online" ? "online" : "gathering";
+  const online = partyKind === "online";
+  const bringIds = new Set((bring?.items ?? []).map((b) => b.invitation_id).filter(Boolean) as string[]);
+  const grabReady = new Set((extras?.grab ?? []).filter((g) => g.ready).map((g) => g.invitation_id));
+  // Profile of the creator, for the name guests see, even when a co-host is looking.
+  const creatorRes = !isOwner ? await supabase.rpc("card_creator_identity", { p_card_id: id }) : { data: null, error: null };
+  const creator = (creatorRes.data ?? null) as { first_name: string | null; last_name: string | null; display_name: string | null; username: string | null; email: string | null } | null;
+  const hostInfo = creator
+    ? resolveHostName({ firstName: creator.first_name, lastName: creator.last_name, displayName: creator.display_name, username: creator.username, signupName: null, email: creator.email })
+    : resolveHostName({ firstName: profileRes.data?.first_name, lastName: profileRes.data?.last_name, displayName: profileRes.data?.display_name, username: profileRes.data?.username, signupName, email: hostEmail });
 
   // Short links use the public site URL (NEXT_PUBLIC_SITE_URL) so copied links never point at a preview host.
   const shareBase = (await shareOrigin()).replace(/\/$/, "");
   // v6.11: the host's own invitation reads "Daniel (you)" in the guest list.
   const guests = (guestsRes.data ?? []).map((g) => (ownInvite && g.id === ownInvite.id ? { ...g, recipient_name: g.recipient_name + " (you)" } : g));
   const invitedContactIds = new Set(guests.map((g) => g.contact_id));
+  // v6.21: a co-host adds guests from the creator's contacts (their own contacts belong to them, not this party).
+  const creatorContactIds = !isOwner ? new Set(((await supabase.from("contacts").select("id").eq("owner_id", card.owner_id).returns<{ id: string }[]>()).data ?? []).map((c) => c.id)) : null;
   const availableContacts = contactsRes.contacts.filter(
-    (contact) => !invitedContactIds.has(contact.id),
+    (contact) => !invitedContactIds.has(contact.id) && (!creatorContactIds || creatorContactIds.has(contact.id)),
   );
   const counts = tallies(guests);
   // v6.17: the chips above the guest list (?show=). Only this card's own guests are ever in `guests`.
-  const shownGuests = guests.filter((g) => matchesShow(g, show));
   const replied = counts.total - counts.pending;
   const whenLabel = formatPartyWhen(card.party_date, card.party_time);
   const previewUrl = guests[0] ? inviteUrl(origin, guests[0].token) : null;
@@ -361,6 +388,28 @@ async function CardDetail({ params, searchParams }: PageProps) {
   const typeById = new Map(inviteTypes.map((t) => [t.id, t]));
   const defaultTypeId = inviteTypes.find((t) => t.is_default)?.id ?? inviteTypes[0]?.id ?? null;
   const typeOf = (g: GuestRow) => typeById.get(g.invite_type_id ?? defaultTypeId ?? "") ?? null;
+  const flagsOf = (g: GuestRow) => {
+    const gx = giftsFor(typeOf(g), offers);
+    return {
+      grab: offers.grab_bag && (grabReady.has(g.id) || (gx.grab_bag && statusOf(g) === "accepted")),
+      santa: offers.secret_santa && gx.secret_santa && g.gift_opt_in,
+      texts: textStatusOf(g) === "opted_in",
+      bringing: bringIds.has(g.id),
+    };
+  };
+  const shownGuests = guests.filter((g) => matchesShowV621(g, show, flagsOf(g)));
+  const chipCounts = (() => {
+    const c = { ...filterCounts(guests) };
+    for (const g of guests) {
+      const f = flagsOf(g);
+      if (f.grab) c.grab += 1;
+      if (f.santa) c.santa += 1;
+      if (f.texts) c.texts += 1;
+      else if (textStatusOf(g) !== "erased") c.notexts += 1;
+      if (f.bringing) c.bringing += 1;
+    }
+    return c;
+  })();
   // v6.9: replies the host marked, and who's dropping in for which moment.
   const hostSet = new Set(extras?.host_set ?? []);
   const cardMoments = momentsFor(extras?.moments);
@@ -374,10 +423,12 @@ async function CardDetail({ params, searchParams }: PageProps) {
   const joiningTypes = joining
     ? JOIN_KEYS.flatMap((k) => {
         const t = inviteTypes.find((x) => x.system_key === k);
-        return t ? [{ ...t, name: JOIN_LABEL[k] }] : [];
+        return t ? [{ ...t, name: joinLabelFor(k, !online) }] : [];
       })
     : inviteTypes;
   const giftWord = giftName(card.category, true);
+  // v6.21: a stored invite type name like "Far away + Secret Santa" reads "gift exchange" when the occasion is not Christmas.
+  const occasionName = (n: string) => (giftWord === "Secret Santa" ? n : n.replace(/Secret Santa/g, "gift exchange"));
   const unsentWithEmail = guests.filter((g) => !g.last_emailed_at && first(g.contacts)?.email && !optedOut.has(g.id)).length;
   const step = nextStep({
     cardId: card.id,
@@ -437,18 +488,12 @@ async function CardDetail({ params, searchParams }: PageProps) {
         <>
           <Link href={`/cards/${card.id}/edit`} className="btn btn-outline">
             <Icon name="edit" className="h-4 w-4" />
-            Edit
+            Edit the invitation
           </Link>
-          {previewUrl && (
-            <a href={previewUrl} target="_blank" rel="noopener noreferrer" className="btn btn-outline">
-              <Icon name="eye" className="h-4 w-4" />
-              Preview as guest
-            </a>
-          )}
           {card.live_room_enabled && (
             <Link href={liveHref} className="btn btn-pine">
               <Icon name="video" className="h-4 w-4" />
-              Virtual room
+              {online ? "Open the party room" : "Open the drop-in room"}
             </Link>
           )}
         </>
@@ -456,8 +501,342 @@ async function CardDetail({ params, searchParams }: PageProps) {
     >
       {flash && <FlashToast message={flash.text} tone={flash.tone} />}
 
+      {/* v6.21: what hosts reach for most, always at the top. */}
+      <section className="mb-4 flex flex-col gap-3 rounded-2xl bg-white p-4 shadow-card ring-1 ring-line/60 sm:flex-row sm:items-center" data-testid="top-actions" aria-label="Invite link">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-pine/10 text-pine">
+            <Icon name="link" className="h-5 w-5" />
+          </span>
+          <div className="min-w-0">
+            <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-pine">
+              Invite link
+              <span className="rounded-full bg-parchment px-2 py-0.5 text-[11px] font-semibold text-berry" data-testid="party-kind-badge">
+                {online ? "Online Party" : "Gathering"}
+              </span>
+              {!isOwner && <span className="rounded-full bg-frost/10 px-2 py-0.5 text-[11px] font-semibold text-frost" data-testid="cohost-badge">You&apos;re a co-host</span>}
+            </p>
+            {card.share_code ? (
+              <p className="truncate text-sm text-muted" data-testid="top-share-url">{shareBase.replace(/^https?:\/\//, "") + "/i/" + card.share_code}</p>
+            ) : (
+              <p className="text-sm text-muted">The invite link is almost ready.</p>
+            )}
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {card.share_code && card.share_enabled !== false && !hostInfo.neutral && (
+            <CopyButton text={shareBase + "/i/" + card.share_code} label="Copy invite link" toastMessage="Invite link copied" className="btn btn-pine" iconClassName="h-4 w-4" />
+          )}
+          {card.share_code && card.share_enabled === false && (
+            <a href="#settings" className="btn btn-outline">The invite link is off. Turn it on</a>
+          )}
+          {hostInfo.neutral && (
+            <a href="#your-name" className="btn btn-outline">Add your name to copy the link</a>
+          )}
+          {previewUrl && (
+            <a href={previewUrl} target="_blank" rel="noopener noreferrer" className="btn btn-outline" data-testid="see-what-guests-see">
+              <Icon name="eye" className="h-4 w-4" />
+              See what guests see
+            </a>
+          )}
+        </div>
+      </section>
+
       {/* On party day the Today card is the next step, so the bar steps aside. */}
       {!(todayInZone === card.party_date && partyWin) && <NextStepBar step={step} />}
+
+
+      {/* v6.21: one sentence instead of the Replies dashboard and the texts section. */}
+      <section className="surface mt-2 p-5 sm:p-6" aria-label="Replies" data-testid="replies-summary">
+        <ReplySentence
+          total={counts.total}
+          replied={replied}
+          basePath={"/cards/" + card.id}
+          parts={[
+            ...(inPerson ? [{ show: "in_person" as const, count: counts.in_person, words: "coming in person" }] : []),
+            ...(card.live_room_enabled ? [{ show: "virtual" as const, count: counts.virtual, words: online ? "joining" : "dropping in" }] : []),
+            ...(chipCounts.maybe > 0 ? [{ show: "maybe" as const, count: chipCounts.maybe, words: "said maybe" }] : []),
+            { show: "declined" as const, count: counts.declined, words: "can't make it" },
+            { show: "pending" as const, count: counts.pending, words: "haven't answered" },
+          ]}
+        />
+      </section>
+      {/* Guests */}
+      <section className="mt-6 scroll-mt-24" id="guests" data-testid="guest-section">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="font-display text-2xl font-semibold">Guests</h2>
+            <p className="mt-1 max-w-2xl text-sm text-muted">
+              Each guest has a private link. <strong className="font-semibold text-pine">Send invite</strong> emails a
+              polished invitation from {viaDisplayName(hostInfo)} with replies coming to you. <strong className="font-semibold text-pine">Copy</strong>{" "}
+              and <strong className="font-semibold text-pine">Text</strong> let you share a link yourself (Text opens Messages on your phone). Guests marked{" "}
+              <strong className="font-semibold text-pine">Opted in</strong> chose YuleRSVP texts, so for them Text sends the invitation from YuleRSVP instead of emailing. More text options are in{" "}
+              <a href="#texts" className="font-semibold text-berry hover:underline">Texts</a> below. Everyone else gets it by email, with an optional text sign-up on their invitation page. Nothing goes out until you click.
+            </p>
+          </div>
+        </div>
+
+        {!tipsSeen.has("guests") && (
+          <div className="mt-4 max-w-2xl">
+            <TipCard id="guests" title="Adding guests">
+              Pick people from your contacts. Save them in groups, like Family or Work, and next time the whole group is one tap. Nothing is sent until you press Send invite.
+            </TipCard>
+          </div>
+        )}
+        <section id="add-guests" className="surface mt-4 scroll-mt-24 p-6">
+          <h2 className="font-display text-xl font-semibold">Add guests</h2>
+          {contactsRes.contacts.length === 0 ? (
+            <p className="mt-2 text-sm text-muted">
+              You have no contacts yet.{" "}
+              <Link href="/contacts" className="font-semibold text-berry hover:underline">
+                Add contacts
+              </Link>{" "}
+              first.
+            </p>
+          ) : availableContacts.length === 0 ? (
+            <p className="mt-2 text-sm text-muted">
+              Every contact is already on this card.{" "}
+              <Link href="/contacts" className="font-semibold text-berry hover:underline">
+                Add another contact
+              </Link>
+              .
+            </p>
+          ) : (
+            <div className="mt-4">
+              <AddGuestsForm
+                cardId={card.id}
+                contacts={availableContacts}
+                types={
+                  joining
+                    ? joiningTypes.map((t) => ({ id: t.id, name: t.name, is_default: t.is_default, summary: "" }))
+                    : usesJoiningChoice(inviteTypes)
+                      ? []
+                      : inviteTypes.map((t) => ({ id: t.id, name: occasionName(t.name), is_default: t.is_default, summary: typeBadges(t, offers, giftName(card.category)).join(", ") }))
+                }
+                joining={joining}
+                groups={quickGroups}
+                invitedCount={guests.length}
+              />
+            </div>
+          )}
+        </section>
+
+        {guests.length > 0 && (
+          <GroupGiftsBar
+            cardId={card.id}
+            summary={giftSummaryLine(giftCounts(guests, inviteTypes, offers), offers, giftName(card.category)) || "No gifts on this card"}
+            groups={contactGroups.groups
+              .map((gr) => ({ id: gr.id, name: gr.name, count: guests.filter((g) => g.contact_id && gr.memberIds.includes(g.contact_id)).length }))
+              .filter((gr) => gr.count > 0)}
+            types={(joining ? joiningTypes : inviteTypes.filter((it) => !it.retired_at)).map((it) => ({
+              id: it.id,
+              name: occasionName(it.name),
+              hint: joining && it.system_key ? joinHintFor(it.system_key, !online) : typeBadges(it, offers, giftName(card.category)).join(", "),
+            }))}
+          />
+        )}
+
+        {guests.length > 0 && (
+          <div className="surface mt-4 flex flex-wrap items-center justify-between gap-4 p-5">
+            <div className="min-w-0">
+              <p className="font-display text-lg font-semibold">Ready to send?</p>
+              <p className="text-sm text-muted">
+                Emails come from <span className="font-medium text-pine">{viaDisplayName(hostInfo)}</span>
+                {hostEmail ? <> and replies go to you.</> : "."}
+              </p>
+            </div>
+            <BulkInviteEmailButton
+              cardId={card.id}
+              configured={mailReady}
+              from={formatFrom(viaDisplayName(hostInfo))}
+              replyTo={hostEmail}
+              hostNameMissing={hostInfo.neutral}
+              recipients={guests.flatMap((g) => {
+                const address = first(g.contacts)?.email;
+                return !g.last_emailed_at && address && !optedOut.has(g.id) ? [{ name: g.recipient_name, email: address }] : [];
+              })}
+            />
+          </div>
+        )}
+
+        {guests.length === 0 ? (
+          <div className="surface mt-4 flex flex-col items-center px-6 py-12 text-center">
+            <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-parchment text-berry">
+              <Icon name="users" className="h-6 w-6" />
+            </span>
+            <h3 className="mt-4 font-display text-xl font-semibold">Who&apos;s on the list?</h3>
+            <p className="mt-1 max-w-sm text-sm text-muted">
+              Add guests above. Each one gets a private link you can email, text, or copy.
+            </p>
+          </div>
+        ) : (
+          <>
+          {guests.length > 1 && <GuestSearch listId="guest-list-box" />}
+          {guests.length > 1 && (
+                    <GuestFilter
+            counts={chipCounts}
+            active={show}
+            shown={shownGuests.length}
+            chips={{ grab: offers.grab_bag && !online, santa: offers.secret_santa, texts: smsSchemaReady, bringing: Boolean(bring?.enabled) && !online, online: card.live_room_enabled, inPerson }} santaLabel={giftWord === "Secret Santa" ? undefined : "In the gift exchange"}
+            virtualLabel={online ? undefined : "Dropping in"}
+          />
+          )}
+          <div className="surface mt-3 max-h-[42rem] overflow-y-auto overscroll-contain" id="guest-list-box" data-testid="guest-list-box">
+            {shownGuests.length === 0 && (
+              <p className="px-5 py-8 text-center text-sm text-muted" data-testid="guest-filter-empty">
+                No one is in this group right now. Tap <strong className="font-semibold text-pine">Everyone</strong> to see the whole list.
+              </p>
+            )}
+            <ul className="divide-y divide-line/40" data-testid="guest-rows">
+              {shownGuests.map((guest) => {
+                const response = first(guest.responses);
+                const contact = first(guest.contacts);
+                const url = inviteUrl(origin, guest.token);
+                const status = statusOf(guest);
+                const mode = response?.attend_mode ?? null;
+                const setByHost = hostSet.has(guest.id);
+                const t = typeOf(guest);
+                const e = t ? effective(t, offers) : null;
+                const current: HostReplyChoice =
+                  status === "accepted" ? (mode === "virtual" ? "virtual" : "in_person") : status === "tentative" ? "tentative" : status === "declined" ? "declined" : "pending";
+                const dropping = picksBy.get(guest.id) ?? [];
+                const typeSelect = joining ? (
+                  <GuestTypeSelect
+                    cardId={card.id}
+                    invitationId={guest.id}
+                    name={guest.recipient_name}
+                    value={guest.invite_type_id ?? defaultTypeId}
+                    types={joiningTypes.map((jt) => ({ id: jt.id, name: occasionName(jt.name) }))}
+                    label="Can join:"
+                  />
+                ) : inviteTypes.length > 1 && !usesJoiningChoice(inviteTypes) ? (
+                  <GuestTypeSelect
+                    cardId={card.id}
+                    invitationId={guest.id}
+                    name={guest.recipient_name}
+                    value={guest.invite_type_id ?? defaultTypeId}
+                    types={inviteTypes.map((it) => ({ id: it.id, name: occasionName(it.name) }))}
+                  />
+                ) : null;
+                return (
+                  <li key={guest.id} className="px-4 py-4 transition hover:bg-cream-50/70 sm:px-5" data-testid="guest-row" data-guest-search={[guest.recipient_name, contact?.email ?? "", contact?.phone ?? "", smsById.get(guest.id)?.phone ?? ""].join(" ")}>
+                    <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-6">
+                      {/* Who, and their reply */}
+                      <div className="flex min-w-0 items-start gap-3">
+                        <Avatar name={guest.recipient_name} />
+                        <div className="min-w-0 flex-1">
+                          <p className="font-semibold leading-snug break-words text-pine">
+                            {guest.recipient_name}
+                            {card.gift_mode === "secret_santa" && guest.gift_opt_in && (
+                              <span title={"In the " + giftWord} className="ml-1.5 inline-block align-[-2px] text-berry">
+                                <Icon name="gift" className="h-3.5 w-3.5" />
+                                <span className="sr-only">{"(in the " + giftWord + ")"}</span>
+                              </span>
+                            )}
+                          </p>
+                          <GuestContact email={contact?.email} phone={contact?.phone} textPhone={smsById.get(guest.id)?.phone_source === "guest" ? smsById.get(guest.id)?.phone : null} />
+                          <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <StatusBadge status={status} mode={mode} virtualLabel={online ? undefined : "Dropping in"} />
+                            <span className="text-[11px] text-muted">
+                              {response?.responded_at ? <LocalTime iso={response.responded_at} /> : "No reply yet"}
+                              {setByHost && <span data-testid="set-by-host"> · set by you</span>}
+                            </span>
+                          </div>
+                          {dropping.length > 0 && (
+                            <p className="mt-1 text-xs text-frost" data-testid="row-moments">
+                              <Icon name="video" className="mr-1 inline h-3 w-3 align-[-1px]" />
+                              Dropping in for {dropping.join(" and ").toLowerCase()}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Their note, how they're invited, and texts/email status */}
+                      <div className="min-w-0 pl-[3.25rem] lg:pl-0">
+                        {response?.note ? (
+                          <p className="line-clamp-3 text-sm text-pine/80 italic">&ldquo;{response.note}&rdquo;</p>
+                        ) : null}
+                        <div className="mt-1 flex flex-wrap items-center gap-2 first:mt-0">
+                          {typeSelect}
+                          {(offers.grab_bag || offers.secret_santa) && (
+                            <span className="text-[11px] text-muted" data-testid="guest-gifts">
+                              {(() => {
+                                const gx = giftsFor(t, offers);
+                                const parts = [gx.grab_bag ? "Grab bag" : null, gx.secret_santa ? (guest.gift_opt_in && giftWord === "Secret Santa" ? "In Secret Santa" : giftWord === "Secret Santa" ? "Secret Santa" : guest.gift_opt_in ? "In the gift exchange" : "Gift exchange") : null].filter(Boolean);
+                                return parts.length ? parts.join(" · ") : "No gifts";
+                              })()}
+                            </span>
+                          )}
+                          {textStatusOf(guest) !== "erased" && (
+                            <a href="#texts" className="hover:opacity-80" title={textStatusOf(guest) === "opted_in" ? "Opted in to texts: you can text the invitation instead of emailing it" : "Not texting: email the invitation"}>
+                              <TextStatusChip status={textStatusOf(guest)} />
+                            </a>
+                          )}
+                          {optedOut.has(guest.id) && <span className="invite-chip bg-berry/10 py-0.5 text-[10px] text-berry">No emails</span>}
+                          {guest.guest_erased_at && <span className="invite-chip bg-line/30 py-0.5 text-[10px] text-muted">Erased their details</span>}
+                          {giftV2 && !card.ss_drawn_at && (
+                            <GiftExcludeButton cardId={card.id} invitationId={guest.id} name={guest.recipient_name} excluded={excludedIds.has(guest.id)} giftWord={giftWord} />
+                          )}
+                        </div>
+                        <EmailedStamp at={guest.last_emailed_at} count={guest.email_send_count} />
+                      </div>
+                    </div>
+
+                    {/* One tidy row of actions that wraps on a phone */}
+                    <div className="mt-3 flex flex-wrap items-center gap-2 sm:pl-[3.25rem]" data-testid="guest-actions">
+                      <InviteEmailButton
+                        cardId={card.id}
+                        invitationId={guest.id}
+                        name={guest.recipient_name}
+                        email={contact?.email ?? null}
+                        emailed={Boolean(guest.last_emailed_at)}
+                        configured={mailReady}
+                        optedOut={optedOut.has(guest.id)}
+                        needsName={hostInfo.neutral}
+                      />
+                      <div className="min-w-0 flex-1 sm:flex-none">
+                        <GuestShareLinks
+                          url={url}
+                          recipientName={guest.recipient_name}
+                          cardTitle={card.title}
+                          when={whenLabel}
+                          phone={contact?.phone ?? null}
+                          locked={hostInfo.neutral}
+                          twilio={textingReady && textStatusOf(guest) === "opted_in" ? { cardId: card.id, invitationId: guest.id } : null}
+                        />
+                      </div>
+                      {extras && !guest.guest_erased_at && (
+                        <HostReplyMenu
+                          cardId={card.id}
+                          invitationId={guest.id}
+                          name={guest.recipient_name}
+                          inPerson={e ? e.in_person : inPerson}
+                          virtual={e ? e.virtual : card.live_room_enabled}
+                          current={current}
+                          gifts={v621Ready ? { grab: offers.grab_bag && !online && (e ? e.in_person : inPerson), grabOn: grabReady.has(guest.id), santa: offers.secret_santa, santaOn: guest.gift_opt_in, santaWord: giftName(card.category) } : null}
+                          dropIn={!online}
+                        />
+                      )}
+                      <form action={removeInvitation} className="ml-auto">
+                        <input type="hidden" name="card_id" value={card.id} />
+                        <input type="hidden" name="invitation_id" value={guest.id} />
+                        <ConfirmButton
+                          message={`Remove ${guest.recipient_name} from this card? Their invite link will stop working and any reply will be deleted.`}
+                          className="icon-btn text-muted hover:bg-berry/10 hover:text-berry"
+                        >
+                          <Icon name="trash" className="h-4 w-4" />
+                          <span className="sr-only">Remove {guest.recipient_name}</span>
+                        </ConfirmButton>
+                      </form>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+          </>
+        )}
+      </section>
+
 
       {/* v6.11: the host is a guest at their own party too. */}
       <section className="mb-6 flex flex-wrap items-center gap-3 rounded-2xl bg-parchment/60 px-4 py-3 ring-1 ring-gold/30" data-testid="own-invitation" aria-label="Your own invitation">
@@ -505,274 +884,20 @@ async function CardDetail({ params, searchParams }: PageProps) {
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        {/* Card summary */}
-        <section className="surface overflow-hidden">
-          <div className="grid gap-0 sm:grid-cols-[13rem_minmax(0,1fr)]">
-            <div className="flex items-center justify-center bg-parchment/70 p-6">
-              <CardArt
-                design={card.design}
-                className="h-40 w-40 rounded-2xl shadow-card ring-4 ring-white sm:h-44 sm:w-44"
-              />
-            </div>
-            <div className="p-6">
-              <blockquote className="font-display text-2xl leading-snug text-pine">
-                &ldquo;{card.greeting}&rdquo;
-              </blockquote>
-              <dl className="mt-6 grid gap-5 sm:grid-cols-2">
-                <div className="sm:col-span-2">
-                  <DetailRow icon="calendar" label="When">
-                    <span className="font-display text-xl leading-snug">
-                      <WhenText date={card.party_date} time={card.party_time} />
-                    </span>
-                  </DetailRow>
-                </div>
-                {inPerson && (
-                  <DetailRow icon="pin" label="Where">
-                    <span className="whitespace-pre-wrap">{card.party_address}</span>
-                    {virtualOnlyGuests > 0 && (
-                      <span className="mt-1 flex items-center gap-1.5 text-xs text-muted">
-                        <Icon name="lock" className="h-3 w-3" />
-                        Hidden from {virtualOnlyGuests} virtual-only {virtualOnlyGuests === 1 ? "guest" : "guests"}
-                      </span>
-                    )}
-                  </DetailRow>
-                )}
-                {card.live_room_enabled && (
-                  <DetailRow icon="video" label={inPerson ? "Also online" : "Where"}>
-                    <span>{inPerson ? "Virtual gathering for family who can't travel" : "Online, virtual gathering"}</span>
-                  </DetailRow>
-                )}
-                {giftV2 && card.ss_join_by && !card.ss_drawn_at && (
-                  <DetailRow icon="gift" label="Gift exchange">
-                    <span>Join by {longDay(card.ss_join_by)}</span>
-                  </DetailRow>
-                )}
-                {card.special_instructions && (
-                  <DetailRow icon="gift" label="Good to know">
-                    <span className="whitespace-pre-wrap text-muted">{card.special_instructions}</span>
-                  </DetailRow>
-                )}
-              </dl>
-              {/* v6.5: the occasion / design / delivery chips were internal labels; only the honoree stays. */}
-              {honoree && (
-                <div className="mt-6 flex flex-wrap gap-2">
-                  <span className="chip border-berry/20 bg-berry/5 text-berry">{honoree}</span>
-                </div>
-              )}
-            </div>
-          </div>
-        </section>
-
-        {/* Replies summary */}
-        <section className="surface flex flex-col p-6">
-          <h2 className="font-display text-xl font-semibold">Replies</h2>
-          <p className="mt-1 text-sm text-muted">
-            {counts.total === 0
-              ? "No guests on this card yet."
-              : `${replied} of ${counts.total} ${counts.total === 1 ? "guest has" : "guests have"} replied`}
-          </p>
-          {card.live_room_enabled && inPerson ? (
-            <div className="mt-5 grid grid-cols-2 gap-3">
-              <div className="rounded-2xl bg-pine/[0.06] px-4 py-3">
-                <p className="font-display text-4xl leading-none font-semibold text-pine">{counts.in_person}</p>
-                <p className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-muted">
-                  <Icon name="pin" className="h-3.5 w-3.5 text-pine" />
-                  In person
-                </p>
-              </div>
-              <div className="rounded-2xl bg-frost/10 px-4 py-3">
-                <p className="font-display text-4xl leading-none font-semibold text-frost">{counts.virtual}</p>
-                <p className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-muted">
-                  <Icon name="video" className="h-3.5 w-3.5 text-frost" />
-                  Virtually
-                </p>
-              </div>
-            </div>
-          ) : (
-            <p className="mt-5 font-display text-5xl leading-none font-semibold">
-              {counts.accepted}
-              <span className="ml-2 text-base font-normal text-muted">{inPerson ? "coming" : "joining"}</span>
+      {/* v6.21: the tools each kind of party uses. */}
+      {!online && (
+        <div className="mt-6 grid gap-6" data-testid="gathering-tools">
+          <BringListHost cardId={card.id} enabled={Boolean(bring?.enabled)} items={bring?.items ?? []} ready={v621Ready && !bringRes.error} />
+          {!offers.grab_bag && (
+            <p className="rounded-2xl bg-parchment/50 px-5 py-3 text-sm text-muted" data-testid="no-grab-bag">
+              No grab bag for this party.{" "}
+              <Link href={`/cards/${card.id}/edit`} className="font-semibold text-berry hover:underline">
+                Edit
+              </Link>
             </p>
           )}
-          <RsvpBar counts={counts} className="mt-5 h-2.5" />
-          <div className="mt-5">
-            <RsvpLegend counts={counts} showVirtual={card.live_room_enabled} />
-          </div>
-        </section>
-      </div>
-
-      {/* Countdown, live room, Santa */}
-      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <section className="surface flex flex-col p-6">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="font-display text-xl font-semibold">Countdown</h2>
-            <p className="flex items-center gap-1.5 text-xs text-muted">
-              <Icon name="globe" className="h-3.5 w-3.5" />
-              {timeZoneCity(card.timezone)} time
-              {card.party_end_time ? "" : card.party_time ? " · about 4 hours" : " · all day"}
-            </p>
-          </div>
-          <div className="mt-4">
-            {partyWin ? (
-              <PartyCountdown
-                startsAt={partyWin.startsAt}
-                endsAt={partyWin.endsAt}
-                liveHref={card.live_room_enabled ? liveHref : null}
-                opensMinutes={opens}
-                tone="light"
-              />
-            ) : (
-              <p className="text-sm text-muted">Set a valid date and time zone to start the countdown.</p>
-            )}
-          </div>
-          {partyWin && (
-            <dl className="mt-auto grid grid-cols-3 gap-3 border-t border-line/50 pt-5">
-              {[
-                card.live_room_enabled
-                  ? { label: "Room opens", value: formatZonedTime(partyWin.startsAt - opens * 60_000, card.timezone), icon: "video" as const }
-                  : { label: "Day", value: new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: card.timezone }).format(partyWin.startsAt), icon: "calendar" as const },
-                { label: "Starts", value: card.party_time ? formatZonedTime(partyWin.startsAt, card.timezone) : "All day", icon: "clock" as const },
-                {
-                  label: card.party_end_time ? "Ends" : "Ends about",
-                  value: card.party_time ? formatZonedTime(partyWin.endsAt, card.timezone, partyWin.startsAt) : "Midnight",
-                  icon: "star" as const,
-                },
-              ].map((item) => (
-                <div key={item.label} className="min-w-0">
-                  <dt className="flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.16em] text-muted uppercase">
-                    <Icon name={item.icon} className="h-3.5 w-3.5 text-berry" />
-                    {item.label}
-                  </dt>
-                  <dd className="mt-1 truncate font-display text-lg text-pine">{item.value}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
-        </section>
-
-        <div className="flex flex-col gap-6">
-          <section id="virtual" className="surface scroll-mt-24 p-6">
-            <div className="flex items-center justify-between gap-3">
-              <h2 className="flex items-center gap-2 font-display text-xl font-semibold">
-                <Icon name="video" className="h-5 w-5 text-frost" />
-                Virtual gathering
-              </h2>
-              <span className={`chip ${card.live_room_enabled ? "border-pine/15 bg-pine/10 text-pine" : ""}`}>
-                {card.live_room_enabled ? (card.live_room_locked ? "Locked" : "On") : "Off"}
-              </span>
-            </div>
-            {card.live_room_enabled ? (
-              <>
-                <p className="mt-2 text-sm text-muted">
-                  Virtual guests can join {opens === 0 ? "at the start time" : `${opens} minutes before the start`}
-                  {partyWin ? (
-                    <>
-                      {" "}(<LocalTime iso={new Date(partyWin.startsAt - opens * 60_000).toISOString()} />)
-                    </>
-                  ) : null}{" "}
-                  until the end. You can open it any time.
-                </p>
-                <p
-                  className={`mt-3 flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold ${
-                    videoReady ? "bg-pine/10 text-pine" : "bg-gold/15 text-gold-900"
-                  }`}
-                >
-                  <span className={`h-2 w-2 rounded-full ${videoReady ? "bg-pine" : "bg-gold"}`} aria-hidden="true" />
-                  {videoReady ? "Video is set up" : "Video calls aren't turned on for this site yet"}
-                </p>
-                <Link href={liveHref} className="btn btn-pine mt-4 w-full">
-                  Open the room
-                </Link>
-                <div className="mt-2 grid grid-cols-2 gap-2">
-                  <Link href={`${`/check?from=${encodeURIComponent(`/cards/${card.id}`)}`}#connection`} className="btn btn-sm btn-outline">
-                    Start test room
-                  </Link>
-                  <Link href={`/check?from=${encodeURIComponent(`/cards/${card.id}`)}`} className="btn btn-sm btn-outline">
-                    Test camera &amp; mic
-                  </Link>
-                </div>
-                <div className="mt-4 border-t border-line/50 pt-4">
-                  <ActionSwitch
-                    action={setLiveRoomLocked}
-                    cardId={card.id}
-                    checked={card.live_room_locked}
-                    label="Lock the room"
-                    hint="Nobody new can join. People already inside stay."
-                  />
-                </div>
-                <ShareInRoomRow cardId={card.id} items={sharedItems} />
-                {breakouts.ready && (
-                  <BreakoutRoomsRow
-                    cardId={card.id}
-                    rooms={breakouts.rooms}
-                    guests={guests.filter((g) => !g.guest_erased_at).map((g) => ({ id: g.id, name: g.recipient_name }))}
-                    branches={branchSuggestions}
-                  />
-                )}
-                {!tipsSeen.has("virtual") && (
-                  <div className="mt-4">
-                    <TipCard id="virtual" title="How the video room works">
-                      Guests joining online open their invitation and tap Join the room. No app and no account. You can share a recipe, photos or slides, and split a big group into rooms.
-                    </TipCard>
-                  </div>
-                )}
-              </>
-            ) : (
-              <p className="mt-2 text-sm text-muted">
-                Bring in the family who can&apos;t travel, by video.{" "}
-                <Link href={`/cards/${card.id}/edit`} className="font-semibold text-berry hover:underline">
-                  Add a virtual gathering
-                </Link>
-              </p>
-            )}
-          </section>
-          {cat.santaTracker && <TrackSantaCompactLink from={`/cards/${card.id}`} />}
-        </div>
-      </div>
-
-      {/* Invite types + day-of plan */}
-      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        {joining ? (
-          <JoiningPanel
-            cardId={card.id}
-            types={inviteTypes}
-            guests={guests.map((g) => ({ invite_type_id: g.invite_type_id, status: statusOf(g) }))}
-            undoSince={joiningUndo}
-          />
-        ) : (
-        <div className="min-w-0">
-        <InviteGroupsPanel
-          cardId={card.id}
-          types={inviteTypes}
-          offers={offers}
-          guests={guests.map((g) => {
-            const t = typeOf(g);
-            const r = first(g.responses);
-            const e = t ? effective(t, offers) : null;
-            const mismatch = !!e && r?.status === "accepted" && ((r.attend_mode === "in_person" && !e.in_person) || (r.attend_mode === "virtual" && !e.virtual));
-            return { invite_type_id: g.invite_type_id, status: statusOf(g), mode: r?.attend_mode ?? null, mismatch };
-          })}
-        />
-        {giftV2Enabled() && inviteTypes.length > 0 && inPerson && card.live_room_enabled && !usesJoiningChoice(inviteTypes) && inviteTypes.some((t) => "system_key" in t) && (
-          <JoiningSwitchOffer cardId={card.id} />
-        )}
-        </div>
-        )}
-        <div id="plan" className="min-w-0 scroll-mt-24">
-        <PartyPlan
-          inPerson={inPerson}
-          virtual={card.live_room_enabled}
-          opensAt={partyWin ? partyWin.startsAt - opens * 60_000 : null}
-          endsAt={partyWin?.endsAt ?? null}
-          timeZoneLabel={timeZoneCity(card.timezone)}
-          timeZone={card.timezone}
-        />
-        </div>
-      </div>
-
       {/* v6.9: drop-in moments (migration 012). v6.11: for an in-person party with a call only. */}
-      {extras && card.live_room_enabled && inPerson && (
+      {!online && extras && card.live_room_enabled && inPerson && (
         <div className="mt-6">
           <MomentsHostPanel
             cardId={card.id}
@@ -783,6 +908,82 @@ async function CardDetail({ params, searchParams }: PageProps) {
             opens={"virtual_opens_lead" in card ? { lead: card.virtual_opens_lead ?? card.virtual_opens_minutes ?? 30, anchor: card.virtual_opens_anchor ?? null } : null}
           />
         </div>
+      )}
+
+        </div>
+      )}
+      {online && (
+        <section className="surface mt-6 p-5 sm:p-6" data-testid="online-tools">
+          <h2 className="flex items-center gap-2 font-display text-2xl font-semibold">
+            <Icon name="video" className="h-5 w-5 text-frost" />
+            Getting ready for the Online Party
+          </h2>
+          <dl className="mt-4 grid gap-3 sm:grid-cols-2">
+            <div className="rounded-2xl bg-parchment/50 px-4 py-3 sm:col-span-2">
+              <dt className="text-[11px] font-semibold tracking-[0.18em] text-muted uppercase">Join link for guests</dt>
+              <dd className="mt-0.5 break-all font-display text-lg text-pine" data-testid="online-join-link">
+                {card.share_code ? shareBase + "/i/" + card.share_code : "Add your name so the invite link turns on."}
+              </dd>
+              <dd className="mt-1 text-sm text-muted">Guests open this link and tap Join when it&apos;s time.</dd>
+            </div>
+            <div>
+              <dt className="text-[11px] font-semibold tracking-[0.18em] text-muted uppercase">Start time</dt>
+              <dd className="mt-0.5 font-display text-lg text-pine"><WhenText date={card.party_date} time={card.party_time} /></dd>
+            </div>
+            <div>
+              <dt className="text-[11px] font-semibold tracking-[0.18em] text-muted uppercase">Who&apos;s joining</dt>
+              <dd className="mt-0.5 font-display text-lg text-pine">{counts.accepted} joining{counts.pending ? ", " + counts.pending + " haven't answered" : ""}</dd>
+            </div>
+          </dl>
+          {card.live_room_enabled && (
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Link href={liveHref} className="btn btn-pine">
+                <Icon name="video" className="h-4 w-4" />
+                Open the party room
+              </Link>
+              <Link href={`/check?from=${encodeURIComponent(`/cards/${card.id}`)}`} className="btn btn-outline" data-testid="online-test-camera">
+                Test your camera and sound
+              </Link>
+            </div>
+          )}
+
+          <div className="mt-6 border-t border-line/50 pt-5" data-testid="online-prep">
+            <h3 className="font-display text-lg font-semibold text-pine">What to prepare ahead</h3>
+            <div className="mt-2 grid gap-2">
+              {card.live_room_enabled && <ShareInRoomRow cardId={card.id} items={sharedItems} />}
+              {!card.live_room_enabled && (
+                <p className="rounded-2xl bg-parchment/50 px-4 py-3 text-sm text-muted">
+                  The party room is off, so recipes can&apos;t be shared yet.{" "}
+                  <Link href={`/cards/${card.id}/edit`} className="font-semibold text-berry hover:underline">Turn it on</Link>
+                </p>
+              )}
+              <p className="rounded-2xl bg-parchment/50 px-4 py-3 text-sm text-ink/80" data-testid="online-gift-shopping">
+                {offers.secret_santa ? (
+                  <>
+                    {giftWord} shopping: once names are drawn, each guest sees gift ideas for their person, sorted by your price limit and what that person likes.{" "}
+                    <a href="#gift" className="font-semibold text-berry hover:underline">See the {giftWord}</a>
+                  </>
+                ) : (
+                  <>
+                    No {giftWord.toLowerCase()} for this party.{" "}
+                    <Link href={`/cards/${card.id}/edit`} className="font-semibold text-berry hover:underline">Edit</Link>
+                  </>
+                )}
+              </p>
+              {breakouts.ready && card.live_room_enabled && (
+                <BreakoutRoomsRow
+                  cardId={card.id}
+                  rooms={breakouts.rooms}
+                  guests={guests.filter((g) => !g.guest_erased_at).map((g) => ({ id: g.id, name: g.recipient_name }))}
+                  branches={branchSuggestions}
+                />
+              )}
+              <p className="rounded-2xl bg-parchment/50 px-4 py-3 text-sm text-ink/80" data-testid="online-guest-test-note">
+                Guests can test their camera and sound from their invitation before the party starts, so everyone is ready on time.
+              </p>
+            </div>
+          </div>
+        </section>
       )}
 
       {/* Gift exchange */}
@@ -849,9 +1050,243 @@ async function CardDetail({ params, searchParams }: PageProps) {
 
       {amazonReady && (
         <div className="mt-6">
-          <AmazonPicksPanel cardId={card.id} picks={hostPicks} tag={hostAmazonTag} images={amazonImagesOn()} secretSanta={offers.secret_santa} />
+          <AmazonPicksPanel cardId={card.id} picks={hostPicks} tag={hostAmazonTag} images={amazonImagesOn()} secretSanta={offers.secret_santa} santaWord={giftName(card.category)} />
         </div>
       )}
+
+      <details className="group mt-8 rounded-2xl bg-white/60 ring-1 ring-line/60 [&_summary::-webkit-details-marker]:hidden" data-testid="more-details">
+        <summary className="flex cursor-pointer list-none items-center justify-between px-5 py-4 font-display text-lg font-semibold text-pine sm:px-6">
+          Invitation details, countdown and settings
+          <Icon name="chevronRight" className="h-4 w-4 transition group-open:rotate-90" />
+        </summary>
+        <div className="px-3 pb-5 sm:px-5">
+          <div className="surface mb-4 p-5">
+            <PartyKindSwitch cardId={card.id} kind={partyKind} />
+          </div>
+      <div className="grid gap-6">
+        {/* Card summary */}
+        <section className="surface overflow-hidden">
+          <div className="grid gap-0 sm:grid-cols-[13rem_minmax(0,1fr)]">
+            <div className="flex items-center justify-center bg-parchment/70 p-6">
+              <CardArt
+                design={card.design}
+                className="h-40 w-40 rounded-2xl shadow-card ring-4 ring-white sm:h-44 sm:w-44"
+              />
+            </div>
+            <div className="p-6">
+              <blockquote className="font-display text-2xl leading-snug text-pine">
+                &ldquo;{card.greeting}&rdquo;
+              </blockquote>
+              <dl className="mt-6 grid gap-5 sm:grid-cols-2">
+                <div className="sm:col-span-2">
+                  <DetailRow icon="calendar" label="When">
+                    <span className="font-display text-xl leading-snug">
+                      <WhenText date={card.party_date} time={card.party_time} />
+                    </span>
+                  </DetailRow>
+                </div>
+                {inPerson && (
+                  <DetailRow icon="pin" label="Where">
+                    <span className="whitespace-pre-wrap">{card.party_address}</span>
+                    {virtualOnlyGuests > 0 && (
+                      <span className="mt-1 flex items-center gap-1.5 text-xs text-muted">
+                        <Icon name="lock" className="h-3 w-3" />
+                        {online ? <>Hidden from {virtualOnlyGuests} {virtualOnlyGuests === 1 ? "guest" : "guests"}</> : <>Hidden from {virtualOnlyGuests} {virtualOnlyGuests === 1 ? "guest who drops" : "guests who drop"} in by video or phone</>}
+                      </span>
+                    )}
+                  </DetailRow>
+                )}
+                {card.live_room_enabled && (
+                  <DetailRow icon="video" label={online ? "Where" : "Drop in"}>
+                    <span>{online ? "Online, everyone together on screen" : "Family who can't be there can drop in by video or phone to say hi"}</span>
+                  </DetailRow>
+                )}
+                {giftV2 && card.ss_join_by && !card.ss_drawn_at && (
+                  <DetailRow icon="gift" label="Gift exchange">
+                    <span>Join by {longDay(card.ss_join_by)}</span>
+                  </DetailRow>
+                )}
+                {card.special_instructions && (
+                  <DetailRow icon="gift" label="Good to know">
+                    <span className="whitespace-pre-wrap text-muted">{card.special_instructions}</span>
+                  </DetailRow>
+                )}
+              </dl>
+              {/* v6.5: the occasion / design / delivery chips were internal labels; only the honoree stays. */}
+              {honoree && (
+                <div className="mt-6 flex flex-wrap gap-2">
+                  <span className="chip border-berry/20 bg-berry/5 text-berry">{honoree}</span>
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
+
+      </div>
+
+      {/* Countdown, live room, Santa */}
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <section className="surface flex flex-col p-6">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="font-display text-xl font-semibold">Countdown</h2>
+            <p className="flex items-center gap-1.5 text-xs text-muted">
+              <Icon name="globe" className="h-3.5 w-3.5" />
+              {timeZoneCity(card.timezone)} time
+              {card.party_end_time ? "" : card.party_time ? " · about 4 hours" : " · all day"}
+            </p>
+          </div>
+          <div className="mt-4">
+            {partyWin ? (
+              <PartyCountdown
+                startsAt={partyWin.startsAt}
+                endsAt={partyWin.endsAt}
+                liveHref={card.live_room_enabled ? liveHref : null}
+                opensMinutes={opens}
+                tone="light"
+                roomWord={partyKind === "online" ? undefined : "The drop-in room opens"}
+              />
+            ) : (
+              <p className="text-sm text-muted">Set a valid date and time zone to start the countdown.</p>
+            )}
+          </div>
+          {partyWin && (
+            <dl className="mt-auto grid grid-cols-3 gap-3 border-t border-line/50 pt-5">
+              {[
+                card.live_room_enabled
+                  ? { label: "Room opens", value: formatZonedTime(partyWin.startsAt - opens * 60_000, card.timezone), icon: "video" as const }
+                  : { label: "Day", value: new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: card.timezone }).format(partyWin.startsAt), icon: "calendar" as const },
+                { label: "Starts", value: card.party_time ? formatZonedTime(partyWin.startsAt, card.timezone) : "All day", icon: "clock" as const },
+                {
+                  label: card.party_end_time ? "Ends" : "Ends about",
+                  value: card.party_time ? formatZonedTime(partyWin.endsAt, card.timezone, partyWin.startsAt) : "Midnight",
+                  icon: "star" as const,
+                },
+              ].map((item) => (
+                <div key={item.label} className="min-w-0">
+                  <dt className="flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.16em] text-muted uppercase">
+                    <Icon name={item.icon} className="h-3.5 w-3.5 text-berry" />
+                    {item.label}
+                  </dt>
+                  <dd className="mt-1 truncate font-display text-lg text-pine">{item.value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </section>
+
+        <div className="flex flex-col gap-6">
+          <section id="virtual" className="surface scroll-mt-24 p-6">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="flex items-center gap-2 font-display text-xl font-semibold">
+                <Icon name="video" className="h-5 w-5 text-frost" />
+                {online ? "Party room" : "Drop in by video or phone"}
+              </h2>
+              <span className={`chip ${card.live_room_enabled ? "border-pine/15 bg-pine/10 text-pine" : ""}`}>
+                {card.live_room_enabled ? (card.live_room_locked ? "Locked" : "On") : "Off"}
+              </span>
+            </div>
+            {card.live_room_enabled ? (
+              <>
+                <p className="mt-2 text-sm text-muted">
+                  Virtual guests can join {opens === 0 ? "at the start time" : `${opens} minutes before the start`}
+                  {partyWin ? (
+                    <>
+                      {" "}(<LocalTime iso={new Date(partyWin.startsAt - opens * 60_000).toISOString()} />)
+                    </>
+                  ) : null}{" "}
+                  until the end. You can open it any time.
+                </p>
+                <p
+                  className={`mt-3 flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold ${
+                    videoReady ? "bg-pine/10 text-pine" : "bg-gold/15 text-gold-900"
+                  }`}
+                >
+                  <span className={`h-2 w-2 rounded-full ${videoReady ? "bg-pine" : "bg-gold"}`} aria-hidden="true" />
+                  {videoReady ? "Video is set up" : "Video calls aren't turned on for this site yet"}
+                </p>
+                <Link href={liveHref} className="btn btn-pine mt-4 w-full">
+                  Open the room
+                </Link>
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <Link href={`${`/check?from=${encodeURIComponent(`/cards/${card.id}`)}`}#connection`} className="btn btn-sm btn-outline">
+                    Start test room
+                  </Link>
+                  <Link href={`/check?from=${encodeURIComponent(`/cards/${card.id}`)}`} className="btn btn-sm btn-outline">
+                    Test camera &amp; mic
+                  </Link>
+                </div>
+                <div className="mt-4 border-t border-line/50 pt-4">
+                  <ActionSwitch
+                    action={setLiveRoomLocked}
+                    cardId={card.id}
+                    checked={card.live_room_locked}
+                    label="Lock the room"
+                    hint="Nobody new can join. People already inside stay."
+                  />
+                </div>
+                <ShareInRoomRow cardId={card.id} items={sharedItems} />
+                {!tipsSeen.has("virtual") && (
+                  <div className="mt-4">
+                    <TipCard id="virtual" title="How the video room works">
+                      Guests joining online open their invitation and tap Join the room. No app and no account. You can share a recipe, photos or slides, and split a big group into rooms.
+                    </TipCard>
+                  </div>
+                )}
+              </>
+            ) : (
+              <p className="mt-2 text-sm text-muted">
+                Let family who can&apos;t be there drop in by video or phone to say hi.{" "}
+                <Link href={`/cards/${card.id}/edit`} className="font-semibold text-berry hover:underline">
+                  Set up drop-in by video or phone
+                </Link>
+              </p>
+            )}
+          </section>
+          {cat.santaTracker && <TrackSantaCompactLink from={`/cards/${card.id}`} />}
+        </div>
+      </div>
+
+      {/* Invite types + day-of plan */}
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        {joining ? (
+          <JoiningPanel
+            gathering={!online}
+            cardId={card.id}
+            types={inviteTypes}
+            guests={guests.map((g) => ({ invite_type_id: g.invite_type_id, status: statusOf(g) }))}
+            undoSince={joiningUndo}
+          />
+        ) : (
+        <div className="min-w-0">
+        <InviteGroupsPanel
+          santaWord={giftName(card.category)}
+          cardId={card.id}
+          types={inviteTypes}
+          offers={offers}
+          guests={guests.map((g) => {
+            const t = typeOf(g);
+            const r = first(g.responses);
+            const e = t ? effective(t, offers) : null;
+            const mismatch = !!e && r?.status === "accepted" && ((r.attend_mode === "in_person" && !e.in_person) || (r.attend_mode === "virtual" && !e.virtual));
+            return { invite_type_id: g.invite_type_id, status: statusOf(g), mode: r?.attend_mode ?? null, mismatch };
+          })}
+        />
+        {giftV2Enabled() && inviteTypes.length > 0 && inPerson && card.live_room_enabled && !usesJoiningChoice(inviteTypes) && inviteTypes.some((t) => "system_key" in t) && (
+          <JoiningSwitchOffer cardId={card.id} />
+        )}
+        </div>
+        )}
+        <div id="plan" className="min-w-0 scroll-mt-24">
+        <PartyPlan
+          inPerson={inPerson}
+          virtual={card.live_room_enabled}
+          opensAt={partyWin ? partyWin.startsAt - opens * 60_000 : null}
+          endsAt={partyWin?.endsAt ?? null}
+          timeZoneLabel={timeZoneCity(card.timezone)}
+          timeZone={card.timezone}
+        />
+        </div>
+      </div>
 
       {/* v6.5: guests always see who's inviting them, so sharing waits for the host's name */}
       {hostInfo.neutral && (
@@ -877,287 +1312,6 @@ async function CardDetail({ params, searchParams }: PageProps) {
         </div>
       )}
 
-      {/* Guests */}
-      <section className="mt-10" id="guests">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 className="font-display text-2xl font-semibold">Guests</h2>
-            <p className="mt-1 max-w-2xl text-sm text-muted">
-              Each guest has a private link. <strong className="font-semibold text-pine">Send invite</strong> emails a
-              polished invitation from {viaDisplayName(hostInfo)} with replies coming to you. <strong className="font-semibold text-pine">Copy</strong>{" "}
-              and <strong className="font-semibold text-pine">Text</strong> let you share a link yourself (Text opens Messages on your phone). Guests marked{" "}
-              <strong className="font-semibold text-pine">Opted in</strong> chose YuleRSVP texts, so for them Text sends the invitation from YuleRSVP instead of emailing. More text options are in{" "}
-              <a href="#texts" className="font-semibold text-berry hover:underline">Texts</a> below. Everyone else gets it by email, with an optional text sign-up on their invitation page. Nothing goes out until you click.
-            </p>
-          </div>
-        </div>
-
-        {!tipsSeen.has("guests") && (
-          <div className="mt-4 max-w-2xl">
-            <TipCard id="guests" title="Adding guests">
-              Pick people from your contacts. Save them in groups, like Family or Work, and next time the whole group is one tap. Nothing is sent until you press Send invite.
-            </TipCard>
-          </div>
-        )}
-        <section id="add-guests" className="surface mt-4 scroll-mt-24 p-6">
-          <h2 className="font-display text-xl font-semibold">Add guests</h2>
-          {contactsRes.contacts.length === 0 ? (
-            <p className="mt-2 text-sm text-muted">
-              You have no contacts yet.{" "}
-              <Link href="/contacts" className="font-semibold text-berry hover:underline">
-                Add contacts
-              </Link>{" "}
-              first.
-            </p>
-          ) : availableContacts.length === 0 ? (
-            <p className="mt-2 text-sm text-muted">
-              Every contact is already on this card.{" "}
-              <Link href="/contacts" className="font-semibold text-berry hover:underline">
-                Add another contact
-              </Link>
-              .
-            </p>
-          ) : (
-            <div className="mt-4">
-              <AddGuestsForm
-                cardId={card.id}
-                contacts={availableContacts}
-                types={
-                  joining
-                    ? joiningTypes.map((t) => ({ id: t.id, name: t.name, is_default: t.is_default, summary: "" }))
-                    : usesJoiningChoice(inviteTypes)
-                      ? []
-                      : inviteTypes.map((t) => ({ id: t.id, name: t.name, is_default: t.is_default, summary: typeBadges(t, offers).join(", ") }))
-                }
-                joining={joining}
-                groups={quickGroups}
-                invitedCount={guests.length}
-              />
-            </div>
-          )}
-        </section>
-
-        {guests.length > 0 && (
-          <GroupGiftsBar
-            cardId={card.id}
-            summary={giftSummaryLine(giftCounts(guests, inviteTypes, offers), offers) || "No gifts on this card"}
-            groups={contactGroups.groups
-              .map((gr) => ({ id: gr.id, name: gr.name, count: guests.filter((g) => g.contact_id && gr.memberIds.includes(g.contact_id)).length }))
-              .filter((gr) => gr.count > 0)}
-            types={(joining ? joiningTypes : inviteTypes.filter((it) => !it.retired_at)).map((it) => ({
-              id: it.id,
-              name: it.name,
-              hint: joining && it.system_key ? JOIN_HINT[it.system_key] : typeBadges(it, offers).join(", "),
-            }))}
-          />
-        )}
-
-        {guests.length > 0 && (
-          <div className="surface mt-4 flex flex-wrap items-center justify-between gap-4 p-5">
-            <div className="min-w-0">
-              <p className="font-display text-lg font-semibold">Ready to send?</p>
-              <p className="text-sm text-muted">
-                Emails come from <span className="font-medium text-pine">{viaDisplayName(hostInfo)}</span>
-                {hostEmail ? <> and replies go to you.</> : "."}
-              </p>
-            </div>
-            <BulkInviteEmailButton
-              cardId={card.id}
-              configured={mailReady}
-              from={formatFrom(viaDisplayName(hostInfo))}
-              replyTo={hostEmail}
-              hostNameMissing={hostInfo.neutral}
-              recipients={guests.flatMap((g) => {
-                const address = first(g.contacts)?.email;
-                return !g.last_emailed_at && address && !optedOut.has(g.id) ? [{ name: g.recipient_name, email: address }] : [];
-              })}
-            />
-          </div>
-        )}
-
-        {guests.length === 0 ? (
-          <div className="surface mt-4 flex flex-col items-center px-6 py-12 text-center">
-            <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-parchment text-berry">
-              <Icon name="users" className="h-6 w-6" />
-            </span>
-            <h3 className="mt-4 font-display text-xl font-semibold">Who&apos;s on the list?</h3>
-            <p className="mt-1 max-w-sm text-sm text-muted">
-              Add guests above. Each one gets a private link you can email, text, or copy.
-            </p>
-          </div>
-        ) : (
-          <>
-          {guests.length > 1 && <GuestFilter counts={filterCounts(guests)} active={show} shown={shownGuests.length} />}
-          <div className="surface mt-4 overflow-hidden">
-            {shownGuests.length === 0 && (
-              <p className="px-5 py-8 text-center text-sm text-muted" data-testid="guest-filter-empty">
-                No one is in this group right now. Tap <strong className="font-semibold text-pine">Everyone</strong> to see the whole list.
-              </p>
-            )}
-            <ul className="divide-y divide-line/40" data-testid="guest-rows">
-              {shownGuests.map((guest) => {
-                const response = first(guest.responses);
-                const contact = first(guest.contacts);
-                const url = inviteUrl(origin, guest.token);
-                const status = statusOf(guest);
-                const mode = response?.attend_mode ?? null;
-                const setByHost = hostSet.has(guest.id);
-                const t = typeOf(guest);
-                const e = t ? effective(t, offers) : null;
-                const current: HostReplyChoice =
-                  status === "accepted" ? (mode === "virtual" ? "virtual" : "in_person") : status === "tentative" ? "tentative" : status === "declined" ? "declined" : "pending";
-                const dropping = picksBy.get(guest.id) ?? [];
-                const typeSelect = joining ? (
-                  <GuestTypeSelect
-                    cardId={card.id}
-                    invitationId={guest.id}
-                    name={guest.recipient_name}
-                    value={guest.invite_type_id ?? defaultTypeId}
-                    types={joiningTypes.map((jt) => ({ id: jt.id, name: jt.name }))}
-                    label="Can join:"
-                  />
-                ) : inviteTypes.length > 1 && !usesJoiningChoice(inviteTypes) ? (
-                  <GuestTypeSelect
-                    cardId={card.id}
-                    invitationId={guest.id}
-                    name={guest.recipient_name}
-                    value={guest.invite_type_id ?? defaultTypeId}
-                    types={inviteTypes.map((it) => ({ id: it.id, name: it.name }))}
-                  />
-                ) : null;
-                return (
-                  <li key={guest.id} className="px-4 py-4 transition hover:bg-cream-50/70 sm:px-5" data-testid="guest-row">
-                    <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-6">
-                      {/* Who, and their reply */}
-                      <div className="flex min-w-0 items-start gap-3">
-                        <Avatar name={guest.recipient_name} />
-                        <div className="min-w-0 flex-1">
-                          <p className="font-semibold leading-snug break-words text-pine">
-                            {guest.recipient_name}
-                            {card.gift_mode === "secret_santa" && guest.gift_opt_in && (
-                              <span title="In the Secret Santa" className="ml-1.5 inline-block align-[-2px] text-berry">
-                                <Icon name="gift" className="h-3.5 w-3.5" />
-                                <span className="sr-only">(in the Secret Santa)</span>
-                              </span>
-                            )}
-                          </p>
-                          <GuestContact email={contact?.email} phone={contact?.phone} textPhone={smsById.get(guest.id)?.phone_source === "guest" ? smsById.get(guest.id)?.phone : null} />
-                          <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
-                            <StatusBadge status={status} mode={mode} />
-                            <span className="text-[11px] text-muted">
-                              {response?.responded_at ? <LocalTime iso={response.responded_at} /> : "No reply yet"}
-                              {setByHost && <span data-testid="set-by-host"> · set by you</span>}
-                            </span>
-                          </div>
-                          {dropping.length > 0 && (
-                            <p className="mt-1 text-xs text-frost" data-testid="row-moments">
-                              <Icon name="video" className="mr-1 inline h-3 w-3 align-[-1px]" />
-                              Dropping in for {dropping.join(" and ").toLowerCase()}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Their note, how they're invited, and texts/email status */}
-                      <div className="min-w-0 pl-[3.25rem] lg:pl-0">
-                        {response?.note ? (
-                          <p className="line-clamp-3 text-sm text-pine/80 italic">&ldquo;{response.note}&rdquo;</p>
-                        ) : null}
-                        <div className="mt-1 flex flex-wrap items-center gap-2 first:mt-0">
-                          {typeSelect}
-                          {(offers.grab_bag || offers.secret_santa) && (
-                            <span className="text-[11px] text-muted" data-testid="guest-gifts">
-                              {(() => {
-                                const gx = giftsFor(t, offers);
-                                const parts = [gx.grab_bag ? "Grab bag" : null, gx.secret_santa ? (guest.gift_opt_in ? "In Secret Santa" : "Secret Santa") : null].filter(Boolean);
-                                return parts.length ? parts.join(" · ") : "No gifts";
-                              })()}
-                            </span>
-                          )}
-                          {textStatusOf(guest) !== "erased" && (
-                            <a href="#texts" className="hover:opacity-80" title={textStatusOf(guest) === "opted_in" ? "Opted in to texts: you can text the invitation instead of emailing it" : "Not texting: email the invitation"}>
-                              <TextStatusChip status={textStatusOf(guest)} />
-                            </a>
-                          )}
-                          {optedOut.has(guest.id) && <span className="invite-chip bg-berry/10 py-0.5 text-[10px] text-berry">No emails</span>}
-                          {guest.guest_erased_at && <span className="invite-chip bg-line/30 py-0.5 text-[10px] text-muted">Erased their details</span>}
-                          {giftV2 && !card.ss_drawn_at && (
-                            <GiftExcludeButton cardId={card.id} invitationId={guest.id} name={guest.recipient_name} excluded={excludedIds.has(guest.id)} giftWord={giftWord} />
-                          )}
-                        </div>
-                        <EmailedStamp at={guest.last_emailed_at} count={guest.email_send_count} />
-                      </div>
-                    </div>
-
-                    {/* One tidy row of actions that wraps on a phone */}
-                    <div className="mt-3 flex flex-wrap items-center gap-2 sm:pl-[3.25rem]" data-testid="guest-actions">
-                      <InviteEmailButton
-                        cardId={card.id}
-                        invitationId={guest.id}
-                        name={guest.recipient_name}
-                        email={contact?.email ?? null}
-                        emailed={Boolean(guest.last_emailed_at)}
-                        configured={mailReady}
-                        optedOut={optedOut.has(guest.id)}
-                        needsName={hostInfo.neutral}
-                      />
-                      <div className="min-w-0 flex-1 sm:flex-none">
-                        <GuestShareLinks
-                          url={url}
-                          recipientName={guest.recipient_name}
-                          cardTitle={card.title}
-                          when={whenLabel}
-                          phone={contact?.phone ?? null}
-                          locked={hostInfo.neutral}
-                          twilio={textingReady && textStatusOf(guest) === "opted_in" ? { cardId: card.id, invitationId: guest.id } : null}
-                        />
-                      </div>
-                      {extras && !guest.guest_erased_at && (
-                        <HostReplyMenu
-                          cardId={card.id}
-                          invitationId={guest.id}
-                          name={guest.recipient_name}
-                          inPerson={e ? e.in_person : inPerson}
-                          virtual={e ? e.virtual : card.live_room_enabled}
-                          current={current}
-                        />
-                      )}
-                      <form action={removeInvitation} className="ml-auto">
-                        <input type="hidden" name="card_id" value={card.id} />
-                        <input type="hidden" name="invitation_id" value={guest.id} />
-                        <ConfirmButton
-                          message={`Remove ${guest.recipient_name} from this card? Their invite link will stop working and any reply will be deleted.`}
-                          className="icon-btn text-muted hover:bg-berry/10 hover:text-berry"
-                        >
-                          <Icon name="trash" className="h-4 w-4" />
-                          <span className="sr-only">Remove {guest.recipient_name}</span>
-                        </ConfirmButton>
-                      </form>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-          </>
-        )}
-      </section>
-
-      {guests.length > 0 && (
-        <GuestTextsPanel
-          hostName={hostInfo.neutral ? null : hostInfo.name}
-          cardId={card.id}
-          rows={textRows}
-          configured={smsConfigured()}
-          schemaReady={smsSchemaReady}
-          partyTime={smsTime(card.party_time)}
-          partyDayLabel={formatPartyWhen(card.party_date, null)}
-          isPartyDay={todayInZone === card.party_date}
-          partyOver={todayInZone > card.party_date}
-          secretSanta={offers.secret_santa}
-          now={nowMs}
-        />
-      )}
 
       {sharedRes.ok && sharedRes.items.length > 0 && (
         <section id="shared" className="surface mt-8 scroll-mt-24 p-5 sm:p-6" data-testid="host-shared">
@@ -1175,8 +1329,14 @@ async function CardDetail({ params, searchParams }: PageProps) {
         </div>
       </section>
 
+          <div className="surface mt-6 p-5 sm:p-6">
+            <CohostsPanel cardId={card.id} items={cohosts?.items ?? []} isOwner={isOwner} ready={!cohostsRes.error} />
+          </div>
+        </div>
+      </details>
+
       {/* Danger zone */}
-      <details className="group mt-8 rounded-2xl border border-berry/25 bg-berry/[0.03] [&_summary::-webkit-details-marker]:hidden">
+      {isOwner && <details className="group mt-8 rounded-2xl border border-berry/25 bg-berry/[0.03] [&_summary::-webkit-details-marker]:hidden">
         <summary className="flex cursor-pointer list-none items-center justify-between px-6 py-4 text-sm font-semibold text-berry">
           Delete this card
           <Icon name="chevronRight" className="h-4 w-4 transition group-open:rotate-90" />
@@ -1196,7 +1356,7 @@ async function CardDetail({ params, searchParams }: PageProps) {
             </ConfirmButton>
           </form>
         </div>
-      </details>
+      </details>}
     </HostShell>
   );
 }

@@ -7,6 +7,7 @@ import { TrackSantaLink } from "@/components/santa/track-santa-link";
 import { WhenText } from "@/components/when-text";
 import { grabBagLine } from "@/lib/gift";
 import { VirtualGathering } from "@/components/virtual-gathering";
+import { giftName } from "@/lib/gift-v2";
 import { categoryOf, designLabel, honoreeLine } from "@/lib/occasions";
 import { partyWindow, timeZoneCity } from "@/lib/party-time";
 import type { PublicInvite } from "@/lib/types";
@@ -23,6 +24,8 @@ import { WelcomeLine } from "@/components/welcome-line";
 import { welcomeLine } from "@/lib/welcome";
 import { RsvpForm } from "./rsvp-form";
 import { SmsOptIn } from "./sms-opt-in";
+import { TextRemindersButton } from "./text-reminders-button";
+import { BringList } from "./bring-list";
 import { AmazonIdeas } from "./amazon-ideas";
 import { hostFirstName } from "@/lib/host-name";
 import { momentsFor, opensAtLabel, type InviteExtras } from "@/lib/moments";
@@ -45,12 +48,18 @@ export function InviteCard({
   replyBy = null,
   repliesClosed = false,
   isHost = false,
+  bring = null,
+  partyKind = "gathering",
 }: {
   /** v6.11: replies close after this day (null: open until the party). */
   replyBy?: string | null;
   repliesClosed?: boolean;
   /** v6.11: this is the host's own invitation. */
   isHost?: boolean;
+  /** v6.21: who's bringing what, when the host turned it on. */
+  /** v6.21: a Gathering shows the video and phone add-on as "drop in". */
+  partyKind?: "gathering" | "online";
+  bring?: { enabled: boolean; items: { id: string; label: string; mine: boolean; name: string | null }[] } | null;
   /** v6.9 moments, grab bag status, dial-in (null before migration 012). */
   extras?: InviteExtras | null;
   /** v6.9 phone dial-in line (null unless the site has dial-in set up). */
@@ -167,7 +176,7 @@ export function InviteCard({
 
           {welcomeText && <WelcomeLine text={welcomeText} />}
 
-          <InviteSummary invite={invite} />
+          <InviteSummary invite={invite} gathering={partyKind !== "online" && invite.party_in_person} />
 
           <dl className="mt-3 grid gap-3">
             <div className="rounded-2xl px-4 py-4 text-center" style={{ background: theme.panel, color: theme.panelText }}>
@@ -222,7 +231,7 @@ export function InviteCard({
                   </dt>
                   <dd className="mt-0.5 font-medium">
                     {invite.in_person
-                      ? "You can switch to the virtual gathering any time, even on the day."
+                      ? partyKind !== "online" ? "You can drop in by video or phone any time, even on the day." : "You can switch to joining online any time, even on the day."
                       : "Online. A private video room just for this gathering; no app or account needed."}
                   </dd>
                   {invite.virtual_opens_minutes !== 0 && (
@@ -260,6 +269,7 @@ export function InviteCard({
             <div className="mt-6">
               <VirtualGathering
                 liveHref={liveHref}
+                dropIn={partyKind !== "online" && invite.party_in_person}
                 checkHref={`/check?from=${encodeURIComponent(`/invite/${token}`)}`}
                 startsAt={partyWin.startsAt}
                 endsAt={partyWin.endsAt}
@@ -273,7 +283,7 @@ export function InviteCard({
           {inPersonGuest && invite.live_room_enabled && (
             <p className="mt-4 flex items-start gap-2 rounded-xl bg-frost/10 px-4 py-3 text-sm text-pine">
               <Icon name="refresh" className="mt-0.5 h-4 w-4 shrink-0 text-frost" />
-              Can&apos;t make it in person after all? Change your reply to “Joining online” and the video room appears here.
+              {partyKind !== "online" ? "Can't make it in person after all? Change your reply to “Drop in by video or phone” and the drop-in room appears here." : "Can't make it in person after all? Change your reply to “Joining online” and the video room appears here."}
             </p>
           )}
 
@@ -297,6 +307,7 @@ export function InviteCard({
               partyInPerson={invite.party_in_person}
               replyBy={replyBy}
               closed={repliesClosed && !isHost}
+              dropIn={partyKind !== "online"}
             />
             {invite.rsvp_status !== "pending" && !isHost && (
               <p className="mt-3 text-center text-xs text-muted" data-testid="keep-invitations">
@@ -305,8 +316,13 @@ export function InviteCard({
                 </a>
               </p>
             )}
+            {/* v6.21: a simple way in for guests who haven't asked for texts. */}
+            {!invite.sms?.opted_in && <TextRemindersButton />}
             {/* Optional text opt-in, right below the RSVP buttons (v6.3). */}
-            <SmsOptIn token={token} initial={invite.sms} />
+            <div id="texts-signup" className="scroll-mt-24">
+              <SmsOptIn token={token} initial={invite.sms} />
+            </div>
+            {bring && bring.enabled && <BringList token={token} initial={bring.items} />}
           </div>
 
           {offerMoments && extras && (
@@ -342,7 +358,7 @@ export function InviteCard({
               {shop && <GrabBagFinder tag={shop.tag} budget={gift.budget} currency={gift.currency} />}
               {extras?.grab_player && <GrabBagReady token={token} initial={extras.grab_ready} />}
               {!gift.secret_santa && shop && (
-                <AmazonIdeas shop={shop} hostFirst={hostFirstName(invite.host_name)} budget={gift.budget} currency={gift.currency} catalogTitle="Need a grab bag idea?" />
+                <AmazonIdeas shop={shop} hostFirst={hostFirstName(invite.host_name)} budget={gift.budget} currency={gift.currency} catalogTitle="Need a grab bag idea?" word={giftName(invite.category)} />
               )}
             </section>
           )}

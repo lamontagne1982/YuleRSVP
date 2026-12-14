@@ -88,7 +88,7 @@ export function DropInMoments({
       <p className="mt-1 text-sm text-muted">
         {online
           ? `Pick up to two and ${host} will know to look out for you on the call. ${zone ? "Times are in " + zone + "." : ""}`
-          : `Drop in online for a moment or two. Pick up to two and ${host} will know to look out for you. No app or account. ${zone ? "Times are in " + zone + "." : ""}`}
+          : `Drop in by video or phone for a moment or two. Pick up to two and ${host} will know to look out for you. No app or account. ${zone ? "Times are in " + zone + "." : ""}`}
       </p>
       <ul className="mt-4 grid gap-2">
         {moments.map((m) => {

@@ -4,7 +4,7 @@
  * cards.category are validated text columns, migration 004).
  */
 
-export type CategoryId = "christmas" | "birthday" | "new_year" | "hanukkah" | "thanksgiving" | "reunion" | "easter" | "general";
+export type CategoryId = "christmas" | "birthday" | "new_year" | "hanukkah" | "thanksgiving" | "reunion" | "easter" | "general" | "ramadan" | "eid_fitr" | "eid_adha";
 export type EffectId = "none" | "snow" | "sparkles" | "confetti" | "gold_dust" | "petals" | "balloons";
 export type EffectIntensity = "soft" | "medium" | "full";
 
@@ -232,6 +232,81 @@ export const CATEGORIES: Category[] = [
     },
   },
   {
+    id: "ramadan",
+    label: "Ramadan Iftar",
+    blurb: "Breaking the fast together at sunset",
+    defaultTitle: "Ramadan Iftar",
+    defaultGreeting: "Join us for Iftar!",
+    defaultEffect: "sparkles",
+    eyebrow: "You're invited",
+    sealGlyph: "☾",
+    honoree: false,
+    santaTracker: false,
+    tracker: null,
+    giftWord: "gift exchange",
+    theme: {
+      pageBg: "radial-gradient(1200px 600px at 50% -10%,#14684d 0%,#0b3d2e 55%,#05281f 100%)",
+      envelope: "#f7f3e6",
+      envelopeEdge: "#e3dcc2",
+      seal: "#0f5a43",
+      sealText: "#f3d27a",
+      accent: "#0f5a43",
+      panel: "#0b3d2e",
+      panelText: "#f7f3e6",
+      panelLabel: "#f3d27a",
+    },
+  },
+  {
+    id: "eid_fitr",
+    label: "Eid al-Fitr",
+    blurb: "Celebrating the end of Ramadan",
+    defaultTitle: "Eid al-Fitr celebration",
+    defaultGreeting: "Eid Mubarak! Come celebrate with us.",
+    defaultEffect: "sparkles",
+    eyebrow: "You're invited",
+    sealGlyph: "☾",
+    honoree: false,
+    santaTracker: false,
+    tracker: null,
+    giftWord: "gift exchange",
+    theme: {
+      pageBg: "radial-gradient(1200px 600px at 50% -10%,#1a7a58 0%,#0d4a38 55%,#06301f 100%)",
+      envelope: "#fbf7ea",
+      envelopeEdge: "#e6dfc6",
+      seal: "#b8892a",
+      sealText: "#0b3d2e",
+      accent: "#0f5a43",
+      panel: "#0d4a38",
+      panelText: "#fbf7ea",
+      panelLabel: "#f6dc8a",
+    },
+  },
+  {
+    id: "eid_adha",
+    label: "Eid al-Adha",
+    blurb: "Family, feasting and giving",
+    defaultTitle: "Eid al-Adha gathering",
+    defaultGreeting: "Eid Mubarak! Join us for a feast.",
+    defaultEffect: "sparkles",
+    eyebrow: "You're invited",
+    sealGlyph: "☾",
+    honoree: false,
+    santaTracker: false,
+    tracker: null,
+    giftWord: "gift exchange",
+    theme: {
+      pageBg: "radial-gradient(1200px 600px at 50% -10%,#155e63 0%,#0b3d40 55%,#052628 100%)",
+      envelope: "#fbf7ea",
+      envelopeEdge: "#e6dfc6",
+      seal: "#b8892a",
+      sealText: "#06301f",
+      accent: "#0f5a43",
+      panel: "#0b3d40",
+      panelText: "#fbf7ea",
+      panelLabel: "#f6dc8a",
+    },
+  },
+  {
     id: "general",
     label: "Any occasion",
     blurb: "Dinners, showers, team parties",
@@ -292,6 +367,11 @@ export const DESIGNS: Design[] = [
   { id: "family_tree", category: "reunion", label: "Family tree" },
   // Easter
   { id: "easter_eggs", category: "easter", label: "Painted eggs" },
+  // v6.21 Ramadan and Eid
+  { id: "ramadan_lanterns", category: "ramadan", label: "Crescent and lanterns" },
+  { id: "ramadan_mosque", category: "ramadan", label: "Crescent over the mosque" },
+  { id: "eid_fitr_moon", category: "eid_fitr", label: "Eid crescent" },
+  { id: "eid_adha_moon", category: "eid_adha", label: "Eid crescent" },
   // General
   { id: "general_lanterns", category: "general", label: "String lights" },
   { id: "general_florals", category: "general", label: "Florals" },

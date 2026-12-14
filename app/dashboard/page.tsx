@@ -22,6 +22,7 @@ import { ActivityFeed } from "@/components/activity-feed";
 import { ShareRequests } from "@/components/share-requests";
 import { loadActivity } from "@/lib/activity";
 import { InvitedParties } from "@/components/invited-parties";
+import { CohostedParties, type CohostedParty } from "@/components/cohosted-parties";
 import { loadMyInvitations } from "@/lib/my-invitations-server";
 
 export const metadata: Metadata = { title: "Dashboard" };
@@ -48,6 +49,10 @@ async function Dashboard({ searchParams }: { searchParams: Promise<{ notice?: st
     // v6.20 (017): parties other hosts invited this account to (its confirmed email or phone).
     loadMyInvitations(supabase),
   ]);
+  // v6.21 (018): parties this account helps host as a co-host. Empty before migration 018.
+  const cohostedRes = await supabase.rpc("my_cohosted_cards");
+  const cohosted = cohostedRes.error ? [] : ((cohostedRes.data ?? []) as CohostedParty[]);
+
   const offerTour = !promptRes.error && promptRes.data === true && tour !== "1";
 
   const host = resolveHostName({ firstName: profile?.first_name, lastName: profile?.last_name, displayName: profile?.display_name, username: profile?.username, email });
@@ -102,7 +107,7 @@ async function Dashboard({ searchParams }: { searchParams: Promise<{ notice?: st
   const stats: { label: string; value: number; icon: IconName; tone: string }[] = [
     { label: "Guests invited", value: overall.total, icon: "users", tone: "bg-pine text-gold-300" },
     { label: "Coming in person", value: overall.in_person, icon: "pin", tone: "bg-pine-600 text-cream" },
-    { label: "Joining virtually", value: overall.virtual, icon: "video", tone: "bg-frost text-cream" },
+    { label: "By video or phone", value: overall.virtual, icon: "video", tone: "bg-frost text-cream" },
     { label: "Awaiting reply", value: overall.pending, icon: "clock", tone: "bg-parchment text-pine" },
   ];
 
@@ -214,6 +219,8 @@ async function Dashboard({ searchParams }: { searchParams: Promise<{ notice?: st
           <CardList cards={cards} />
         )}
       </section>
+
+      <CohostedParties items={cohosted} />
 
       {cards.length > 0 && <InvitedParties items={invited.items} verified={invited.verified} email={email ?? null} />}
 

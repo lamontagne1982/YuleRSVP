@@ -64,7 +64,7 @@ const FEATURES: { icon: IconName; title: string; body: string }[] = [
   {
     icon: "clock",
     title: "Drop in for a moment",
-    body: "Can't stay all evening? Guests pick the toast or the gift opening and pop into the video room for just that, with the same link.",
+    body: "Can't stay all evening? Guests pick the toast or the gift opening and drop into the video room for just that, with the same link.",
   },
   {
     icon: "grid",
@@ -98,7 +98,7 @@ const FAQ = [
     a: "No. Everything works in the web browser on a phone, tablet or computer, including the video room. No app and no sign-up for guests.",
   },
   {
-    q: "Can someone just pop in for the toast?",
+    q: "Can someone just drop in for the toast?",
     a: "Yes. On their invitation, guests who can't stay pick one or two moments, like the toast or the gift opening. You see who's coming for which, and on the day they open the same link and tap Join the room.",
   },
   {
@@ -155,7 +155,7 @@ export default function LandingPage() {
               </Link>
               <Link href="/tour" className="btn btn-lg btn-outline-light" data-testid="hero-tour">
                 <Icon name="play" className="h-3.5 w-3.5" />
-                Take a little tour
+                Take the tour
               </Link>
             </div>
             <a href="#find" className="mt-6 inline-flex items-center gap-2 rounded-full bg-white/10 px-4 py-2 text-sm font-semibold text-cream ring-1 ring-gold/40 transition hover:bg-white/15" data-testid="hero-find">
@@ -516,7 +516,7 @@ const STORY: { icon: IconName; title: string; body: string }[] = [
   { icon: "send", title: "You send the card", body: "Pick your family group and press Send. Everyone gets their own link by email or text." },
   { icon: "gift", title: "Your sister adds two wishes", body: "She taps a couple of ideas within the spending limit. Only her Secret Santa will see them." },
   { icon: "users", title: "Uncle Joe has his own party", body: "He can't come, so he taps Gift exchange. You can see he'll drop in for that." },
-  { icon: "video", title: "A laptop stays open in the room", body: "At gift time, Joe and a cousin pop in together, watch the gifts, say hello, and head back to their own party." },
+  { icon: "video", title: "A laptop stays open in the room", body: "At gift time, Joe and a cousin drop in together, watch the gifts, say hello, and head back to their own party." },
   { icon: "check", title: "One person still needs to buy", body: "You see who has their gift without seeing who drew whom, and tap Send a friendly reminder." },
 ];
 
@@ -570,7 +570,7 @@ const WHY: { title: string; us: string; others: string }[] = [
   },
   {
     title: "Drop in for a short moment",
-    us: "Guests who can't stay pick the toast or the gift opening and pop into the video room for just that.",
+    us: "Guests who can't stay pick the toast or the gift opening and drop into the video room for just that.",
     others: "A usual reply is all or nothing: coming, or not.",
   },
   {

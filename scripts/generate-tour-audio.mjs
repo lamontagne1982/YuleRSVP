@@ -7,6 +7,9 @@
  *   npm run tour:audio -- --sample    make just the opening line, to listen to first
  *   npm run tour:audio                make every line that isn't recorded yet, then write the manifest
  *
+ * v6.21: recordings that already exist are never overwritten, and nothing is deleted automatically.
+ *   npm run tour:audio:cleanup        (asks first) removes only recordings no current tour line uses
+ *
  * Settings (environment, or asked in the terminal):
  *   AZURE_SPEECH_KEY      your Azure Speech key. If it isn't set, it is typed hidden and never saved.
  *   AZURE_SPEECH_REGION   default eastus
@@ -100,7 +103,13 @@ async function synthesize(text, { key, region, voice }) {
 }
 
 function writeManifest(lines) {
+  // v6.21: keep entries earlier versions still point at, so going back to v6.20 keeps its recordings listed.
   const manifest = {};
+  try {
+    for (const [k, v] of Object.entries(JSON.parse(fs.readFileSync(MANIFEST, "utf8")))) {
+      if (typeof v === "string" && exists(path.join(AUDIO_DIR, path.basename(v)))) manifest[k] = v;
+    }
+  } catch {}
   for (const line of lines) {
     if (exists(fileFor(AUDIO_DIR, line.text))) manifest[keyOf(line.text)] = "/tour/audio/" + keyOf(line.text) + ".mp3";
   }
@@ -182,9 +191,11 @@ async function main() {
     return;
   }
 
-  const removed = prune(lines);
+  // v6.21: never delete or overwrite recordings automatically. Old clips stay for going back to v6.20.
+  void prune;
   const count = writeManifest(lines);
-  console.log("\nDone. " + count + " of " + lines.length + " lines are recorded." + (removed ? " Removed " + removed + " old recording" + (removed === 1 ? "" : "s") + " no longer used." : ""));
+  console.log("\nDone. " + count + " recordings are listed. Existing recordings were kept as they were.");
+  console.log("To remove recordings no tour uses any more, run: npm run tour:audio:cleanup");
   console.log("Next: git add -A public/tour/audio lib/tour/audio-manifest.json && git commit -m \"Add Ava Dragon HD tour audio\" && git push");
 }
 

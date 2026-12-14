@@ -612,3 +612,19 @@ body:has([data-live-shell]) [data-toaster] {
   .pd-snow, .moment-burst { display: none; }
   .join-glow { box-shadow: 0 0 0 3px rgb(244 201 93 / 0.6); }
 }
+
+/* v6.21: optional animated backgrounds (off by default). Slow and gentle. */
+.yab { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
+.yab-piece { position: absolute; left: var(--x); top: -8%; opacity: var(--o); will-change: transform; }
+.yab-snow .yab-piece { width: calc(6px * var(--s)); height: calc(6px * var(--s)); border-radius: 9999px; background: #fff; box-shadow: 0 0 6px rgba(255,255,255,.6); animation: yab-fall var(--d) linear var(--delay) infinite; }
+.yab-petals .yab-piece { width: calc(12px * var(--s)); height: calc(8px * var(--s)); border-radius: 80% 10% 80% 10%; background: #f4b6c6; animation: yab-fall calc(var(--d) * 1.2) linear var(--delay) infinite; }
+.yab-lanterns .yab-piece { top: var(--y); width: calc(14px * var(--s)); height: calc(20px * var(--s)); border-radius: 40% 40% 45% 45%; background: radial-gradient(circle at 50% 40%, #ffe9a8, #e0a93b 70%, #b57a1e); box-shadow: 0 0 14px rgba(242, 200, 90, .55); animation: yab-float calc(var(--d) * 0.8) ease-in-out var(--delay) infinite; }
+.yab-sparkles .yab-piece, .yab-stars .yab-piece { top: var(--y); width: calc(5px * var(--s)); height: calc(5px * var(--s)); border-radius: 9999px; background: #f6dc8a; box-shadow: 0 0 8px rgba(246, 220, 138, .8); animation: yab-twinkle calc(var(--d) * 0.25) ease-in-out var(--delay) infinite; }
+.yab-stars .yab-piece { background: #fff4d6; }
+@keyframes yab-fall { from { transform: translate3d(0, -10vh, 0) rotate(0deg); } to { transform: translate3d(var(--drift), 115vh, 0) rotate(180deg); } }
+@keyframes yab-float { 0%, 100% { transform: translate3d(0, 0, 0); opacity: var(--o); } 50% { transform: translate3d(var(--drift), -18px, 0); opacity: calc(var(--o) * .6); } }
+@keyframes yab-twinkle { 0%, 100% { opacity: .15; transform: scale(.7); } 50% { opacity: var(--o); transform: scale(1.15); } }
+@media (prefers-reduced-motion: reduce) {
+  .yab-piece { animation: none !important; }
+  .yab-snow .yab-piece, .yab-petals .yab-piece { top: var(--y); }
+}

@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "tour:audio": "node --no-warnings scripts/generate-tour-audio.mjs"
+    "tour:audio": "node --no-warnings scripts/generate-tour-audio.mjs",
+    "tour:audio:cleanup": "node --no-warnings scripts/cleanup-tour-audio.mjs"
   },
   "dependencies": {
     "@livekit/components-react": "^2.9.26",

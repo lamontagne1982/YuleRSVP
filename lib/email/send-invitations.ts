@@ -50,13 +50,26 @@ async function loadCard(host: Host, cardId: string) {
     host.supabase.from("invite_types").select("*").eq("card_id", cardId).returns<InviteType[]>(),
     host.supabase.rpc("card_email_opt_outs", { p_card_id: cardId }),
   ]);
-  if (!card || card.owner_id !== host.userId) return null;
+  if (!card) return null;
+  // v6.21: a co-host can send invitations too. They still come from the creator, with replies to the creator.
+  type Prof = { display_name: string | null; username: string | null; first_name?: string | null; last_name?: string | null };
+  let ownerProfile: Prof | null = profile;
+  let cohost = false;
+  if (card.owner_id !== host.userId) {
+    const { data: ident, error: identError } = await host.supabase.rpc("card_creator_identity", { p_card_id: cardId });
+    const who = ident as { owner_id: string; email: string | null; first_name: string | null; last_name: string | null; display_name: string | null; username: string | null } | null;
+    if (identError || !who || who.owner_id !== card.owner_id) return null;
+    cohost = true;
+    ownerProfile = { display_name: who.display_name, username: who.username, first_name: who.first_name, last_name: who.last_name };
+    host = { ...host, email: who.email, signupName: null };
+  }
   // Never email without knowing each guest's invite type (it decides who gets the address).
   if (typesError || !types?.length) return { error: "Email invitations need the site's latest database update (see the update notes)." } as const;
   // Never email without knowing who unsubscribed.
   if (optOutError) return { error: "Email invitations need the site's latest database update (see the update notes)." } as const;
   const optedOut = new Set(((optOuts ?? []) as (string | { card_email_opt_outs: string })[]).map((r) => (typeof r === "string" ? r : r.card_email_opt_outs)));
-  const host_ = resolveHostName({ firstName: profile?.first_name, lastName: profile?.last_name, displayName: profile?.display_name, username: profile?.username, signupName: host.signupName, email: host.email });
+  void cohost;
+  const host_ = resolveHostName({ firstName: ownerProfile?.first_name, lastName: ownerProfile?.last_name, displayName: ownerProfile?.display_name, username: ownerProfile?.username, signupName: host.signupName, email: host.email });
   // v6.6: guests left out of the gift exchange don't get the join-by line.
   let giftExcluded = new Set<string>();
   if (isGiftV2(card)) {
@@ -77,10 +90,10 @@ async function loadCard(host: Host, cardId: string) {
     const win = partyWindow(card);
     momentsLine = momentsEmailLine(momentsFor(extras?.moments), [], spokenTimeZone(card.timezone, win?.startsAt ?? Date.now()));
   }
-  return { card, host: host_, types: types ?? [], optedOut, giftExcluded, phoneLine, momentsLine };
+  return { card, host: host_, types: types ?? [], optedOut, giftExcluded, phoneLine, momentsLine, replyTo: host.email };
 }
 
-type Loaded = { card: Card; host: HostName; types: InviteType[]; optedOut: Set<string>; giftExcluded?: Set<string>; phoneLine?: string | null; momentsLine?: string | null };
+type Loaded = { card: Card; host: HostName; types: InviteType[]; optedOut: Set<string>; giftExcluded?: Set<string>; phoneLine?: string | null; momentsLine?: string | null; replyTo?: string | null };
 
 function buildMessage(host: Host, loaded: Loaded, guest: GuestRow, to: string, siteUrl: string): EmailMessage {
   const { card, host: hostInfo, types } = loaded;

@@ -66,7 +66,7 @@ export function GuestInviteScreen({ data, update, act, props }: ScreenProps) {
   const theme = cat.theme;
   const choices = [
     data.inPerson && IN_PERSON,
-    data.virtual && VIRTUAL,
+    data.virtual && (data.partyKind !== "online" && data.inPerson ? { ...VIRTUAL, label: "Drop in by video or phone", hint: "Say hi for a few minutes, from wherever you are" } : VIRTUAL),
     DECLINED,
   ].filter(Boolean) as Choice[];
   const [opened, setOpened] = useState(santa);
@@ -140,7 +140,7 @@ export function GuestInviteScreen({ data, update, act, props }: ScreenProps) {
     setError(null);
     setMessage(
       pick === "virtual"
-        ? "Wonderful! You're joining online. Come back to this page when the room opens."
+        ? (data.partyKind !== "online" ? "Wonderful! You can drop in by video or phone. Come back to this page when the room opens." : "Wonderful! You're joining online. Come back to this page when the room opens.")
         : "Thank you! Your reply was sent to your host. You can change it any time with this same link.",
     );
     update({ reply: pick, replyNote: note });
@@ -215,7 +215,7 @@ export function GuestInviteScreen({ data, update, act, props }: ScreenProps) {
             </p>
             <p className="mt-1 font-display text-lg leading-snug text-pine">
               {data.inPerson && data.virtual
-                ? JOIN_SENTENCE.either
+                ? (data.partyKind !== "online" ? "You're invited to come in person, and you can drop in by video or phone if plans change." : JOIN_SENTENCE.either)
                 : data.inPerson
                   ? JOIN_SENTENCE.in_person
                   : "This is an online gathering."}
@@ -230,7 +230,7 @@ export function GuestInviteScreen({ data, update, act, props }: ScreenProps) {
               {data.virtual && (
                 <li className="invite-chip bg-pine/10 text-pine ring-1 ring-pine/20">
                   <Icon name="video" className="h-3.5 w-3.5" />
-                  {data.inPerson ? "Online backup" : "Online"}
+                  {data.inPerson ? (data.partyKind !== "online" ? "Drop in by video or phone" : "Online backup") : "Online"}
                 </li>
               )}
             </ul>
@@ -290,7 +290,7 @@ export function GuestInviteScreen({ data, update, act, props }: ScreenProps) {
                   </dt>
                   <dd className="mt-0.5 font-medium">
                     {data.inPerson
-                      ? "You can switch to the virtual gathering any time, even on the day."
+                      ? (data.partyKind !== "online" ? "You can switch to dropping in by video or phone any time, even on the day." : "You can switch to the virtual gathering any time, even on the day.")
                       : "Online. A private video room just for this gathering; no app or account needed."}
                   </dd>
                   <dd className="mt-0.5 text-sm text-muted">
@@ -421,7 +421,7 @@ export function GuestInviteScreen({ data, update, act, props }: ScreenProps) {
                 data={data}
                 update={update}
                 act={act}
-                mode={santa ? "santa" : "join"}
+                mode="join" /* v6.21: the only "santa" use is the gift exchange short demo lead-in, which shows the Secret Santa before joining */
                 eligible={pick !== "declined"}
                 say={say}
               />

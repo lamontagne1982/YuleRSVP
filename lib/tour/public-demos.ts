@@ -1,4 +1,4 @@
-import { partLength, tourLength } from "@/lib/tour/length";
+import { partLength, stepsSeconds, tourLength } from "@/lib/tour/length";
 import { TOURS, tourBySlug } from "@/lib/tour/tours";
 
 /**
@@ -40,29 +40,41 @@ export type PublicDemo = {
   seconds: number;
   /** "About 1 minute" style label for the card. */
   minutes: number;
+  /** v6.21: a full tour for one kind of party. */
+  preset?: { partyKind: "gathering" | "online"; inPerson?: boolean; address?: string; title?: string };
+  /** v6.21: gallery group. */
+  group?: "gathering" | "online" | "both";
+  /** v6.21: this is one of the full-length tours. */
+  full?: boolean;
 };
 
-type Row = { slug: string; part: string | null; title: string; line: string; art: DemoArt };
+type Row = { slug: string; part: string | null; title: string; line: string; art: DemoArt; preset?: PublicDemo["preset"]; group?: PublicDemo["group"]; full?: boolean };
 
 const MAIN = "send-an-invitation";
 
 const ROWS: Row[] = [
   { slug: "full", part: null, title: "A whole YuleRSVP party, start to finish", line: "You make a card, send it, watch the replies roll in, swap gifts and gather on video, all in one cozy walk-through.", art: "globe" },
-  { slug: "create-card", part: "create-card", title: "Make your party card", line: "Pick a design, add the date and address, and watch your invitation come together.", art: "card" },
-  { slug: "guest-groups", part: "guest-groups", title: "Sort your guests into groups", line: "Family, friends and neighbors in tidy groups, and how to delete one safely.", art: "groups" },
-  { slug: "invite", part: "invite", title: "Send your invitations", line: "Email them, or drop one link in the family group text, then see what your guest sees.", art: "envelope" },
-  { slug: "find-invitation", part: "find-invitation", title: "Find your invitation without the link", line: "Lost the text? Type your email or phone on the home page and your invitation, and the number to call, are right there.", art: "envelope" },
-  { slug: "moment-times", part: "moment-times", title: "Set times for each part of the party", line: "Dinner, gifts and games each get their own time, so guests can drop in for what they can make.", art: "clock" },
-  { slug: "gift-groups", part: "gift-groups", title: "Choose who joins what", line: "Decide which groups join the gift exchange and which just drop in, and see how each invitation reads.", art: "venn" },
-  { slug: "gift-exchange", part: "gift-exchange", title: "Join the gift exchange", line: "A guest says yes to Secret Santa, confirms an address and picks a few wishes.", art: "gifts" },
-  { slug: "shop", part: "shop", title: "Find your person and shop", line: "Unwrap who you're shopping for, browse ideas by price and mark it bought.", art: "bag" },
-  { slug: "grab-bag", part: "grab-bag", title: "Shop for a grab bag gift", line: "Find something silly within the budget, search for anything, and wrap it up.", art: "plunger" },
-  { slug: "check-in", part: "check-in", title: "Check in on the shoppers", line: "See who still needs a gift and send one gentle reminder.", art: "checklist" },
-  { slug: "video-party", part: "video-party", title: "Join the video party", line: "Party day: the countdown, the video room, and Where's Santa on the globe.", art: "video" },
-  { slug: "join-by-phone", part: "join-by-phone", title: "Join the party by phone", line: "Grandma calls in from her landline and she's right there with everyone.", art: "phone" },
-  { slug: "cook-together", part: "cook-together", title: "Cook together", line: "Bring in a recipe from a link, tidy it up and cook along one big step at a time.", art: "pot" },
-  { slug: "online-cooking-party", part: "online-cooking-party", title: "Host an online cooking party", line: "A cookie night over video, from the invitation to cooking along together.", art: "cookies" },
-  { slug: "easter-bunny", part: "easter-bunny", title: "Track the Easter Bunny", line: "An Easter party with a video call for far-away family, and a bunny on the map.", art: "bunny" },
+  // v6.21: one full-length tour for each kind of party. Both share the opening scenes (sign in, dashboard, making the card).
+  { slug: "gathering", part: null, title: "A Gathering, start to finish", line: "An in-person party: make the card, invite everyone, follow the replies, mark someone as coming, and see family drop in by video or phone with the Santa tracker.", art: "card", preset: { partyKind: "gathering" }, group: "gathering", full: true },
+  { slug: "online-party", part: null, title: "An Online Party, start to finish", line: "Everyone together on screen: the join link and start time, what to prepare ahead, who's joining, breakout rooms, shared recipes and the gift view.", art: "video", preset: { partyKind: "online", inPerson: false, address: "", title: "Online cookie night" }, group: "online", full: true },
+  { slug: "create-card", part: "create-card", title: "Make your party card", line: "Pick a design, add the date and address, and watch your invitation come together.", art: "card" , group: "both" },
+  { slug: "guest-groups", part: "guest-groups", title: "Sort your guests into groups", line: "Family, friends and neighbors in tidy groups, and how to delete one safely.", art: "groups" , group: "both" },
+  { slug: "invite", part: "invite", title: "Send your invitations", line: "Email them, or drop one link in the family group text, then see what your guest sees.", art: "envelope" , group: "both" },
+  { slug: "find-invitation", part: "find-invitation", title: "Find your invitation without the link", line: "Lost the text? Type your email or phone on the home page and your invitation, and the number to call, are right there.", art: "envelope" , group: "both" },
+  { slug: "moment-times", part: "moment-times", title: "Set times for each part of the party", line: "Dinner, gifts and games each get their own time, so guests can drop in for what they can make.", art: "clock" , group: "gathering" },
+  { slug: "gift-groups", part: "gift-groups", title: "Choose who joins what", line: "Decide which groups join the gift exchange and which just drop in, and see how each invitation reads.", art: "venn" , group: "gathering" },
+  { slug: "gift-exchange", part: "gift-exchange", title: "Join the gift exchange", line: "A guest says yes to Secret Santa, confirms an address and picks a few wishes.", art: "gifts" , group: "both" },
+  { slug: "shop", part: "shop", title: "Find your person and shop", line: "Unwrap who you're shopping for, browse ideas by price and mark it bought.", art: "bag" , group: "both" },
+  { slug: "grab-bag", part: "grab-bag", title: "Shop for a grab bag gift", line: "Find something silly within the budget, search for anything, and wrap it up.", art: "plunger" , group: "gathering" },
+  { slug: "check-in", part: "check-in", title: "Check in on the shoppers", line: "See who still needs a gift and send one gentle reminder.", art: "checklist" , group: "both" },
+  { slug: "video-party", part: "video-party", title: "Join the video party", line: "Party day: the countdown, the video room, and Where's Santa on the globe.", art: "video" , group: "gathering" },
+  { slug: "join-by-phone", part: "join-by-phone", title: "Join the party by phone", line: "Grandma calls in from her landline and she's right there with everyone.", art: "phone" , group: "gathering" },
+  { slug: "cook-together", part: "cook-together", title: "Cook together", line: "Bring in a recipe from a link, tidy it up and cook along one big step at a time.", art: "pot" , group: "online" },
+  { slug: "online-cooking-party", part: "online-cooking-party", title: "Host an online cooking party", line: "A cookie night over video, from the invitation to cooking along together.", art: "cookies" , group: "online" },
+  { slug: "gathering-replies", part: "gathering-replies", title: "See replies and mark someone as coming", line: "The replies in one sentence, Mark as coming for a guest who told you, the guest list filters, and Who's bringing what.", art: "checklist", group: "gathering" },
+  { slug: "online-party-page", part: "online-party-page", title: "Get an Online Party ready", line: "The join link and start time, what to prepare ahead, and who's joining.", art: "video", group: "online" },
+  { slug: "online-gift-ideas", part: "online-gift-ideas", title: "Shop with the gift view", line: "See who you're shopping for, browse tidy categories, and open each idea on Amazon.", art: "bag", group: "online" },
+  { slug: "easter-bunny", part: "easter-bunny", title: "Track the Easter Bunny", line: "An Easter party with a video call for far-away family, and a bunny on the map.", art: "bunny" , group: "gathering" },
 ];
 
 function build(): PublicDemo[] {
@@ -71,7 +83,7 @@ function build(): PublicDemo[] {
   for (const r of ROWS) {
     const part = r.part ? tour.parts?.find((p) => p.id === r.part) : null;
     if (r.part && !part) continue; // a refresher that no longer exists simply isn't listed
-    const seconds = part ? partLength(tour, part).seconds : tourLength(tour).seconds;
+    const seconds = part ? partLength(tour, part).seconds : r.preset ? stepsSeconds(tour.steps, { ...tour.initialData(new Date(Date.UTC(2026, 10, 2, 12))), ...r.preset }) : tourLength(tour).seconds;
     out.push({
       slug: r.slug,
       tourSlug: tour.slug,
@@ -81,6 +93,9 @@ function build(): PublicDemo[] {
       art: r.art,
       seconds,
       minutes: Math.max(1, Math.round(seconds / 60)),
+      preset: r.preset,
+      group: r.group,
+      full: r.full ?? r.part === null,
     });
   }
   return out;

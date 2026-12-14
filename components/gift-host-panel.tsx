@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { giftName } from "@/lib/gift-v2";
 import { drawNames, lockDraw, resetDraw, setHostCanView } from "@/app/cards/[id]/actions";
 import { ActionForm, ActionSwitch } from "@/components/action-form";
 import { Avatar } from "@/components/avatar";
@@ -73,7 +74,7 @@ export function GiftHostPanel({
       <div>
         <p className="eyebrow">Gift exchange</p>
         <h2 className="mt-1 font-display text-2xl font-semibold">
-          {card.gift_mode === "secret_santa" ? "Secret Santa" : card.gift_mode === "grab_bag" ? "Grab bag" : "No gift exchange"}
+          {card.gift_mode === "secret_santa" ? giftName(card.category) : card.gift_mode === "grab_bag" ? "Grab bag" : "No gift exchange"}
         </h2>
       </div>
       <Link href={editHref} className="btn btn-outline btn-sm">
@@ -147,7 +148,7 @@ export function GiftHostPanel({
       <div className="mt-6 grid gap-8 lg:grid-cols-[16rem_minmax(0,1fr)]">
         <ol className="space-y-4 border-line/50 lg:border-r lg:pr-6">
           <Step n={1} title="Guests join" done={joined.length >= 3} active={!drawn}>
-            {joined.length} joined. Guests who are coming, in person or virtually, can opt in on their invite.
+            {joined.length} joined. Guests who are coming, {(card as Card & { party_kind?: string | null }).party_kind === "online" ? "in person or online" : "in person or dropping in by video or phone"}, can opt in on their invite.
           </Step>
           <Step n={2} title="Draw names" done={drawn} active={joined.length >= 3 && !drawn}>
             Random and private. Nobody draws themselves.

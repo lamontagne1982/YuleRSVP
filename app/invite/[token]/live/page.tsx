@@ -12,7 +12,7 @@ import { createClient } from "@/lib/supabase/server";
 import type { LiveAccess } from "@/lib/types";
 
 export const metadata: Metadata = {
-  title: "Virtual gathering",
+  title: "Party room",
   robots: { index: false, follow: false },
 };
 
@@ -36,7 +36,7 @@ async function GuestLive({ params }: PageProps) {
   if (error || !access) {
     return (
       <LiveUnavailable
-        title="Virtual gathering"
+        title="Party room"
         heading="Invitation not found"
         message="This link may be mistyped or no longer active. Ask your host to send it again."
         backHref="/"
@@ -62,20 +62,24 @@ async function GuestLive({ params }: PageProps) {
     return (
       <LiveUnavailable
         title={title}
-        heading="No virtual gathering for this party"
+        heading="No video room for this party"
         message="Your host hasn't added a video room. See you there in person!"
         backHref={backHref}
         backLabel="Back to invitation"
       />
     );
   }
+  // v6.21: Gatherings call the video and phone add-on "drop in".
+  const lookRes = await supabase.rpc("card_look_for_guest", { p_token: token });
+  const gathering = lookRes.error || ((lookRes.data ?? {}) as { party_kind?: string }).party_kind !== "online";
+  const replyWord = gathering ? "Drop in by video or phone" : "Joining online";
   const dropIn = access.rsvp_status !== "accepted" && access.live_room_enabled && (await isDropInGuest(supabase, token));
   if (access.rsvp_status === "declined" && !dropIn) {
     return (
       <LiveUnavailable
         title={title}
         heading="You said you can't make it"
-        message="Changed your mind? Update your reply to Joining online and your seat will be waiting."
+        message={`Changed your mind? Update your reply to ${replyWord} and your seat will be waiting.`}
         backHref={backHref}
         backLabel="Update my reply"
       />
@@ -86,7 +90,7 @@ async function GuestLive({ params }: PageProps) {
       <LiveUnavailable
         title={title}
         heading="Save your seat first"
-        message="Reply Joining online on your invitation, then come back here when the room opens."
+        message={`Reply ${replyWord} on your invitation, then come back here when the room opens.`}
         backHref={backHref}
         backLabel="Reply to the invitation"
       />

@@ -606,7 +606,7 @@ export function GiftSection({
       {(joined || (gift.locked && gift.has_match)) && (v2 ? v2.wishlists : true) ? (
         <WishChips token={token} initial={gift.wishlist} budget={gift.budget} currency={gift.currency} category={category} giftWord={santa} shop={shop} hostFirst={hostFirstName(hostName)} catalog={!gift.locked} />
       ) : shop && rsvpStatus !== "declined" && !gift.locked ? (
-        <AmazonIdeas shop={shop} hostFirst={hostFirstName(hostName)} budget={gift.budget} currency={gift.currency} />
+        <AmazonIdeas shop={shop} hostFirst={hostFirstName(hostName)} budget={gift.budget} currency={gift.currency} word={giftName(category)} />
       ) : null}
       {joined && askAddress ? (
         v2?.v611 ? <AddressBlock token={token} santa={santa} /> : <ShippingForm token={token} initial={gift.shipping_address} hint={addressHint} />

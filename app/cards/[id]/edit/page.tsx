@@ -7,6 +7,7 @@ import { HostShell } from "@/components/host-shell";
 import { Icon } from "@/components/icons";
 import { PageFallback } from "@/components/page-fallback";
 import { requireUser } from "@/lib/auth";
+import { AnimatedBackgroundToggle } from "@/components/animated-background-toggle";
 import { MomentsHostPanel } from "@/components/moments-host-panel";
 import { momentsFor, type CardExtras } from "@/lib/moments";
 import { dialinFor } from "@/lib/dialin";
@@ -97,6 +98,12 @@ async function EditCard({ params }: PageProps) {
           />
         </div>
       )}
+      <AnimatedBackgroundToggle
+        cardId={card.id}
+        on={(card as Card & { animated_background?: string | null }).animated_background === "auto"}
+        category={card.category ?? null}
+        ready={"animated_background" in card}
+      />
     </HostShell>
   );
 }

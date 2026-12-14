@@ -36,10 +36,10 @@ export function giftCounts(guests: GuestLite[], types: InviteType[], offers: Car
 const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
 
 /** "Grab bag: 8 people · Secret Santa: 6 · Drop in: 2" (only the parts this card offers). */
-export function giftSummaryLine(c: GiftCounts, offers: CardOffers): string {
+export function giftSummaryLine(c: GiftCounts, offers: CardOffers, santaWord = "Secret Santa"): string {
   const parts: string[] = [];
   if (offers.grab_bag) parts.push(`Grab bag: ${people(c.grab_bag)}`);
-  if (offers.secret_santa) parts.push(`Secret Santa: ${c.secret_santa}`);
+  if (offers.secret_santa) parts.push(`${santaWord}: ${c.secret_santa}`);
   if (c.drop_in > 0) parts.push(`Drop in: ${c.drop_in}`);
   return parts.join(" \u00b7 ");
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { GiftIdeasView } from "@/components/gift-ideas-view";
 import { Icon } from "@/components/icons";
 import { toast } from "@/components/toaster";
 import { BudgetPill, catalogFromWishId } from "@/components/gift-catalog";
@@ -222,6 +223,11 @@ export function GiftShopView({
 
   return (
     <div className="space-y-4 text-left" data-testid="gift-shop">
+      {/* v6.21: the clean gift view, shown right under the revealed name. */}
+      <GiftIdeasView name={name} budget={budget} budgetLabel={budgetLabel} wishes={wishes} tag={tag} onOpenStore={onOpenStore ? (href) => onOpenStore(null, href) : undefined} />
+      <details className="rounded-2xl bg-white/60 ring-1 ring-line/60" data-testid="shop-more">
+        <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-pine">See {name}&apos;s full wish list and older lists</summary>
+        <div className="space-y-4 px-3 pb-4">
       <div className="sticky top-0 z-[1] -mx-1 space-y-2 bg-cream/95 px-1 py-2 backdrop-blur">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <BudgetPill label={budgetLabel} word={giftWord} />
@@ -305,6 +311,8 @@ export function GiftShopView({
         Shop anything
         <Icon name="external" className="h-3 w-3" />
       </a>
+        </div>
+      </details>
       {ship && shipAllText(ship) ? <ShipDetails name={name} ship={ship} onCopy={onCopy} updatedAt={shipUpdatedAt} /> : null}
       <BoughtToggle bought={bought} pending={pending} onChange={onBought} note={boughtNote} />
       <p className="text-center text-[11px] text-muted">{AMAZON_DISCLOSURE_LINE}</p>

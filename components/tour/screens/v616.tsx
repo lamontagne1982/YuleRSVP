@@ -421,8 +421,8 @@ const GG_GROUPS = [
   { id: "extended", name: "Extended family", count: 2 },
 ];
 const GG_TYPES = [
-  { id: "either", name: "In person, online as backup", hint: "Plans to come in person and sees the address. The video room is there if plans change. Can join the grab bag and Secret Santa." },
-  { id: "online", name: "Online only", hint: "Joins by video and never sees the address. Can do Secret Santa from afar, but not the in-person grab bag." },
+  { id: "either", name: "In person, drop-in if plans change", hint: "Plans to come in person and sees the address. Dropping in by video or phone is there if plans change. Can join the grab bag and Secret Santa." },
+  { id: "online", name: "Drop in only", hint: "Drops in by video or phone and never sees the address. Can do Secret Santa from afar, but not the in-person grab bag." },
   { id: "drop", name: "Drop in, no pressure", hint: "Joins by video or phone, never sees the address. No gifts, no grab bag, no Secret Santa." },
 ];
 
@@ -517,7 +517,7 @@ export function GiftGroupsScreen({ act }: ScreenProps) {
     }, 700);
   }
   const row = (name: string, groupName: string, dropIn: boolean) => (
-    <li key={name} className={"border-b border-line/40 px-4 py-2.5 sm:px-5 " + (dropIn ? "bg-frost/[0.06]" : "")} data-testid="guest-row" data-group={groupName === "Family" ? "family" : "extended"}>
+    <li key={name} className={"border-b border-line/40 px-4 py-2 sm:px-5 sm:py-2.5 " + (dropIn ? "bg-frost/[0.06]" : "")} data-testid="guest-row" data-group={groupName === "Family" ? "family" : "extended"}>
       <div className="flex min-w-0 items-start gap-3">
         <Avatar name={name} />
         <div className="min-w-0 flex-1">
@@ -526,7 +526,7 @@ export function GiftGroupsScreen({ act }: ScreenProps) {
           </p>
           <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className={"rounded-full border border-line/70 px-2.5 py-0.5 text-[11px] font-semibold " + (dropIn ? "bg-frost/10 text-frost" : "bg-cream-50 text-pine")}>
-              Can join: {dropIn ? "Drop in, no pressure" : "In person, online as backup"}
+              Can join: {dropIn ? "Drop in, no pressure" : "In person + drop-in"}
             </span>
             <span className="hidden text-[11px] text-muted sm:inline">{dropIn ? "No gifts" : "Grab bag \u00b7 Secret Santa"}</span>
           </div>

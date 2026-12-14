@@ -36,7 +36,7 @@ export function PartyPlan({
     items.push({
       icon: "video",
       title: "Set up a party cam",
-      body: "On a laptop or tablet at the party, open Virtual room and choose “Party cam”: it shows big on everyone's screen. Point it at the table and turn the volume up. Join again from your phone as yourself to see chat and raised hands.",
+      body: "On a laptop or tablet at the party, open the drop-in room and choose “Party cam”: it shows big on everyone's screen. Point it at the table and turn the volume up. Join again from your phone as yourself to see chat and raised hands.",
     });
   }
   if (virtual) {

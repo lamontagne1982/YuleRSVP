@@ -1,7 +1,7 @@
 import { ActionForm } from "@/components/action-form";
 import { CopyButton } from "@/components/copy-button";
 import { Icon } from "@/components/icons";
-import { rotateShareLink, setShareLinkEnabled } from "@/app/cards/share-actions";
+import { setShareLinkEnabled } from "@/app/cards/share-actions";
 
 /**
  * v6.4: the card's one shareable invite link. Guests who open it confirm their
@@ -65,16 +65,6 @@ export function ShareLinkPanel({
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
             <ActionForm
-              action={rotateShareLink}
-              fields={{ card_id: cardId }}
-              confirm="Make a new invite link? The current link will stop working for anyone who hasn't opened it yet."
-              className="btn btn-outline btn-sm"
-              pendingLabel="Making…"
-            >
-              <Icon name="refresh" className="h-3.5 w-3.5" />
-              New link
-            </ActionForm>
-            <ActionForm
               action={setShareLinkEnabled}
               fields={{ card_id: cardId, enabled: enabled ? "0" : "1" }}
               confirm={enabled ? "Turn off the invite link? People who open it will see that it's off." : undefined}
@@ -82,7 +72,7 @@ export function ShareLinkPanel({
             >
               {enabled ? "Turn off link" : "Turn on link"}
             </ActionForm>
-            <span className="text-xs text-muted">Email and text invites keep working either way.</span>
+            <span className="text-xs text-muted">Email and text invites keep working either way. The link itself never changes, so anything you already shared keeps working.</span>
           </div>
         </>
       )}

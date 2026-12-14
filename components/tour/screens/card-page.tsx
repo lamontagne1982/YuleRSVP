@@ -5,7 +5,6 @@ import { Avatar } from "@/components/avatar";
 import { CardArt } from "@/components/card-art";
 import { Icon } from "@/components/icons";
 import { LocalTime } from "@/components/local-time";
-import { RsvpBar, RsvpLegend } from "@/components/rsvp-bar";
 import { StatusBadge } from "@/components/status-badge";
 import { WhenText } from "@/components/when-text";
 import { TourHostShell, TourToast } from "@/components/tour/screens/parts";
@@ -81,7 +80,10 @@ export function CardPageScreen({ data, update, act, props }: ScreenProps) {
         note: "",
         simulated: true,
       }));
-  const counts = tallyOf(replies.map((r) => r.reply));
+  const [markOpen, setMarkOpen] = useState<string | null>(null);
+  const [marked, setMarked] = useState<Record<string, TourReply>>({});
+  const shownReplies = replies.map((r) => (marked[r.contact.id] ? { ...r, reply: marked[r.contact.id] } : r));
+  const counts = tallyOf(shownReplies.map((r) => r.reply));
   const replied = counts.total - counts.pending;
   const featured = featuredGuest(data);
   const [sent, setSent] = useState(
@@ -95,6 +97,28 @@ export function CardPageScreen({ data, update, act, props }: ScreenProps) {
     setSeenOpen(true);
     setConfirming(true);
   }
+  // v6.21: guest list search and filter chips, like the real card page.
+  const [filter, setFilter] = useState<string>("all");
+  const [query, setQuery] = useState("");
+  const matches = (name: string, email: string | null | undefined, reply: TourReply) => {
+    const q = query.trim().toLowerCase();
+    if (q && !(name + " " + (email ?? "")).toLowerCase().includes(q)) return false;
+    if (filter === "all") return true;
+    if (filter === "in_person") return reply === "in_person";
+    if (filter === "virtual") return reply === "virtual";
+    if (filter === "declined") return reply === "declined";
+    if (filter === "pending") return reply === "pending";
+    if (filter === "santa") return data.secretSanta && reply !== "declined";
+    return true;
+  };
+  const chips: { key: string; label: string; count: number }[] = [
+    ...(data.inPerson ? [{ key: "in_person", label: "Coming in person", count: counts.in_person }] : []),
+    ...(data.virtual ? [{ key: "virtual", label: data.inPerson ? "Dropping in" : "Joining online", count: counts.virtual }] : []),
+    { key: "declined", label: "Can't make it", count: counts.declined },
+    { key: "pending", label: "Haven't answered", count: counts.pending },
+    ...(data.secretSanta ? [{ key: "santa", label: "In the Secret Santa", count: counts.total - counts.declined }] : []),
+    { key: "all", label: "Everyone", count: counts.total },
+  ];
   const [toast, setToast] = useState<{ text: string; n: number } | null>(
     later ? null : { text: "Card created. Now share each guest's link.", n: 1 },
   );
@@ -164,22 +188,44 @@ export function CardPageScreen({ data, update, act, props }: ScreenProps) {
         <>
           <a href={site("/cards/edit")} className="btn btn-outline">
             <Icon name="edit" className="h-4 w-4" />
-            Edit
-          </a>
-          <a href={site("/invite/preview")} className="btn btn-outline">
-            <Icon name="eye" className="h-4 w-4" />
-            Preview as guest
+            Edit the invitation
           </a>
           {data.virtual && (
             <a href={site("/live")} className="btn btn-pine">
               <Icon name="video" className="h-4 w-4" />
-              Virtual room
+              Open the drop-in room
             </a>
           )}
         </>
       }
     >
       {toast && <TourToast key={toast.n} message={toast.text} />}
+
+      {/* v6.21: the invite link is always one tap away at the top. */}
+      <section className="mb-4 flex flex-col gap-3 rounded-2xl bg-white p-4 shadow-card ring-1 ring-line/60 sm:flex-row sm:items-center" data-tour="top-actions">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-pine/10 text-pine">
+            <Icon name="link" className="h-5 w-5" />
+          </span>
+          <div className="min-w-0">
+            <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-pine">
+              Invite link
+              <span className="rounded-full bg-parchment px-2 py-0.5 text-[11px] font-semibold text-berry">Gathering</span>
+            </p>
+            <p className="truncate text-sm text-muted">yulersvp.com/i/Hx7Kq2Pm</p>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="btn btn-pine" data-tour="copy-link" onClick={() => act({ on: "click", target: "copy-link" })}>
+            <Icon name="copy" className="h-4 w-4" />
+            Copy invite link
+          </button>
+          <a href={site("/invite/preview")} className="btn btn-outline">
+            <Icon name="eye" className="h-4 w-4" />
+            See what guests see
+          </a>
+        </div>
+      </section>
 
       {/* components/next-step-bar.tsx */}
       <section
@@ -204,108 +250,43 @@ export function CardPageScreen({ data, update, act, props }: ScreenProps) {
         </a>
       </section>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <section className="surface overflow-hidden">
-          <div className="grid gap-0 sm:grid-cols-[13rem_minmax(0,1fr)]">
-            <div className="flex items-center justify-center bg-parchment/70 p-6">
-              <CardArt
-                design={data.design}
-                className="h-40 w-40 rounded-2xl shadow-card ring-4 ring-white sm:h-44 sm:w-44"
-              />
-            </div>
-            <div className="p-6">
-              <blockquote className="font-display text-2xl leading-snug text-pine">
-                &ldquo;{data.greeting}&rdquo;
-              </blockquote>
-              <dl className="mt-6 grid gap-5 sm:grid-cols-2">
-                <div className="sm:col-span-2">
-                  <DetailRow icon="calendar" label="When">
-                    <span className="font-display text-xl leading-snug">
-                      <WhenText date={data.date} time={data.time || null} />
-                    </span>
-                  </DetailRow>
-                </div>
-                {data.inPerson && (
-                  <DetailRow icon="pin" label="Where">
-                    <span className="whitespace-pre-wrap">{data.address}</span>
-                  </DetailRow>
-                )}
-                {data.virtual && (
-                  <DetailRow
-                    icon="video"
-                    label={data.inPerson ? "Also online" : "Where"}
-                  >
-                    <span>
-                      {data.inPerson
-                        ? "Virtual gathering for family who can't travel"
-                        : "Online, virtual gathering"}
-                    </span>
-                  </DetailRow>
-                )}
-                {data.instructions && (
-                  <DetailRow icon="gift" label="Good to know">
-                    <span className="whitespace-pre-wrap text-muted">
-                      {data.instructions}
-                    </span>
-                  </DetailRow>
-                )}
-              </dl>
-            </div>
-          </div>
-        </section>
+      {/* v6.21: one sentence instead of the big Replies dashboard. Each part shows just those guests. */}
+      <section className="surface mt-2 p-5 sm:p-6" aria-label="Replies" data-tour="replies-summary">
+        <TourReplySentence
+          total={counts.total}
+          replied={replied}
+          parts={[
+            ...(data.inPerson ? [{ key: "in_person", count: counts.in_person, words: "coming in person" }] : []),
+            ...(data.virtual ? [{ key: "virtual", count: counts.virtual, words: data.inPerson ? "dropping in" : "joining" }] : []),
+            { key: "declined", count: counts.declined, words: "can't make it" },
+            { key: "pending", count: counts.pending, words: "haven't answered" },
+          ]}
+          active={filter}
+          onPick={(k) => setFilter(filter === k ? "all" : k)}
+        />
+      </section>
 
-        <section
-          className="surface flex flex-col p-6"
-          data-tour="replies-summary"
-        >
-          <h2 className="font-display text-xl font-semibold">Replies</h2>
-          <p className="mt-1 text-sm text-muted">
-            {counts.total === 0
-              ? "No guests on this card yet."
-              : `${replied} of ${counts.total} ${counts.total === 1 ? "guest has" : "guests have"} replied`}
-          </p>
-          {data.virtual && data.inPerson ? (
-            <div className="mt-5 grid grid-cols-2 gap-3">
-              <div className="rounded-2xl bg-pine/[0.06] px-4 py-3">
-                <p className="font-display text-4xl leading-none font-semibold text-pine">
-                  {counts.in_person}
-                </p>
-                <p className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-muted">
-                  <Icon name="pin" className="h-3.5 w-3.5 text-pine" />
-                  In person
-                </p>
-              </div>
-              <div className="rounded-2xl bg-frost/10 px-4 py-3">
-                <p className="font-display text-4xl leading-none font-semibold text-frost">
-                  {counts.virtual}
-                </p>
-                <p className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-muted">
-                  <Icon name="video" className="h-3.5 w-3.5 text-frost" />
-                  Virtually
-                </p>
-              </div>
-            </div>
-          ) : (
-            <p className="mt-5 font-display text-5xl leading-none font-semibold">
-              {counts.accepted}
-              <span className="ml-2 text-base font-normal text-muted">
-                {data.inPerson ? "coming" : "joining"}
-              </span>
-            </p>
-          )}
-          <RsvpBar counts={counts} className="mt-5 h-2.5" />
-          <div className="mt-5">
-            <RsvpLegend counts={counts} showVirtual={data.virtual} />
-          </div>
-        </section>
-      </div>
+      {data.inPerson && props.tools === true && (
+        <div className="mt-6 grid gap-6" data-testid="gathering-tools">
+          <section className="surface p-5 sm:p-6" data-tour="bring-list">
+            <h2 className="font-display text-xl font-semibold text-pine">Who&apos;s bringing what</h2>
+            <p className="mt-1 text-sm text-muted">Guests can say what they&apos;re bringing when they reply, so you don&apos;t end up with four bowls of the same salad.</p>
+            <ul className="mt-4 divide-y divide-line/40 rounded-2xl ring-1 ring-line/60">
+              <li className="flex flex-wrap justify-between gap-2 px-4 py-3 text-sm"><span className="font-semibold text-pine">Green bean casserole</span><span className="text-muted">Aunt Linda</span></li>
+              <li className="flex flex-wrap justify-between gap-2 px-4 py-3 text-sm"><span className="font-semibold text-pine">Pumpkin pie</span><span className="text-muted">Grandma Rose</span></li>
+              <li className="flex flex-wrap justify-between gap-2 px-4 py-3 text-sm"><span className="font-semibold text-pine">Dinner rolls</span><span className="text-muted">Still needed</span></li>
+            </ul>
+          </section>
+          <section className="surface p-5 sm:p-6" data-tour="grab-bag-panel">
+            <h2 className="font-display text-xl font-semibold text-pine">Grab bag (also called Yankee Swap)</h2>
+            <p className="mt-1 text-sm text-muted">Everyone brings one wrapped gift, and guests take turns opening or swapping. The guest list shows who is bringing one.</p>
+          </section>
+        </div>
+      )}
 
       {data.secretSanta && (
         <TourGiftPanel data={data} update={update} act={act} canDraw={later} />
       )}
-
-      {/* components/share-link-panel.tsx */}
-      <TourShareLinkPanel act={act} />
 
       <section className="mt-10 scroll-mt-28" id="guests">
         <div className="flex flex-wrap items-end justify-between gap-3">
@@ -351,9 +332,57 @@ export function CardPageScreen({ data, update, act, props }: ScreenProps) {
           </button>
         </div>
 
-        <div className="surface mt-4 overflow-hidden" data-tour="guest-list">
+        {shownReplies.length > 1 && (
+          <div className="relative mt-3" data-testid="guest-search">
+            <label htmlFor="tour-guest-search" className="sr-only">
+              Search guests by name, email or phone
+            </label>
+            <input
+              id="tour-guest-search"
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search guests by name, email or phone"
+              autoComplete="off"
+              className="input h-11 w-full"
+            />
+          </div>
+        )}
+        {shownReplies.length > 1 && (
+          <nav aria-label="Show guests" data-testid="guest-filter" className="mt-3">
+            <ul className="flex flex-wrap gap-2 max-sm:gap-1.5">
+              {chips.map((c) => {
+                const on = filter === c.key;
+                return (
+                  <li key={c.key}>
+                    <button
+                      type="button"
+                      aria-current={on ? "true" : undefined}
+                      data-tour={"guest-chip-" + c.key}
+                      onClick={() => { setFilter(c.key); act({ on: "click", target: "guest-chip-" + c.key }); }}
+                      className={
+                        "inline-flex min-h-9 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-semibold whitespace-nowrap ring-1 ring-inset transition max-sm:gap-1 max-sm:px-3 max-sm:text-[13px] " +
+                        (on
+                          ? "bg-pine text-cream-50 ring-pine"
+                          : c.count === 0 && c.key !== "all"
+                            ? "bg-transparent text-muted ring-line/50 hover:bg-cream-50"
+                            : "bg-cream-50 text-pine ring-line hover:bg-parchment")
+                      }
+                    >
+                      {c.label}
+                      {c.key !== "all" && (
+                        <span className={"text-xs font-bold " + (on ? "text-cream-50/80" : "text-muted")}>{c.count}</span>
+                      )}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </nav>
+        )}
+        <div className="surface mt-3 max-h-[42rem] overflow-y-auto overscroll-contain" id="guest-list-box" data-tour="guest-list">
           <ul className="divide-y divide-line/40" data-testid="guest-rows">
-            {replies.map(({ contact, reply, note }) => {
+            {shownReplies.filter(({ contact, reply }) => matches(contact.name, contact.email, reply)).map(({ contact, reply, note }) => {
               const b = badgeOf(reply);
               const answered = reply !== "pending";
               const isFeatured = later && contact.id === featured?.id;
@@ -375,7 +404,7 @@ export function CardPageScreen({ data, update, act, props }: ScreenProps) {
                         </p>
                         <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
                           <span className={later && answered ? "yt-pop" : ""}>
-                            <StatusBadge status={b.status} mode={b.mode} />
+                            <StatusBadge status={b.status} mode={b.mode} virtualLabel={data.inPerson ? "Dropping in" : undefined} />
                           </span>
                           <span className="text-[11px] text-muted">
                             {answered ? (
@@ -437,10 +466,59 @@ export function CardPageScreen({ data, update, act, props }: ScreenProps) {
                         </a>
                       </div>
                     </div>
-                    <button type="button" className="btn btn-sm btn-outline">
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-outline"
+                      aria-expanded={markOpen === contact.id}
+                      data-tour={(reply === "pending" || !shownReplies.some((x) => x.reply === "pending")) && !marked[contact.id] ? "mark-pending" : "mark-" + contact.id}
+                      title={"Did " + contact.name + " tell you in person, by phone or by text? Mark it here."}
+                      onClick={() => setMarkOpen(markOpen === contact.id ? null : contact.id)}
+                    >
                       <Icon name="check" className="h-3.5 w-3.5" />
-                      Mark reply
+                      Mark as coming
                     </button>
+                    {markOpen === contact.id && (
+                      <div className="basis-full rounded-2xl bg-cream-50 px-3 py-3 ring-1 ring-line/60" role="group" aria-label={"Mark " + contact.name + "'s reply"} data-testid="mark-panel">
+                        <p className="text-xs text-muted">Did {contact.name.split(" ")[0]} tell you in person, by phone or by text? Pick their answer. They can still change it on their invitation.</p>
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          {[
+                            { id: "in_person", label: "In person" },
+                            ...(data.virtual ? [{ id: "virtual", label: data.inPerson ? "Dropping in by video or phone" : "Joining online" }] : []),
+                            { id: "declined", label: "Can't make it" },
+                          ].map((c) => (
+                            <button
+                              key={c.id}
+                              type="button"
+                              data-tour={"mark-choice-" + c.id}
+                              onClick={() => {
+                                setMarked((m) => ({ ...m, [contact.id]: c.id as TourReply }));
+                                act({ on: "click", target: "mark-choice-" + c.id });
+                              }}
+                              className={"min-h-9 rounded-full px-3 py-1.5 text-xs font-semibold ring-1 " + (marked[contact.id] === c.id ? "bg-pine text-cream ring-pine" : "bg-white text-pine ring-line/70 hover:ring-pine/40")}
+                            >
+                              {c.label}
+                            </button>
+                          ))}
+                        </div>
+                        {data.inPerson && (
+                          <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 border-t border-line/50 pt-3 text-sm text-pine">
+                            <label className="inline-flex items-center gap-2">
+                              <input type="checkbox" className="h-4 w-4 accent-berry" readOnly checked={false} />
+                              Bringing a grab bag gift
+                            </label>
+                            {data.secretSanta && (
+                              <label className="inline-flex items-center gap-2">
+                                <input type="checkbox" className="h-4 w-4 accent-berry" readOnly checked={false} />
+                                In the Secret Santa
+                              </label>
+                            )}
+                            <button type="button" className="ml-auto text-xs font-semibold text-berry hover:underline" onClick={() => setMarkOpen(null)}>
+                              Done
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
                     <span className="ml-auto">
                       <button
                         type="button"
@@ -526,6 +604,111 @@ export function CardPageScreen({ data, update, act, props }: ScreenProps) {
           </div>
         </div>
       )}
+      {/* v6.21: less-used items sit lower, collapsed. */}
+      <details className="group mt-8 rounded-2xl bg-white/60 ring-1 ring-line/60 [&_summary::-webkit-details-marker]:hidden" data-testid="more-details">
+        <summary className="flex cursor-pointer list-none items-center justify-between px-5 py-4 font-display text-lg font-semibold text-pine sm:px-6">
+          Invitation details, countdown and settings
+          <Icon name="chevronRight" className="h-4 w-4 transition group-open:rotate-90" />
+        </summary>
+        <div className="px-3 pb-5 sm:px-5">
+        <section className="surface overflow-hidden">
+            <div className="grid gap-0 sm:grid-cols-[13rem_minmax(0,1fr)]">
+              <div className="flex items-center justify-center bg-parchment/70 p-6">
+                <CardArt
+                  design={data.design}
+                  className="h-40 w-40 rounded-2xl shadow-card ring-4 ring-white sm:h-44 sm:w-44"
+                />
+              </div>
+              <div className="p-6">
+                <blockquote className="font-display text-2xl leading-snug text-pine">
+                  &ldquo;{data.greeting}&rdquo;
+                </blockquote>
+                <dl className="mt-6 grid gap-5 sm:grid-cols-2">
+                  <div className="sm:col-span-2">
+                    <DetailRow icon="calendar" label="When">
+                      <span className="font-display text-xl leading-snug">
+                        <WhenText date={data.date} time={data.time || null} />
+                      </span>
+                    </DetailRow>
+                  </div>
+                  {data.inPerson && (
+                    <DetailRow icon="pin" label="Where">
+                      <span className="whitespace-pre-wrap">{data.address}</span>
+                    </DetailRow>
+                  )}
+                  {data.virtual && (
+                    <DetailRow
+                      icon="video"
+                      label={data.inPerson ? "Drop in" : "Where"}
+                    >
+                      <span>
+                        {data.inPerson
+                          ? "Family who can't be there can drop in by video or phone to say hi"
+                          : "Online, everyone together on screen"}
+                      </span>
+                    </DetailRow>
+                  )}
+                  {data.instructions && (
+                    <DetailRow icon="gift" label="Good to know">
+                      <span className="whitespace-pre-wrap text-muted">
+                        {data.instructions}
+                      </span>
+                    </DetailRow>
+                  )}
+                </dl>
+              </div>
+            </div>
+          </section>
+          {/* components/share-link-panel.tsx */}
+          <TourShareLinkPanel act={act} />
+        </div>
+      </details>
+
     </TourHostShell>
+  );
+}
+
+/** v6.21: the clickable reply sentence, copied from components/reply-sentence.tsx. */
+function TourReplySentence({
+  parts,
+  total,
+  replied,
+  active,
+  onPick,
+}: {
+  parts: { key: string; count: number; words: string }[];
+  total: number;
+  replied: number;
+  active: string;
+  onPick: (k: string) => void;
+}) {
+  if (total === 0) {
+    return <p className="text-sm text-muted">No guests yet. Add guests below, then share the invite link.</p>;
+  }
+  return (
+    <div data-testid="reply-sentence">
+      <p className="font-display text-xl leading-snug text-pine sm:text-2xl">
+        {parts.map((p, i) => (
+          <span key={p.key}>
+            {i > 0 && <span className="text-muted">{i === parts.length - 1 ? (parts.length > 2 ? ", and " : " and ") : ", "}</span>}
+            <button
+              type="button"
+              onClick={() => onPick(p.key)}
+              data-tour={"reply-part-" + p.key}
+              className={
+                "rounded-md underline decoration-gold decoration-2 underline-offset-4 hover:text-berry " +
+                (active === p.key ? "text-berry" : "")
+              }
+            >
+              <strong className="font-semibold">{p.count}</strong> {p.words}
+            </button>
+          </span>
+        ))}
+        <span className="text-muted">.</span>
+      </p>
+      <p className="mt-1 text-xs text-muted">
+        {replied} of {total} {total === 1 ? "guest has" : "guests have"} replied. Tap a number to see those guests.
+      </p>
+    </div>
   );
 }

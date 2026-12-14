@@ -16,7 +16,7 @@ import { TimezoneSelect } from "@/components/timezone-select";
 import { InviteTypesEditor } from "@/components/invite-types-editor";
 import { GiftV2Settings } from "@/components/gift-v2-settings";
 import { giftName, longDay } from "@/lib/gift-v2";
-import { JOIN_HINT, JOIN_KEYS, JOIN_LABEL } from "@/lib/joining";
+import { JOIN_KEYS, joinHintFor, joinLabelFor } from "@/lib/joining";
 import { OpeningEffect, playOpeningSound } from "@/components/opening-effect";
 import { WhenText } from "@/components/when-text";
 import { defaultCardForm, type CardFormValues, type InviteTypeDraft } from "@/lib/form-state";
@@ -571,10 +571,12 @@ export function CardForm({
               What kind of party?
               <ShowMeHow part="online-cooking-party" />
             </legend>
+            {/* v6.21: the kind of party, saved with the card (migration 018). */}
+            <input type="hidden" name="party_kind" value={inPerson ? "gathering" : "online"} />
             <div className="mt-2 grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Party format" data-testid="party-format">
               {([
-                { id: "hybrid", label: "In person, with a video call for family far away", hint: "Guests come over. Anyone far away joins the call for the moments you pick.", icon: "pin" as IconName, on: inPerson && virtual },
-                { id: "online", label: "Online only", hint: "Everyone joins by video at one start time. Great for a cooking party.", icon: "video" as IconName, on: !inPerson && virtual },
+                { id: "hybrid", label: "A Gathering: in person, with drop-in by video or phone", hint: "Guests come over. Family who can't be there drop in by video or phone to say hi.", icon: "pin" as IconName, on: inPerson && virtual },
+                { id: "online", label: "An Online Party", hint: "Everyone joins by video at one start time. Great for a cooking party.", icon: "video" as IconName, on: !inPerson && virtual },
               ]).map((f) => (
                 <button
                   key={f.id}
@@ -632,7 +634,7 @@ export function CardForm({
                   />
                   <span className="mt-1 flex items-center gap-1.5 text-xs font-normal text-muted">
                     <Icon name="lock" className="h-3 w-3" />
-                    Only sent to invite types that include in person. Virtual guests never receive it.
+                    Only sent to guests who come in person. Guests who drop in by video or phone never receive it.
                   </span>
                 </label>
               </FormatToggle>
@@ -690,7 +692,7 @@ export function CardForm({
             </div>
             {!inPerson && !virtual && (
               <p role="alert" className="mt-3 rounded-xl bg-berry/10 px-4 py-2.5 text-sm text-berry">
-                Turn on in person, a virtual gathering, or both.
+                Choose a Gathering or an Online Party.
               </p>
             )}
             {!virtual && <input type="hidden" name="virtual_opens_minutes" value={v.virtual_opens_minutes} />}
@@ -881,8 +883,8 @@ export function CardForm({
                 <ul className="grid gap-2 sm:grid-cols-2">
                   {JOIN_KEYS.map((k) => (
                     <li key={k} className="rounded-2xl bg-cream-50 px-4 py-3 ring-1 ring-line/60">
-                      <p className="text-sm font-semibold text-pine">{JOIN_LABEL[k]}</p>
-                      <p className="mt-0.5 text-xs leading-relaxed text-muted">{JOIN_HINT[k]}</p>
+                      <p className="text-sm font-semibold text-pine">{joinLabelFor(k, inPerson)}</p>
+                      <p className="mt-0.5 text-xs leading-relaxed text-muted">{joinHintFor(k, inPerson)}</p>
                     </li>
                   ))}
                 </ul>
@@ -945,7 +947,7 @@ export function CardForm({
                           className="flex min-h-11 cursor-pointer items-center rounded-full bg-white px-4 py-2 text-sm ring-1 ring-line/70 has-[:checked]:bg-pine has-[:checked]:text-cream has-[:checked]:ring-pine has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-gold/40"
                         >
                           <input type="radio" name="new_guest_join" value={k} defaultChecked={(v.new_guest_join || "either") === k} className="sr-only" />
-                          <span className="font-semibold">{JOIN_LABEL[k]}</span>
+                          <span className="font-semibold">{joinLabelFor(k, inPerson)}</span>
                         </label>
                       ))}
                     </div>

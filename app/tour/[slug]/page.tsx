@@ -42,7 +42,7 @@ export default async function TourPage({ params }: Props) {
   return (
     <Suspense fallback={<div className="h-[100dvh] bg-pine-950" />}>
       {/* A new key per demo, so moving between refreshers starts fresh. */}
-      <TourPlayer key={demo.slug} slug={demo.tourSlug} part={demo.partId} demoSlug={demo.slug} demoTitle={demo.title} />
+      <TourPlayer key={demo.slug} slug={demo.tourSlug} part={demo.partId} demoSlug={demo.slug} demoTitle={demo.title} preset={demo.preset} />
     </Suspense>
   );
 }

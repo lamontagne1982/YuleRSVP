@@ -1,4 +1,5 @@
 import { CakeArt, BalloonsArt, NumberArt, HatsArt, CupcakeArt, GardenArt, WishStarArt } from "@/components/designs/birthday";
+import { EidMoonArt, RamadanLanternsArt } from "@/components/designs/ramadan";
 import { WreathArt, VillageArt, GingerbreadArt, OrnamentsArt, FireplaceArt, SleighArt, PoinsettiaArt } from "@/components/designs/christmas";
 import {
   FireworksArt,
@@ -225,6 +226,10 @@ const SCENES: Record<string, (props: SceneProps) => React.ReactElement> = {
   general_lanterns: LanternsArt,
   general_florals: FloralsArt,
   easter_eggs: EasterEggsArt,
+  ramadan_lanterns: RamadanLanternsArt,
+  ramadan_mosque: EidMoonArt,
+  eid_fitr_moon: EidMoonArt,
+  eid_adha_moon: EidMoonArt,
 };
 
 /** Renders any registered design (lib/occasions.ts). Unknown ids fall back to the snowman. */

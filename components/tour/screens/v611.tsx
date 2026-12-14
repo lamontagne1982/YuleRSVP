@@ -140,7 +140,7 @@ function GiftBox({ data, children }: { data: TourData; children: React.ReactNode
   );
 }
 
-const replyStatus = (d: TourData) => (d.joeOnline ? "✓ You're joining online" : "✓ You're coming in person");
+const replyStatus = (d: TourData) => (d.joeOnline ? (d.partyKind !== "online" ? "✓ You're dropping in by video or phone" : "✓ You're joining online") : "✓ You're coming in person");
 
 /* ------------------------------------------------------------------ */
 /* Joe joins the gift exchange, confirms his address, saves three wishes */
@@ -570,7 +570,7 @@ export function PartyDayScreen({ data, act, props }: ScreenProps) {
       {(host || joeOnline) && data.virtual && <div className="relative mt-3"><TourPhoneLine dark /></div>}
     </div>
   );
-  if (!host) return <InviteFrame data={data} who={who} status={who ? "✓ You're joining online" : online || joeOnline ? "✓ You're joining online" : "✓ You're coming in person"}>{panel}</InviteFrame>;
+  if (!host) return <InviteFrame data={data} who={who} status={who ? (data.partyKind !== "online" ? "✓ You're dropping in by video or phone" : "✓ You're joining online") : online || joeOnline ? (data.partyKind !== "online" ? "✓ You're dropping in by video or phone" : "✓ You're joining online") : "✓ You're coming in person"}>{panel}</InviteFrame>;
   const opted = data.smsOptIn ? 2 : 1;
   return (
     <HostFrame data={data}>
@@ -591,7 +591,7 @@ export function PartyDayScreen({ data, act, props }: ScreenProps) {
       )}
       {!online && (
         <section className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-line/60" data-tour="moment-counts">
-          <h3 className="font-display text-lg font-semibold">Who&apos;s joining online, moment by moment</h3>
+          <h3 className="font-display text-lg font-semibold">Who&apos;s dropping in, moment by moment</h3>
           <ul className="mt-2 divide-y divide-line/50 text-sm">
             <li className="flex justify-between gap-3 py-2"><span>Hello and welcome, {timeLabel(start)}</span><span className="text-muted">3 · Grandma, Joe, Maya</span></li>
             <li className="flex justify-between gap-3 py-2"><span>Gift exchange, {plus(start, 60)}</span><span className="text-muted">5 · Grandma, Joe, Maya, Linda, Chris</span></li>
@@ -739,7 +739,7 @@ export function RoomScreen({ data, act, props, settled = true }: ScreenProps) {
   const phones = tiles.filter((t) => t.phone).length;
   const bunny = mode === "bunny" || data.occasion === "easter";
   const isDoc = mode === "doc" || mode === "docJoe";
-  const hasRecipe = mode !== "bunny";
+  const hasRecipe = mode !== "bunny" && (data.partyKind === "online" || (data as { recipeStory?: boolean }).recipeStory === true);
   const open = panelOpen || sched;
   const schedTimes = demoTimes(data.time);
   const schedMoments = demoMoments(data.time);
@@ -785,7 +785,7 @@ export function RoomScreen({ data, act, props, settled = true }: ScreenProps) {
             {t.phone ? (
               <span className={"relative flex flex-col items-center gap-1 " + (open ? "text-[11px]" : "text-sm") + (said?.who === t.name ? " -translate-y-[1.35rem] sm:-translate-y-[1.6rem]" : "")}>
                 <span className={open || said?.who === t.name ? "text-xl" : "text-3xl"} aria-hidden="true">☎</span>
-                <span className={open || said?.who === t.name ? "sr-only" + (said?.who === t.name ? "" : " sm:not-sr-only") : ""}>{t.name} · on the phone</span>
+                <span className={open || said?.who === t.name ? "sr-only" + (said?.who === t.name ? "" : " sm:not-sr-only") : "max-sm:sr-only"}>{t.name} · on the phone</span>
               </span>
             ) : (
               <Avatar name={t.name} className={open ? "h-9 w-9 text-sm sm:h-12 sm:w-12 sm:text-base" : "h-14 w-14 text-lg"} />
