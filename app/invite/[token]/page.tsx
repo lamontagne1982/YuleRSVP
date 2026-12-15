@@ -11,12 +11,12 @@ import type { InviteGiftV2, PublicInvite } from "@/lib/types";
 import { after } from "next/server";
 import { giftV2Enabled } from "@/lib/gift-v2";
 import { runGiftSends } from "@/lib/messaging/gift-sends";
-import { categoryOf, isEffect, isIntensity, isLightPage, occasionHeadline } from "@/lib/occasions";
+import { categoryOf, honoreeGiftsOn, honoreeFirstName, isEffect, isIntensity, isLightPage, occasionHeadline } from "@/lib/occasions";
 import { EnvelopeReveal } from "./envelope-reveal";
 import { StaticReveal } from "./static-reveal";
 import { InviteCard } from "./invite-card";
 import { AnimatedBackground, backgroundFor } from "@/components/animated-background";
-import { loadInviteShop } from "@/lib/amazon-server";
+import { loadInviteShop, siteAmazonTag } from "@/lib/amazon-server";
 import { dialinFor } from "@/lib/dialin";
 import { loadInviteExtras } from "@/lib/moments-server";
 
@@ -130,8 +130,14 @@ async function PublicInviteView({ params }: { params: Promise<{ token: string }>
   const bring = bringRes.error ? null : ((bringRes.data ?? null) as { enabled: boolean; items: { id: string; label: string; mine: boolean; name: string | null }[] } | null);
   const lookRes = await supabase.rpc("card_look_for_guest", { p_token: token });
   const look = lookRes.error ? null : ((lookRes.data ?? null) as { animated_background?: string | null; party_kind?: string | null } | null);
+  // v6.22 (019): gifts for the guest of honor. Before 019 the setting reads as null (the kind's default).
+  const honoreeRes = await supabase.rpc("honoree_gifts_for_guest", { p_token: token });
+  const honoreeSetting = honoreeRes.error ? null : (((honoreeRes.data ?? null) as { setting?: boolean | null } | null)?.setting ?? null);
+  const honoreeGifts = categoryOf(invite.category).giftSetup !== "none" && honoreeGiftsOn(invite.category, honoreeSetting)
+    ? { firstName: honoreeFirstName(invite.honoree_name), tag: siteAmazonTag() }
+    : null;
   const v611 = v611Res.error ? null : ((v611Res.data ?? null) as { reply_by: string | null; replies_closed: boolean; is_host: boolean } | null);
-  const card = <InviteCard invite={invite} token={token} shared={shared?.ok ? shared.items : []} giftV2={giftV2} shop={shop} extras={extras} dialin={dialin} replyBy={v611?.reply_by ?? null} repliesClosed={v611?.replies_closed ?? false} isHost={v611?.is_host ?? false} bring={bring} partyKind={look?.party_kind === "online" ? "online" : "gathering"} />;
+  const card = <InviteCard invite={invite} token={token} shared={shared?.ok ? shared.items : []} giftV2={giftV2} shop={shop} extras={extras} dialin={dialin} replyBy={v611?.reply_by ?? null} repliesClosed={v611?.replies_closed ?? false} isHost={v611?.is_host ?? false} bring={bring} partyKind={look?.party_kind === "online" ? "online" : "gathering"} honoreeGifts={honoreeGifts} />;
   const effect = isEffect(invite.effect) ? invite.effect : "none";
   const intensity = isIntensity(invite.effect_intensity) ? invite.effect_intensity : "medium";
 

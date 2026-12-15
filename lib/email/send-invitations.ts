@@ -88,7 +88,7 @@ async function loadCard(host: Host, cardId: string) {
     }
     // v6.16: when the parts of the party happen, for guests who can join by video.
     const win = partyWindow(card);
-    momentsLine = momentsEmailLine(momentsFor(extras?.moments), [], spokenTimeZone(card.timezone, win?.startsAt ?? Date.now()));
+    momentsLine = momentsEmailLine(momentsFor(extras?.moments, card.category), [], spokenTimeZone(card.timezone, win?.startsAt ?? Date.now()));
   }
   return { card, host: host_, types: types ?? [], optedOut, giftExcluded, phoneLine, momentsLine, replyTo: host.email };
 }

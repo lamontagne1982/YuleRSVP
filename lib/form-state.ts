@@ -69,6 +69,13 @@ export type CardFormValues = {
   join_online_note?: string;
   /** Joining choice for guests picked on the create form. */
   new_guest_join?: string;
+  /* v6.22 */
+  /** "1" when the form showed the v6.22 choices (gift ideas for the guest of honor, who's bringing what). */
+  v622?: string;
+  /** Show "Gifts for <name>" on the invitation (honoree kinds; Birthday only when turned on). */
+  honoree_gifts?: boolean;
+  /** Ask guests who's bringing what (create form, kinds with no gifts by default). */
+  bring_list?: boolean;
   /* v6.6 gift exchange (GIFT_V2). */
   /** "1" when the form showed the v2 gift settings. */
   gift_v2?: string;

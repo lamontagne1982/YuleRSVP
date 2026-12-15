@@ -24,7 +24,9 @@ export type DemoArt =
   | "plunger"
   | "venn"
   | "cookies"
-  | "bunny";
+  | "bunny"
+  | "honoree"
+  | "game";
 
 export type PublicDemo = {
   /** The address: /tour/<slug>. "full" for the whole walkthrough, else the refresher id. */
@@ -74,6 +76,8 @@ const ROWS: Row[] = [
   { slug: "gathering-replies", part: "gathering-replies", title: "See replies and mark someone as coming", line: "The replies in one sentence, Mark as coming for a guest who told you, the guest list filters, and Who's bringing what.", art: "checklist", group: "gathering" },
   { slug: "online-party-page", part: "online-party-page", title: "Get an Online Party ready", line: "The join link and start time, what to prepare ahead, and who's joining.", art: "video", group: "online" },
   { slug: "online-gift-ideas", part: "online-gift-ideas", title: "Shop with the gift view", line: "See who you're shopping for, browse tidy categories, and open each idea on Amazon.", art: "bag", group: "online" },
+  { slug: "gifts-for-guest-of-honor", part: "gifts-for-guest-of-honor", title: "Gifts for the guest of honor", line: "Pick Graduation from the party picker, name the graduate, and see guests get gift ideas just for her, with no names drawn.", art: "honoree", group: "both" },
+  { slug: "play-a-game", part: "play-a-game", title: "Play a game at your party", line: "Start Yule Know It with one tap, answer from every screen, watch the right answer glow gold and cheer the winner.", art: "game", group: "online" },
   { slug: "easter-bunny", part: "easter-bunny", title: "Track the Easter Bunny", line: "An Easter party with a video call for far-away family, and a bunny on the map.", art: "bunny" , group: "gathering" },
 ];
 

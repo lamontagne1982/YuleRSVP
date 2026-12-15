@@ -18,10 +18,15 @@ export const MAX_PICKS = 2;
 export const MAX_CUSTOM = 3;
 export const MOMENT_KEY_RE = /^(toast|gifts|kids|hi|c[1-9])$/;
 
-/** The card's moments in order: timed ones first (by time), then the rest. */
-export function momentsFor(rows: MomentRow[] | null | undefined): Moment[] {
+/** v6.22: the preset moments a kind of party offers (Celebration of Life has no gift exchange moment). */
+export function presetMomentsFor(category?: string | null): typeof PRESET_MOMENTS {
+  return category === "celebration_of_life" ? PRESET_MOMENTS.filter((p) => p.key !== "gifts") : PRESET_MOMENTS;
+}
+
+/** The card's moments in order: timed ones first (by time), then the rest. v6.22: pass the category to leave out presets the kind doesn't offer. */
+export function momentsFor(rows: MomentRow[] | null | undefined, category?: string | null): Moment[] {
   const byKey = new Map((rows ?? []).map((r) => [r.key, r]));
-  const presets = PRESET_MOMENTS.flatMap((p) => {
+  const presets = presetMomentsFor(category).flatMap((p) => {
     const r = byKey.get(p.key);
     return r?.hidden ? [] : [{ key: p.key, label: p.label, at: r?.at ?? null, custom: false, approx: r?.approx !== false }];
   });

@@ -10,6 +10,8 @@ import { MomentsNotice } from "@/components/live/moments-notice";
 import { dialinFor } from "@/lib/dialin";
 import { momentsFor, type CardExtras } from "@/lib/moments";
 import { isUuid } from "@/lib/validation";
+import { GAME_DEMO_HREF } from "@/lib/game/sets";
+import type { GamePlan } from "@/lib/game/types";
 
 export const metadata: Metadata = { title: "Party room" };
 
@@ -64,11 +66,19 @@ async function HostLive({ params }: PageProps) {
   // v6.9 (migration 012): today's moments and who's dropping in; nothing on an older database.
   const extrasRes = await supabase.rpc("card_extras_v69", { p_card_id: card.id });
   const extras = extrasRes.error ? null : ((extrasRes.data ?? null) as CardExtras | null);
-  const moments = momentsFor(extras?.moments);
+  const moments = momentsFor(extras?.moments, card.category);
   const counts: Record<string, number> = {};
   for (const p of extras?.picks ?? []) counts[p.key] = (counts[p.key] ?? 0) + 1;
   const win = partyWindow(card);
   const opens = opensMinutes(card.virtual_opens_minutes);
+  // v6.23 (migration 020): Yule Know It is for Online Parties only. Before 020 runs there's simply no saved plan.
+  const online = (card as Card & { party_kind?: string | null }).party_kind === "online";
+  let game: { category: string | null; plan: GamePlan | null; ownCount: number; showHow: string | null } | null = null;
+  if (online) {
+    const planRes = await supabase.from("card_game_plans").select("settings, own_questions").eq("card_id", card.id).maybeSingle();
+    const row = planRes.error ? null : (planRes.data as { settings?: GamePlan | null; own_questions?: unknown[] | null } | null);
+    game = { category: card.category ?? null, plan: row?.settings ?? null, ownCount: Array.isArray(row?.own_questions) ? row.own_questions.length : 0, showHow: GAME_DEMO_HREF };
+  }
   const opensText = opens === 0 ? "at the start time" : `${opens} minutes before the start`;
   return (
     <LiveParty
@@ -88,6 +98,7 @@ async function HostLive({ params }: PageProps) {
       backLabel="Back to card"
       category={card.category}
       timeZone={card.timezone}
+      game={game}
     />
   );
 }

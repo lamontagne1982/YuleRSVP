@@ -123,10 +123,11 @@ async function GuestLive({ params }: PageProps) {
       backHref={backHref}
       backLabel="Back to invitation"
       category={access.category}
-      notice={<MomentsNotice moments={momentsFor(extras?.moments)} mine={extras?.my_moments ?? []} phone={dialinFor(extras?.dialin_code)} zone={extras?.timezone ? timeZoneCity(extras.timezone) + " time" : null} />}
-      schedule={momentsFor(extras?.moments)}
+      notice={<MomentsNotice moments={momentsFor(extras?.moments, access.category)} mine={extras?.my_moments ?? []} phone={dialinFor(extras?.dialin_code)} zone={extras?.timezone ? timeZoneCity(extras.timezone) + " time" : null} />}
+      schedule={momentsFor(extras?.moments, access.category)}
       scheduleZone={extras?.timezone ?? null}
       mine={extras?.my_moments ?? []}
+      game={gathering ? null : { category: access.category ?? null, plan: null, ownCount: 0, showHow: null }}
     />
   );
 }

@@ -76,7 +76,7 @@ export function PreferencesForm({ token, prefs }: { token: string; prefs: GuestP
           {emailOff
             ? `You won't get emails from YuleRSVP${prefs.email_hint ? ` at ${prefs.email_hint}` : ""}, from any host.`
             : prefs.has_email
-              ? `Invitations and Secret Santa emails go to ${prefs.email_hint}.`
+              ? `Invitations and gift exchange emails go to ${prefs.email_hint}.`
               : "Your host hasn't added an email for you."}
         </p>
         {(prefs.has_email || emailOff) && (
@@ -116,7 +116,7 @@ export function PreferencesForm({ token, prefs }: { token: string; prefs: GuestP
         ) : (
           <>
             <p className="mt-1 text-sm text-muted">
-              Removes your note, Secret Santa wishlist, mailing address and phone number, and stops all emails and texts.
+              Removes your note, gift wish list, mailing address and phone number, and stops all emails and texts.
               Your name and reply stay with your host (they added you), and they can remove you.
             </p>
             <div className="mt-3 flex flex-wrap gap-2">

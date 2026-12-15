@@ -250,7 +250,7 @@ export function GiftHostPanelV2({
                     <Avatar name={g.name} className="h-7 w-7 text-[11px]" />
                     {g.name}
                     {addressIds && handoff !== "party" && addressIds.includes(g.id) && (
-                      <span title="Added a mailing address (only their Secret Santa can see it)" className="text-pine/70">
+                      <span title={"Added a mailing address (only their " + (name === "Secret Santa" ? "Secret Santa" : "gift giver") + " can see it)"} className="text-pine/70">
                         <Icon name="pin" className="h-3.5 w-3.5" />
                         <span className="sr-only">(mailing address added)</span>
                       </span>

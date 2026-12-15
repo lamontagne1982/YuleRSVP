@@ -25,6 +25,8 @@ const recipient = (d: TourData) => {
 
 const INVITE = { id: "guestInvite", side: "guest" as const, place: "yulersvp.com/invite/…" };
 const CARD = "yulersvp.com/cards/christmas-party";
+/** v6.23: the "Play a game at your party" demo's first line, reused word for word in the full Online Party tour. */
+export const GAME_LINE_START = "When you're ready for some fun, tap Start a game. The questions already match your Christmas party, so there's nothing to set up.";
 
 /**
  * Tour: "Plan a party, start to finish" (/tour/send-an-invitation; the address is kept so
@@ -129,11 +131,14 @@ const STEPS: TourStep[] = [
     title: "Pick a design",
     screen: { id: "newCard", place: "yulersvp.com/cards/new" },
     transition: { kind: "page" },
+    // v6.22: the party picker sits above the designs; Christmas is already picked under Holidays.
     highlight: {
-      targets: ["label:has(> input[name=design][value=snowman])", "label:has(> input[name=design][value=christmas_tree])"],
+      targets: ["occasion-group-holidays", "label:has(> input[name=design][value=snowman])", "label:has(> input[name=design][value=christmas_tree])"],
+      sequence: true,
+      sequenceMs: 1800,
     },
     prompt: "Click a design you like.",
-    narration: "First, choose a design for your card. Just click the one you like best.",
+    narration: "First, pick what you're celebrating, like Christmas, a birthday or a graduation. Then click the design you like best.",
     advanceOn: { on: "event", target: "design-picked" },
     arrivedVia: "You clicked New card",
   },
@@ -170,7 +175,7 @@ const STEPS: TourStep[] = [
       sequenceMs: 1600,
     },
     prompt: "Secret Santa is on with a $30 limit. Click Next.",
-    narration: "You can turn on Secret Santa and set a spending limit. You're included too. As soon as three people have joined, everyone can see who they're shopping for, so there's no drawing day to wait for.",
+    narration: "You can turn on Secret Santa and set a spending limit. For other holidays, it's called a gift exchange, and it works the same way. You're included too. As soon as three people have joined, everyone can see who they're shopping for, so there's no drawing day to wait for.",
     advanceOn: { on: "continue", label: "Next" },
     arrivedVia: "You added the details",
   },
@@ -956,6 +961,22 @@ const ONLINE_STORY: TourStep[] = [
   },
   { ...byId("lobby"), id: "online-lobby", when: isOnline },
   { ...byId("cook-joe"), id: "online-cook", when: isOnline, transition: { kind: "page" } },
+  /* v6.23: one brief step in the video party, on Jamie's screen. Reuses the demo's first line word for word. */
+  {
+    id: "online-game",
+    title: "Play a game",
+    when: isOnline,
+    screen: { id: "gameRoom", place: CARD + "/live", props: { stage: "quick" } },
+    transition: { kind: "person", caption: (d: TourData) => "Meanwhile, " + d.hostName + " is still in the video party…" },
+    highlight: { targets: ["game-open"], pointer: true },
+    prompt: "Tap Start a game.",
+    narration: GAME_LINE_START,
+    narrateOn: { on: "click", target: "game-open" },
+    // Moves on when the first question has been showing for a moment and the line has ended.
+    advanceOn: { on: "event", target: "game-question-seen" },
+    waitForVoice: true,
+    arrivedVia: (d: TourData) => d.hostName + " is still in the video party",
+  },
   /* v6.21 continuity: show the guest opening the invitation and unwrapping the name before the gift view. */
   {
     ...byId("reveal"),
@@ -1280,6 +1301,164 @@ const GROUP_STEPS: TourStep[] = [
 ];
 
 
+/** v6.22 "Gifts for the guest of honor" (refresher): the host picks Life events, then Graduation, the card asks who's graduating, and a guest sees "Gifts for Ella" and opens an idea. */
+const HONOREE_STEPS: TourStep[] = [
+  {
+    id: "honoree-life",
+    title: "What are you celebrating?",
+    screen: { id: "newCard", place: "yulersvp.com/cards/new" },
+    transition: { kind: "page" },
+    highlight: { targets: ["occasion-group-life"], pointer: true },
+    prompt: "Click Life events.",
+    narration: "At the top of a new card is What are you celebrating. Life events covers birthdays, graduations, baby showers and more. She clicks Life events.",
+    advanceOn: { on: "click", target: "occasion-group-life" },
+    arrivedVia: "You clicked New card",
+  },
+  {
+    id: "honoree-grad",
+    title: "Pick Graduation",
+    screen: { id: "newCard", place: "yulersvp.com/cards/new" },
+    transition: { kind: "stay" },
+    highlight: { targets: ["occasion-graduation"], pointer: true },
+    prompt: "Click Graduation.",
+    narration: "Life events opens right below, with each kind of party and a preview of its card. She clicks Graduation.",
+    advanceOn: { on: "click", target: "occasion-graduation" },
+    arrivedVia: "You opened Life events",
+  },
+  {
+    id: "honoree-name",
+    title: "Who's graduating?",
+    screen: { id: "newCard", place: "yulersvp.com/cards/new" },
+    transition: { kind: "stay" },
+    highlight: { targets: ["[data-testid=honoree-name]", "[data-testid=honoree-gifts-setting]"], sequence: true, sequenceMs: 2600 },
+    prompt: "Ella's name is filled in. Click Next.",
+    narration: "Now the card asks who's graduating, and the title, greeting and designs all suit a graduation. Ella's name is already filled in. Further down, Show gift ideas is on, so her guests will see gift ideas for Ella. Nobody draws names.",
+    advanceOn: { on: "continue", label: "Next" },
+    arrivedVia: "You clicked Graduation",
+  },
+  {
+    id: "honoree-ideas",
+    title: "Gifts for Ella",
+    screen: { id: "honoreeInvite", side: "guest", place: "yulersvp.com/invite/…" },
+    transition: { kind: "person", caption: "A few days later, Aunt Linda opens her invitation…" },
+    highlight: { targets: ["honoree-idea-keepsake"], pointer: true },
+    prompt: "Tap Graduation keepsakes.",
+    narration: (d) => guest(d) + " is invited. Her invitation says Congratulations, Ella, and further down is Gifts for Ella, with ideas that suit a graduation. She can pick any of them, or bring something of her own. She taps Graduation keepsakes.",
+    advanceOn: { on: "click", target: "honoree-idea" },
+    arrivedVia: "You filled in the card",
+  },
+  {
+    id: "honoree-amazon",
+    title: "A search for the idea",
+    screen: { id: "amazonResults", side: "guest", place: "amazon.com (an example page)", props: { q: "graduation keepsake gift frame", kind: "keepsake", noLimit: true } },
+    transition: { kind: "window", title: "Browser · an example results page" },
+    highlight: { targets: ["add-to-cart"], pointer: true },
+    prompt: "Click Add to cart.",
+    narration: "That opens a search on Amazon in a new window. This is only an example page, and the real one will show real results. She adds a frame for Ella's diploma to her cart.",
+    advanceOn: { on: "click", target: "add-to-cart" },
+    arrivedVia: (d) => guest(d) + " tapped Graduation keepsakes",
+  },
+];
+
+/** v6.23 "Play a game at your party" (Online Parties only): Jamie starts Yule Know It, Uncle Joe answers on his phone, the gold reveal, score order, the winner, and back to the party. Every line plays after its action (narrateOn). */
+const GAME_HOST = (stage: string) => ({ id: "gameRoom", place: CARD + "/live", props: { stage } });
+const GAME_JOE = (stage: string) => ({ id: "gameRoom", side: "guest" as const, person: "Uncle Joe", place: "yulersvp.com/invite/…/live", props: { stage } });
+const GAME_STEPS: TourStep[] = [
+  {
+    id: "game-start",
+    title: "Start a game",
+    screen: GAME_HOST("room"),
+    transition: { kind: "page" },
+    highlight: { targets: ["game-open"], pointer: true },
+    prompt: "Tap Start a game.",
+    narration: GAME_LINE_START,
+    narrateOn: { on: "click", target: "game-open" },
+    advanceOn: { on: "auto", afterMs: 700 },
+    arrivedVia: "Everyone is in the video party",
+  },
+  {
+    id: "game-teams",
+    title: "Teams, if you like",
+    screen: GAME_HOST("sheet-teams"),
+    transition: { kind: "stay" },
+    highlight: { targets: ["[data-testid=game-options]"], pointer: true },
+    prompt: "Tap Change the questions or make teams.",
+    beats: [
+      { after: { on: "click", target: "game-options" }, highlight: { targets: ["[data-testid=game-teams]"], pointer: true }, prompt: "Tap Teams." },
+      { after: { on: "click", target: "game-teams" }, highlight: { targets: ["[data-testid=game-make-teams]"], pointer: true }, prompt: "Tap Make teams." },
+    ],
+    narration: "If you'd like teams, one tap splits everyone evenly. You can also just play for yourselves.",
+    narrateOn: { on: "click", target: "game-make-teams" },
+    advanceOn: { on: "auto", afterMs: 700 },
+  },
+  {
+    id: "game-go",
+    title: "Start for everyone",
+    screen: GAME_HOST("sheet-go"),
+    transition: { kind: "stay" },
+    highlight: { targets: ["[data-testid=game-start]"], pointer: true },
+    prompt: "Tap Start the game for everyone.",
+    beats: [{ after: { on: "click", target: "game-start" } }],
+    narration: "Everyone stays on video in the strip at the top, and the question fills the middle of the screen.",
+    narrateOn: { on: "event", target: "game-question" },
+    advanceOn: { on: "auto", afterMs: 900 },
+  },
+  {
+    id: "game-joe",
+    title: "Uncle Joe answers",
+    screen: GAME_JOE("joe-question"),
+    transition: { kind: "person", caption: "Meanwhile, on Uncle Joe's phone…" },
+    highlight: { targets: ["[data-testid=game-tile-1]"], pointer: true },
+    prompt: "Tap Norway.",
+    narration: "Uncle Joe answers on his own phone. Nobody sees the right answer until the ribbon runs out, not even Jamie.",
+    narrateOn: { on: "click", target: "game-tile-1" },
+    advanceOn: { on: "auto", afterMs: 700 },
+    arrivedVia: "Jamie started the game",
+  },
+  {
+    id: "game-reveal",
+    title: "The right answer",
+    screen: GAME_JOE("joe-reveal"),
+    transition: { kind: "stay" },
+    beats: [{ after: { on: "event", target: "game-revealed" }, highlight: { targets: [".game-tile.is-right", "[data-player=uncle-joe] [data-testid^=game-rosette]"], sequence: true, sequenceMs: 2200 } }],
+    narration: "The right answer glows gold, and everyone who got it gets a little ribbon on their video.",
+    narrateOn: { on: "event", target: "game-revealed" },
+    advanceOn: { on: "auto", afterMs: 900 },
+  },
+  {
+    id: "game-standings",
+    title: "Who's in the lead",
+    screen: GAME_JOE("joe-standings"),
+    transition: { kind: "stay" },
+    beats: [{ after: { on: "event", target: "game-standings" }, highlight: { targets: ["[data-player=uncle-joe] [data-testid=game-chip]"] } }],
+    narration: "Between questions, everyone lines up by score, so you can see who's in the lead.",
+    narrateOn: { on: "event", target: "game-standings" },
+    advanceOn: { on: "auto", afterMs: 900 },
+  },
+  {
+    id: "game-finale",
+    title: "And the winner is",
+    screen: GAME_HOST("finale"),
+    transition: { kind: "person", caption: "Eight minutes later…" },
+    beats: [{ after: { on: "event", target: "game-winner" }, highlight: { targets: ["[data-testid=game-winner-tile]"] } }],
+    narration: "The last question counts double. Then the winner fills the screen for a well-earned cheer.",
+    narrateOn: { on: "event", target: "game-winner" },
+    advanceOn: { on: "auto", afterMs: 900 },
+    arrivedVia: "Ten questions later",
+  },
+  {
+    id: "game-back",
+    title: "Back to the party",
+    screen: GAME_HOST("back"),
+    transition: { kind: "stay" },
+    highlight: { targets: ["[data-testid=game-back]"], pointer: true },
+    prompt: "Tap Back to the party.",
+    narration: "One tap brings everyone back to the party, right where you left off.",
+    narrateOn: { on: "click", target: "game-back" },
+    advanceOn: { on: "auto", afterMs: 1200 },
+  },
+];
+
 /** v6.16 "Shop for a grab bag gift" (refresher): Aunt Linda's invitation, the silly categories, a search, an example results page, and "I've got my grab bag gift". */
 const GRAB_INVITE = { id: "grabBag", side: "guest" as const, place: "yulersvp.com/invite/…" };
 const GRAB_STEPS: TourStep[] = [
@@ -1570,6 +1749,26 @@ const PARTS: TourPart[] = [
     steps: GRAB_STEPS,
     data: (b) => ({ ...allIn(b), friendId: "linda", reply: "in_person", joeOnline: false, giftJoined: true }),
     note: "Silly categories and a search box open an Amazon search within the card's budget. No product is picked for you, and the search page here is an example. The how-it-works line, then I've got my grab bag gift.",
+  },
+  {
+    id: "gifts-for-guest-of-honor",
+    title: "Gifts for the guest of honor",
+    kind: "A graduation party, with gift ideas for the graduate",
+    intro: (d) => d.hostName + " is throwing a graduation party for her daughter, Ella.",
+    introSide: "host",
+    steps: [{ ...byId("dashboard"), arrivedVia: (d) => d.hostName + " signed in" }, ...HONOREE_STEPS],
+    data: (b) => ({ ...allIn(b), title: "Christmas party", greeting: "You're invited to our Christmas party!", design: "snowman", honoree: "Ella", friendId: "linda", secretSanta: false }),
+    note: "The party picker's Life events section, then Graduation. The card asks Who's graduating? and shows Gifts for Ella with Show gift ideas on. The guest's invitation has Gifts for Ella: gift idea categories that each open an Amazon search (no products are named, and the search page here is an example). Nobody draws names.",
+  },
+  {
+    id: "play-a-game",
+    title: "Play a game at your party",
+    kind: "Ten people are on the video call",
+    intro: (d) => d.hostName + " is hosting the family's online Christmas party.",
+    introSide: "host",
+    steps: GAME_STEPS,
+    data: (b) => ({ ...allIn(b), partyKind: "online", inPerson: false, virtual: true, address: "", title: "Christmas party", secretSanta: false }),
+    note: "Online Parties only. Yule Know It from the dock's Start a game: the real start sheet (Make teams), the bow countdown, Uncle Joe answering on his phone, the gold reveal with ribbons on the videos, score order, the winner, and Back to the party. Each line plays after its action.",
   },
   {
     id: "gift-groups",

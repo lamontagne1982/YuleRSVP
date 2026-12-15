@@ -39,6 +39,8 @@ export function NewCardScreen({ data, update, act }: ScreenProps) {
       data.inPerson && data.virtual ? "mixed" : data.virtual ? "mail" : "party",
     ss_auto_draw: true,
     ss_wishlists: true,
+    // v6.22: the guest of honor, already typed in for the walkthrough.
+    honoree_name: data.honoree ?? "",
   }));
 
   function onClickCapture(e: React.MouseEvent) {
@@ -50,6 +52,13 @@ export function NewCardScreen({ data, update, act }: ScreenProps) {
         () => act({ on: "event", target: "design-picked" }),
         350,
       );
+      return;
+    }
+    // v6.22: the party picker's section tiles and kinds.
+    const occ = e.target.closest("[data-tour^=occasion-]");
+    if (occ) {
+      const name = occ.getAttribute("data-tour") ?? "";
+      window.setTimeout(() => act({ on: "click", target: name }), 300);
       return;
     }
     if (e.target.closest("[data-testid=quick-add] button"))

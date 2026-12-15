@@ -8,6 +8,7 @@ import type { SharePreview } from "@/lib/share-link-server";
 import { createJobClient } from "@/lib/supabase/job";
 import { giftName } from "@/lib/gift-v2";
 import { loadShareGift, shareGiftRibbon } from "@/lib/share-gift";
+import { OG_MOTIFS } from "./og-motifs";
 
 /**
  * Rich link preview for the shared invite link (iMessage, WhatsApp, Android
@@ -112,6 +113,28 @@ function Motif({ category, accent }: { category: string; accent: string }) {
           const y = 110 + Math.sin((x / 300) * Math.PI) * 45;
           return <ellipse key={x} cx={x} cy={y + 22} rx="12" ry="17" fill={[GOLD, accent, CREAM][k % 3]} />;
         })}
+      </svg>
+    );
+  }
+  if (category === "celebration_of_life") {
+    // v6.22: calm and respectful: one candle with a soft glow.
+    return (
+      <svg {...s} viewBox="0 0 300 300">
+        <circle cx="150" cy="120" r="70" fill={CREAM} fillOpacity="0.12" />
+        <rect x="122" y="140" width="56" height="120" rx="8" fill={CREAM} />
+        <rect x="148" y="126" width="4" height="16" fill="#3a2a20" />
+        <ellipse cx="150" cy="108" rx="13" ry="24" fill={GOLD} />
+        <ellipse cx="150" cy="114" rx="6" ry="12" fill={CREAM} fillOpacity="0.8" />
+      </svg>
+    );
+  }
+  // v6.22: Easter (the bunny), Ramadan and the Eids (crescent moon and lantern) and every new kind
+  // have their own picture; only Christmas (and an unknown kind) shows the tree.
+  const own = OG_MOTIFS[category];
+  if (own) {
+    return (
+      <svg {...s} viewBox="0 0 300 300">
+        {own(accent)}
       </svg>
     );
   }

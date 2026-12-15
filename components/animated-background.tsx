@@ -11,7 +11,7 @@ export type BackgroundKind = "snow" | "petals" | "lanterns" | "sparkles" | "star
 export function backgroundFor(category: string | null | undefined): BackgroundKind {
   if (category === "christmas") return "snow";
   if (category === "easter") return "petals";
-  if (category === "ramadan" || category === "eid_fitr" || category === "eid_adha") return "lanterns";
+  if (category === "ramadan" || category === "eid_fitr" || category === "eid_adha" || category === "diwali") return "lanterns";
   if (category === "new_year") return "sparkles";
   return "stars";
 }

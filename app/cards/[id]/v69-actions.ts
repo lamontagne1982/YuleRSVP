@@ -8,6 +8,7 @@ import { loadHostName } from "@/lib/host-profile";
 import { giftNudgeEmail } from "@/lib/gift-nudge";
 import type { ActionResult } from "@/lib/form-state";
 import { simpleEmailHtml, simpleEmailText } from "@/lib/messaging/gift-v2-messages";
+import { giftName } from "@/lib/gift-v2";
 import { MOMENT_KEY_RE } from "@/lib/moments";
 import { isUuid } from "@/lib/validation";
 import { isSchemaOutdated } from "@/lib/db-error";
@@ -103,7 +104,7 @@ export async function sendGiftReminder(cardId: string): Promise<ActionResult> {
   const messages = claim.people.map((p) => {
     const link = origin + "/invite/" + encodeURIComponent(p.token) + "#gift";
     const unsubscribe = origin + "/optout/" + encodeURIComponent(p.token);
-    const m = giftNudgeEmail({ name: p.name, hostFirst, title: c.title, partyDate: c.party_date, kind: p.kind, budget: c.gift_budget, currency: c.gift_currency });
+    const m = giftNudgeEmail({ name: p.name, hostFirst, title: c.title, partyDate: c.party_date, kind: p.kind, budget: c.gift_budget, currency: c.gift_currency, word: giftName((c as { category?: string | null }).category ?? null) });
     return {
       to: p.email as string,
       subject: m.subject,

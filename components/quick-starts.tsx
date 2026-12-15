@@ -6,7 +6,9 @@ import { QUICK_STARTS } from "@/lib/quick-starts";
  * v6.7 "Start from": six quick starts at the top of New card. Each is a link that
  * refills the form (nothing is saved until the host saves).
  */
-export function QuickStartRow({ active }: { active: string | null }) {
+export function QuickStartRow({ active, category = "christmas" }: { active: string | null; category?: string }) {
+  // v6.22: the Christmas quick starts (Secret Santa) only show while Christmas is the selected kind.
+  const starts = QUICK_STARTS.filter((q) => q.values.category !== "christmas" || category === "christmas");
   return (
     <section aria-labelledby="quick-start-heading" className="surface p-5 sm:p-6" data-testid="quick-starts">
       <h2 id="quick-start-heading" className="font-display text-xl font-semibold">
@@ -14,7 +16,7 @@ export function QuickStartRow({ active }: { active: string | null }) {
       </h2>
       <p className="mt-1 text-sm text-muted">Pick the closest one and we&rsquo;ll fill in the form. You can change everything before you save.</p>
       <div className="mt-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-        {QUICK_STARTS.map((q) => {
+        {starts.map((q) => {
           const on = active === q.id;
           return (
             <Link

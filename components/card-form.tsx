@@ -22,12 +22,17 @@ import { WhenText } from "@/components/when-text";
 import { defaultCardForm, type CardFormValues, type InviteTypeDraft } from "@/lib/form-state";
 import { CURRENCIES, grabBagLine } from "@/lib/gift";
 import { defaultTypeFor, effective, type CardOffers } from "@/lib/invite-types";
+import { OccasionPicker } from "@/components/occasion-picker";
 import {
-  CATEGORIES,
-  EFFECTS,
   INTENSITIES,
   categoryOf,
   designsFor,
+  effectsFor,
+  exchangeAllowed,
+  honoreeAgeAsked,
+  honoreeAsk,
+  honoreeFirstName,
+  honoreeGiftsOn,
   honoreeLine,
   type CategoryId,
   type EffectId,
@@ -277,6 +282,10 @@ export function CardForm({
   const [sound, setSound] = useState(v.effect_sound);
   const [playKey, setPlayKey] = useState(0);
   const [grabBag, setGrabBag] = useState(v.gift_grab_bag);
+  // v6.22: gifts for the guest of honor (honoree kinds: on by default; Birthday: off by default).
+  const [honoreeGifts, setHonoreeGifts] = useState(v.honoree_gifts ?? honoreeGiftsOn(v.category, null));
+  // v6.22: who's bringing what, offered on a new card of a kind with no gifts by default (checked for a Gathering).
+  const [bringList, setBringList] = useState(v.bring_list ?? true);
   const [secretSanta, setSecretSanta] = useState(v.gift_secret_santa || giftLocked);
   const [ssDelivery, setSsDelivery] = useState<GiftDelivery>(v.ss_delivery);
   const [inPerson, setInPerson] = useState(v.in_person);
@@ -309,8 +318,15 @@ export function CardForm({
     // Swap in the new occasion's wording only where the host hasn't typed their own.
     if (!title.trim() || title === prev.defaultTitle) setTitle(nc.defaultTitle);
     if (!greeting.trim() || greeting === prev.defaultGreeting) setGreeting(nc.defaultGreeting);
-    if (effect === prev.defaultEffect) setEffect(nc.defaultEffect);
+    if (effect === prev.defaultEffect || !effectsFor(next).some((e) => e.id === effect)) setEffect(nc.defaultEffect);
+    // v6.22: gift ideas for the guest of honor follow the kind's default until the host changes them.
+    if (honoreeGifts === honoreeGiftsOn(prev.id, null)) setHonoreeGifts(honoreeGiftsOn(next, null));
     if (!designsFor(next).some((d) => d.id === design)) setDesign(designsFor(next)[0].id);
+    // v6.22: guest-of-honor kinds and Celebration of Life have no gift exchange or grab bag.
+    if (!exchangeAllowed(next) && !giftLocked) {
+      setGrabBag(false);
+      setSecretSanta(false);
+    }
     setCategory(next);
   }
 
@@ -364,6 +380,7 @@ export function CardForm({
   const cancelHref = mode === "edit" && cardId ? `/cards/${cardId}` : "/cards";
   const ageNum = /^\d{1,3}$/.test(honoreeAge) ? Number(honoreeAge) : null;
   const honoree = honoreeLine(category, honoreeName, ageNum);
+  const honoreeFirst = honoreeFirstName(honoreeName);
   let step = 0;
 
   return (
@@ -374,45 +391,27 @@ export function CardForm({
       {joining && <input type="hidden" name="joining" value="1" />}
       {giftLocked && <input type="hidden" name="gift_secret_santa" value="on" />}
       {v.quick_start && <input type="hidden" name="quick_start" value={v.quick_start} />}
+      <input type="hidden" name="v622" value="1" />
       <div className="min-w-0 space-y-6">
-        {mode === "create" && <QuickStartRow active={quickStart} />}
+        {mode === "create" && <QuickStartRow active={quickStart} category={category} />}
         <Section step={++step} title="Occasion and design">
-          <fieldset>
-            <legend className="field-label">Occasion</legend>
-            <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {CATEGORIES.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  aria-pressed={category === c.id}
-                  onClick={() => chooseCategory(c.id)}
-                  className={`flex items-center gap-3 rounded-2xl border-2 p-2.5 text-left transition ${
-                    category === c.id ? "border-berry bg-white shadow-card" : "border-line/60 bg-cream-50 hover:border-pine/40"
-                  }`}
-                >
-                  <CardArt design={designsFor(c.id)[0].id} age={7} className="h-11 w-11 shrink-0 rounded-lg" />
-                  <span className="min-w-0">
-                    <span className="block text-sm leading-tight font-semibold">{c.label}</span>
-                    <span className="block truncate text-[11px] text-muted">{c.blurb}</span>
-                  </span>
-                </button>
-              ))}
-            </div>
-          </fieldset>
+          <OccasionPicker category={category} onChoose={chooseCategory} />
 
           {cat.honoree && (
-            <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_8rem]">
+            <div className={honoreeAgeAsked(category) ? "grid gap-4 sm:grid-cols-[minmax(0,1fr)_8rem]" : "grid gap-4"}>
               <label className="field-label">
-                Whose birthday?
+                {honoreeAsk(category)}
                 <input
                   name="honoree_name"
                   value={honoreeName}
                   onChange={(e) => setHonoreeName(e.target.value)}
                   maxLength={60}
-                  placeholder="Maya"
+                  placeholder={cat.honoreePlaceholder ?? "Maya"}
                   className="input"
+                  data-testid="honoree-name"
                 />
               </label>
+              {honoreeAgeAsked(category) && (
               <label className="field-label">
                 Turning <span className="font-normal text-muted">(optional)</span>
                 <input
@@ -424,6 +423,7 @@ export function CardForm({
                   className="input"
                 />
               </label>
+              )}
             </div>
           )}
 
@@ -485,7 +485,7 @@ export function CardForm({
           <fieldset>
             <legend className="field-label">Opening effect</legend>
             <div className="mt-2 flex flex-wrap gap-2">
-              {EFFECTS.map((e) => (
+              {effectsFor(category).map((e) => (
                 <label key={e.id} className="cursor-pointer">
                   <input
                     type="radio"
@@ -722,7 +722,58 @@ export function CardForm({
           {welcomeReady && <WelcomeControl on={v.welcome_on === true} text={v.welcome_text ?? ""} />}
         </Section>
 
-        <Section step={++step} title="Gift exchange" hint={joining ? "Optional." : "Optional. Choose which invite types take part in the next step."}>
+        {cat.giftSetup === "none" ? (
+          <>
+            {/* v6.22: Celebration of Life has no gift features at all. */}
+            <input type="hidden" name="ss_delivery" value={ssDelivery} />
+            <input type="hidden" name="ss_send_days_before" value={v.ss_send_days_before} />
+          </>
+        ) : (
+        <Section
+          step={++step}
+          title={
+            cat.giftSetup === "honoree"
+              ? honoreeFirst
+                ? "Gifts for " + honoreeFirst
+                : "Gifts for the guest of honor"
+              : cat.giftSetup === "potluck"
+                ? "Who's bringing what"
+                : "Gift exchange"
+          }
+          hint={cat.giftSetup !== "exchange" || joining ? "Optional." : "Optional. Choose which invite types take part in the next step."}
+        >
+          {cat.giftSetup === "honoree" && (
+            <div data-testid="honoree-gifts-setting">
+              <FormatToggle
+                name="honoree_gifts"
+                checked={honoreeGifts}
+                onChange={setHonoreeGifts}
+                icon="gift"
+                title="Show gift ideas"
+                hint={
+                  "Guests see gift ideas for " +
+                  (honoreeFirst || "the guest of honor") +
+                  " on their invitation. Nobody draws names: anyone can pick an idea or bring something of their own."
+                }
+              />
+            </div>
+          )}
+          {cat.giftSetup === "potluck" && mode === "create" && (
+            <div data-testid="bring-list-setting">
+              <FormatToggle
+                name="bring_list"
+                checked={bringList}
+                onChange={setBringList}
+                icon="check"
+                title="Ask guests who's bringing what"
+                hint="Guests can say what they're bringing when they reply. You can change this on the card page."
+              />
+            </div>
+          )}
+          {cat.giftSetup === "potluck" && (
+            <p className="text-sm text-muted">No gifts needed. If you&apos;d like, you can still add a gift exchange or a grab bag.</p>
+          )}
+          {cat.giftSetup !== "honoree" && (
           <div className="grid gap-3 sm:grid-cols-2">
             <FormatToggle
               name="gift_grab_bag"
@@ -737,7 +788,7 @@ export function CardForm({
               checked={secretSanta}
               onChange={(next) => !giftLocked && setSecretSanta(next)}
               icon="shuffle"
-              title="Secret Santa"
+              title={giftName(category)}
               hint={
                 giftV2
                   ? "Guests join after they reply. As soon as 3 people are in, everyone sees their person. Works in person or by mail."
@@ -747,10 +798,24 @@ export function CardForm({
               }
             />
           </div>
+          )}
+          {cat.giftHint && cat.giftSetup === "exchange" && <p className="text-sm text-muted" data-testid="gift-hint">{cat.giftHint}</p>}
+          {category === "birthday" && (
+            <div data-testid="honoree-gifts-setting">
+              <FormatToggle
+                name="honoree_gifts"
+                checked={honoreeGifts}
+                onChange={setHonoreeGifts}
+                icon="cake"
+                title={honoreeFirst ? "Gift ideas for " + honoreeFirst : "Gift ideas for the birthday person"}
+                hint="Off unless you turn it on. Guests see birthday gift ideas on their invitation."
+              />
+            </div>
+          )}
           {giftLocked && (
             <p className="flex items-center gap-2 rounded-xl bg-parchment/70 px-4 py-2.5 text-sm text-muted">
               <Icon name="lock" className="h-4 w-4 text-berry" />
-              Names are locked, so Secret Santa stays on. Reset the draw on the card page to change it.
+              Names are locked, so {giftName(category)} stays on. Reset the draw on the card page to change it.
             </p>
           )}
 
@@ -836,7 +901,7 @@ export function CardForm({
                     Email them
                   </span>
                   <span className="mt-1 block text-xs leading-relaxed text-muted">
-                    We email each guest a link to their reveal, plus a reminder 3 days before. Guests who opted in to texts can also get a Secret Santa text from Texts on the card page.
+                    We email each guest a link to their reveal, plus a reminder 3 days before. Guests who opted in to texts can also get a text about their match from Texts on the card page.
                   </span>
                 </OptionCard>
               </div>
@@ -867,6 +932,7 @@ export function CardForm({
             </>
           )}
         </Section>
+        )}
 
         {joining ? (
           <section id="joining" className="scroll-mt-24">
@@ -884,7 +950,7 @@ export function CardForm({
                   {JOIN_KEYS.map((k) => (
                     <li key={k} className="rounded-2xl bg-cream-50 px-4 py-3 ring-1 ring-line/60">
                       <p className="text-sm font-semibold text-pine">{joinLabelFor(k, inPerson)}</p>
-                      <p className="mt-0.5 text-xs leading-relaxed text-muted">{joinHintFor(k, inPerson)}</p>
+                      <p className="mt-0.5 text-xs leading-relaxed text-muted">{joinHintFor(k, inPerson, { giftWord: giftName(category), noExchange: !exchangeAllowed(category) })}</p>
                     </li>
                   ))}
                 </ul>
@@ -925,7 +991,7 @@ export function CardForm({
             title="Who gets what"
             hint="Invite types let one card send different invitations: who sees the address, who joins by video, and who's in the gift exchange."
           >
-            <InviteTypesEditor types={types} onChange={setTypes} offers={offers} guestCounts={guestCounts} />
+            <InviteTypesEditor types={types} onChange={setTypes} offers={offers} guestCounts={guestCounts} santaWord={giftName(category)} />
           </Section>
         </section>
         )}
@@ -1065,7 +1131,7 @@ export function CardForm({
             {shown.secret_santa && (
               <p className="mt-3 flex items-center justify-center gap-2 rounded-xl bg-parchment/80 px-3 py-2 text-xs font-medium text-pine">
                 <Icon name="shuffle" className="h-3.5 w-3.5 text-berry" />
-                Secret Santa
+                {giftName(category)}
               </p>
             )}
             {shownType?.guest_note.trim() && (

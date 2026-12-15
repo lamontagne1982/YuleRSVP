@@ -83,7 +83,7 @@ async function EditCard({ params }: PageProps) {
         giftDrawn={Boolean(card.ss_drawn_at)}
         morningReady={"party_morning_email" in card}
         welcomeReady={"welcome_on" in card}
-        opensMoments={opensReady && extras ? momentsFor(extras.moments) : null}
+        opensMoments={opensReady && extras ? momentsFor(extras.moments, card.category) : null}
       />
       {showMoments && extras && (
         <div className="mt-8" data-testid="edit-moments">
@@ -91,6 +91,7 @@ async function EditCard({ params }: PageProps) {
           <MomentsHostPanel
             cardId={card.id}
             rows={extras.moments}
+            category={card.category}
             pickers={{}}
             phone={dialinFor(extras.dialin_code)}
             party={{ startTime: card.party_time?.slice(0, 5) ?? null, endTime: card.party_end_time?.slice(0, 5) ?? null, timezone: card.timezone }}

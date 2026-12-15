@@ -15,7 +15,7 @@ export async function hostSetGiftMarks(cardId: string, invitationId: string, sec
   if (!isUuid(cardId) || !isUuid(invitationId)) return fail("That guest could not be found.");
   const { supabase } = await requireUser();
   const { error } = await supabase.rpc("host_set_gift_marks", { p_invitation_id: invitationId, p_secret_santa: secretSanta, p_grab_bag: grabBag });
-  if (error) return fail(error.message.includes("locked") ? "Names are locked, so the Secret Santa list can't change now." : isSchemaOutdated(error) ? NEEDS_018 : "We couldn't save that. Please try again.");
+  if (error) return fail(error.message.includes("locked") ? "Names are locked, so the list of who's in the draw can't change now." : isSchemaOutdated(error) ? NEEDS_018 : "We couldn't save that. Please try again.");
   revalidatePath("/cards/" + cardId);
   return ok("Saved");
 }

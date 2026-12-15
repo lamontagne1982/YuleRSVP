@@ -47,11 +47,14 @@ export function InviteTypesEditor({
   types,
   onChange,
   offers,
+  santaWord = "Secret Santa",
   guestCounts,
 }: {
   types: InviteTypeDraft[];
   onChange: (next: InviteTypeDraft[]) => void;
   offers: CardOffers;
+  /** v6.22: "Secret Santa" (Christmas) or "Gift exchange". */
+  santaWord?: string;
   /** Guests per saved type id (edit mode), for "3 guests" labels. */
   guestCounts?: Record<string, number>;
 }) {
@@ -157,14 +160,14 @@ export function InviteTypesEditor({
                   label="Grab bag"
                   icon="gift"
                   disabled={!t.can_attend_in_person || !offers.in_person}
-                  hint={t.can_attend_in_person && offers.in_person ? undefined : "The grab bag is swapped in person. Guests joining by video can do Secret Santa instead."}
+                  hint={t.can_attend_in_person && offers.in_person ? undefined : "The grab bag is swapped in person. Guests joining by video can do " + (santaWord === "Secret Santa" ? "Secret Santa" : "the gift exchange") + " instead."}
                 />
               )}
               {offers.secret_santa && (
                 <Switch
                   checked={t.gift_secret_santa}
                   onChange={(v) => update(i, { gift_secret_santa: v })}
-                  label="Secret Santa"
+                  label={santaWord}
                   icon="shuffle"
                 />
               )}
@@ -187,7 +190,7 @@ export function InviteTypesEditor({
               />
             </label>
             <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-              {typeBadges(t, offers).map((b) => (
+              {typeBadges(t, offers, santaWord).map((b) => (
                 <span
                   key={b}
                   className={`invite-chip ${b === "No address" ? "bg-frost/10 text-frost" : "bg-parchment text-pine"}`}
@@ -220,7 +223,7 @@ export function InviteTypesEditor({
                   className="rounded-xl bg-white px-3 py-2.5 text-left ring-1 ring-line/60 transition hover:ring-pine/50"
                 >
                   <span className="block text-sm font-semibold">{p.title}</span>
-                  <span className="block text-xs text-muted">{p.hint}</span>
+                  <span className="block text-xs text-muted">{santaWord === "Secret Santa" ? p.hint : p.hint.replace("the Secret Santa", "the gift exchange")}</span>
                 </button>
               ))}
             </div>

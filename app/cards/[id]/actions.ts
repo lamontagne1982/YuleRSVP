@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { readCardForm, validateCard, validateGiftV2 } from "@/lib/card-input";
-import { giftV2Enabled } from "@/lib/gift-v2";
+import { giftName, giftV2Enabled } from "@/lib/gift-v2";
 import { saveJoiningNotes } from "@/lib/joining-server";
 import { friendlyDbError } from "@/lib/db-error";
 import type { ActionResult, AddGuestsState, CardFormState } from "@/lib/form-state";
@@ -18,6 +18,7 @@ import { formString, isUuid } from "@/lib/validation";
 import { MOMENT_KEY_RE } from "@/lib/moments";
 import { moveVerdict, moveWarning } from "@/lib/gift-caps";
 import { cleanWelcomeText } from "@/lib/welcome";
+import { saveV622Choices } from "@/lib/v622-server";
 
 /** v6.16: a move can ask first (needsConfirm holds the question) when it would clear a Secret Santa draw. */
 export type MoveResult = ActionResult & { needsConfirm?: string | null };
@@ -172,6 +173,9 @@ export async function updateCard(_prev: CardFormState, formData: FormData): Prom
     if (welcomeError) console.error("updateCard welcome", welcomeError.message);
   }
 
+  // v6.22 (019): gifts for the guest of honor.
+  await saveV622Choices(supabase, cardId, values, false);
+
   revalidatePath(`/cards/${cardId}`);
   revalidatePath(`/cards/${cardId}/live`);
   revalidatePath("/cards");
@@ -305,7 +309,7 @@ type ServerClient = Awaited<ReturnType<typeof requireUser>>["supabase"];
 async function planMove(supabase: ServerClient, cardId: string, invitationIds: string[], typeId: string) {
   const [{ data: type }, { data: card }, { data: invs }] = await Promise.all([
     supabase.from("invite_types").select("id, name, gift_secret_santa, system_key").eq("id", typeId).eq("card_id", cardId).maybeSingle(),
-    supabase.from("cards").select("ss_drawn_at, ss_locked_at").eq("id", cardId).maybeSingle(),
+    supabase.from("cards").select("ss_drawn_at, ss_locked_at, category").eq("id", cardId).maybeSingle(),
     supabase.from("invitations").select("id, gift_opt_in, invite_type_id").eq("card_id", cardId).in("id", invitationIds),
   ]);
   if (!type || !card) return null;
@@ -313,17 +317,17 @@ async function planMove(supabase: ServerClient, cardId: string, invitationIds: s
   const rows = (invs ?? []) as { id: string; gift_opt_in: boolean; invite_type_id: string | null }[];
   const moving = rows.filter((r) => r.invite_type_id !== typeId);
   const leaving = t.gift_secret_santa ? 0 : moving.filter((r) => r.gift_opt_in).length;
-  const c = card as { ss_drawn_at: string | null; ss_locked_at: string | null };
+  const c = card as { ss_drawn_at: string | null; ss_locked_at: string | null; category?: string | null };
   const verdict = moveVerdict(leaving, Boolean(c.ss_drawn_at), Boolean(c.ss_locked_at));
-  return { name: t.system_key === "drop_in" ? "Drop in, no pressure" : t.name, moving: moving.map((r) => r.id), leaving, verdict };
+  return { name: t.system_key === "drop_in" ? "Drop in, no pressure" : t.name, moving: moving.map((r) => r.id), leaving, verdict, word: giftName(c.category ?? null) };
 }
 
 export async function setGuestInviteType(cardId: string, invitationId: string, typeId: string, confirm = false): Promise<MoveResult> {
   if (!isUuid(cardId) || !isUuid(invitationId) || !isUuid(typeId)) return fail("That guest could not be found.");
   const { supabase } = await requireUser();
   const plan = await planMove(supabase, cardId, [invitationId], typeId);
-  if (plan?.verdict === "blocked") return fail(moveWarning(plan.leaving, "blocked", plan.name) ?? "Reset the draw first.");
-  if (plan?.verdict === "confirm" && !confirm) return { ok: false, message: null, error: null, needsConfirm: moveWarning(plan.leaving, "confirm", plan.name) };
+  if (plan?.verdict === "blocked") return fail(moveWarning(plan.leaving, "blocked", plan.name, plan.word) ?? "Reset the draw first.");
+  if (plan?.verdict === "confirm" && !confirm) return { ok: false, message: null, error: null, needsConfirm: moveWarning(plan.leaving, "confirm", plan.name, plan.word) };
   const { data, error } = await supabase
     .from("invitations")
     .update({ invite_type_id: typeId })
@@ -335,7 +339,7 @@ export async function setGuestInviteType(cardId: string, invitationId: string, t
     return fail(friendlyDbError(error, "Could not change that guest's invitation. Please try again."));
   }
   revalidatePath(`/cards/${cardId}`);
-  const left = plan && plan.leaving > 0 ? " They're out of the Secret Santa." + (plan.verdict === "confirm" ? " The draw was cleared." : "") : "";
+  const left = plan && plan.leaving > 0 ? " They're out of the " + (plan.word === "Secret Santa" ? "Secret Santa" : "gift exchange") + "." + (plan.verdict === "confirm" ? " The draw was cleared." : "") : "";
   return ok("Invitation updated. Their link shows the change right away." + left);
 }
 
@@ -355,8 +359,8 @@ export async function setGroupInviteType(cardId: string, groupId: string, typeId
   const plan = await planMove(supabase, cardId, ids, typeId);
   if (!plan) return fail("That choice could not be found.");
   if (plan.moving.length === 0) return ok(`Everyone from that group is already on ${plan.name}.`);
-  if (plan.verdict === "blocked") return fail(moveWarning(plan.leaving, "blocked", plan.name) ?? "Reset the draw first.");
-  if (plan.verdict === "confirm" && !confirm) return { ok: false, message: null, error: null, needsConfirm: moveWarning(plan.leaving, "confirm", plan.name) };
+  if (plan.verdict === "blocked") return fail(moveWarning(plan.leaving, "blocked", plan.name, plan.word) ?? "Reset the draw first.");
+  if (plan.verdict === "confirm" && !confirm) return { ok: false, message: null, error: null, needsConfirm: moveWarning(plan.leaving, "confirm", plan.name, plan.word) };
   const { data, error } = await supabase.from("invitations").update({ invite_type_id: typeId }).eq("card_id", cardId).in("id", plan.moving).select("id");
   if (error || !data?.length) {
     console.error("setGroupInviteType", error);
@@ -364,7 +368,7 @@ export async function setGroupInviteType(cardId: string, groupId: string, typeId
   }
   revalidatePath(`/cards/${cardId}`);
   const n = data.length;
-  const left = plan.leaving > 0 ? ` ${plan.leaving === 1 ? "1 guest was" : plan.leaving + " guests were"} taken out of the Secret Santa.` : "";
+  const left = plan.leaving > 0 ? ` ${plan.leaving === 1 ? "1 guest was" : plan.leaving + " guests were"} taken out of the ${plan.word === "Secret Santa" ? "Secret Santa" : "gift exchange"}.` : "";
   return ok(`${n} ${n === 1 ? "guest" : "guests"} moved to ${plan.name}.${left}`);
 }
 

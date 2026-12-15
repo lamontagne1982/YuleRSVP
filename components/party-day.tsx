@@ -147,11 +147,15 @@ export function useWhosIn(query: string | null, enabled = true): WhoPerson[] | n
   return people;
 }
 
-/** v6.11 a small celebration when the host starts a moment ("Gift exchange is starting!"). */
-export function MomentCelebration({ label }: { label: string }) {
+/**
+ * v6.11 a small celebration when the host starts a moment ("Gift exchange is starting!").
+ * v6.22: quiet (Celebration of Life): just the calm notice, no burst and no gift emoji.
+ */
+export function MomentCelebration({ label, quiet = false }: { label: string; quiet?: boolean }) {
   const colors = ["#f4c95d", "#e2665b", "#8fd3b6", "#fff4d6"];
   return (
     <div className="pointer-events-none absolute inset-0 z-[60] flex items-start justify-center pt-24" role="status" aria-live="polite" data-testid="moment-celebration">
+      {!quiet && (
       <div className="moment-burst" aria-hidden="true">
         {Array.from({ length: 36 }, (_, i) => {
           const a = (i / 36) * Math.PI * 2;
@@ -164,8 +168,9 @@ export function MomentCelebration({ label }: { label: string }) {
           );
         })}
       </div>
+      )}
       <p className="arrive-toast rounded-full bg-cream px-6 py-3 font-display text-2xl font-semibold text-pine shadow-lift ring-2 ring-gold">
-        🎁 {label} is starting!
+        {quiet ? label + " is starting" : "🎁 " + label + " is starting!"}
       </p>
     </div>
   );

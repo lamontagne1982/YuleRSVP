@@ -15,7 +15,14 @@ export type PersonRow = {
   micMuted: boolean;
   hand: boolean;
   spotlit: boolean;
+  /** v6.23: during Yule Know It, the place and points ("2 · 410"). */
+  score?: string | null;
+  /** v6.23: a phone guest's player key ("phone-…"), for naming them and answering for them. */
+  phoneKey?: string | null;
 };
+
+/** v6.23: the host's phone guest tools in the People panel while a game is on. */
+export type PhoneTools = { canAnswer: boolean; onAnswer: (key: string, choice: number) => void; onName: (key: string, name: string) => void };
 
 /** Right-hand drawer (bottom sheet on phones): Chat and People. */
 export function SidePanel({
@@ -28,7 +35,9 @@ export function SidePanel({
   people,
   isHost,
   onModerate,
+  phoneTools = null,
 }: {
+  phoneTools?: PhoneTools | null;
   tab: "chat" | "people";
   onTab: (t: "chat" | "people") => void;
   onClose: () => void;
@@ -41,6 +50,8 @@ export function SidePanel({
 }) {
   const [draft, setDraft] = useState("");
   const [query, setQuery] = useState("");
+  const [naming, setNaming] = useState<{ key: string; name: string } | null>(null);
+  const [answering, setAnswering] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -145,7 +156,7 @@ export function SidePanel({
           )}
           <ul className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
             {shown.map((p) => (
-              <li key={p.identity} className="flex items-center gap-3 rounded-2xl px-2 py-2 hover:bg-white/[0.04]">
+              <li key={p.identity} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-2xl px-2 py-2 hover:bg-white/[0.04]" data-testid="person-row">
                 <Avatar name={p.name} className="h-9 w-9 shrink-0 text-sm" />
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-1.5 text-sm font-semibold">
@@ -167,6 +178,11 @@ export function SidePanel({
                     {p.partyCam ? "Party cam" : p.isHost ? "Host" : p.from || "Guest"}
                   </span>
                 </span>
+                {p.score && (
+                  <span className="shrink-0 rounded-full bg-gold/20 px-2 py-0.5 text-xs font-bold text-gold-300" data-testid="person-score">
+                    {p.score}
+                  </span>
+                )}
                 <Icon name={p.micMuted ? "micOff" : "mic"} className={`h-4 w-4 shrink-0 ${p.micMuted ? "text-[#f2a7a7]" : "text-cream/60"}`} />
                 {isHost && !p.isLocal && (
                   <span className="flex shrink-0 gap-1">
@@ -189,6 +205,62 @@ export function SidePanel({
                       <Icon name="pinPerson" className="h-3.5 w-3.5" />
                     </button>
                   </span>
+                )}
+                {isHost && phoneTools && p.phoneKey && (
+                  <div className="flex w-full flex-wrap items-center gap-1.5 pl-12" data-testid="phone-tools">
+                    {naming?.key === p.phoneKey ? (
+                      <form
+                        className="flex w-full gap-1.5"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          const name = naming.name.trim().slice(0, 40);
+                          if (name) phoneTools.onName(naming.key, name);
+                          setNaming(null);
+                        }}
+                      >
+                        <input
+                          autoFocus
+                          value={naming.name}
+                          maxLength={40}
+                          onChange={(e) => setNaming({ key: naming.key, name: e.target.value })}
+                          aria-label={"Name for " + p.name}
+                          placeholder="Their name for the scores"
+                          className="min-w-0 flex-1 rounded-full bg-white/10 px-3 py-1.5 text-sm text-cream placeholder:text-cream/40 focus:outline-none"
+                        />
+                        <button type="submit" className="btn btn-sm btn-gold">Save the name</button>
+                      </form>
+                    ) : (
+                      <button type="button" className="rounded-full bg-white/10 px-2.5 py-1 text-xs font-semibold hover:bg-white/15" onClick={() => setNaming({ key: p.phoneKey as string, name: "" })} data-testid="phone-name">
+                        Name this phone guest
+                      </button>
+                    )}
+                    {phoneTools.canAnswer && naming?.key !== p.phoneKey && (
+                      answering === p.phoneKey ? (
+                        <span className="flex items-center gap-1">
+                          <span className="text-xs text-cream/75">Their answer</span>
+                          {[0, 1, 2, 3].map((i) => (
+                            <button
+                              key={i}
+                              type="button"
+                              className="h-8 w-8 rounded-full bg-gold text-sm font-bold text-pine-950"
+                              aria-label={"Answer " + (i + 1) + " for " + p.name}
+                              onClick={() => {
+                                phoneTools.onAnswer(p.phoneKey as string, i);
+                                setAnswering(null);
+                              }}
+                              data-testid={"phone-answer-" + (i + 1)}
+                            >
+                              {i + 1}
+                            </button>
+                          ))}
+                        </span>
+                      ) : (
+                        <button type="button" className="rounded-full bg-gold px-2.5 py-1 text-xs font-bold text-pine-950" onClick={() => setAnswering(p.phoneKey as string)} data-testid="phone-answer-for">
+                          Answer for a phone guest
+                        </button>
+                      )
+                    )}
+                  </div>
                 )}
               </li>
             ))}

@@ -17,6 +17,7 @@ export function JoiningPanel({
   guests,
   undoSince,
   gathering,
+  kind,
 }: {
   cardId: string;
   types: InviteType[];
@@ -25,6 +26,8 @@ export function JoiningPanel({
   undoSince: string | null;
   /** v6.21: a Gathering calls the video choice "Drop in by video or phone". */
   gathering?: boolean;
+  /** v6.22: the party kind's gift wording for the hints. */
+  kind?: { giftWord?: string; noExchange?: boolean };
 }) {
   const defaultId = types.find((t) => t.is_default)?.id ?? types[0]?.id;
   const keyOf = new Map(types.map((t) => [t.id, t.system_key as JoinKey]));
@@ -52,7 +55,7 @@ export function JoiningPanel({
         </Link>
       </div>
       <p className="mt-1 text-sm text-muted">
-        Each guest has one choice. Change it next to their name in the guest list. Guests who drop in by video or phone never see the address. Drop in, no pressure means no gifts at all; Online only can still do Secret Santa from afar.
+        Each guest has one choice. Change it next to their name in the guest list. Guests who drop in by video or phone never see the address. {kind?.noExchange ? "Drop in, no pressure is the gentlest choice." : "Drop in, no pressure means no gifts at all; Online only can still do " + (kind?.giftWord && kind.giftWord !== "Secret Santa" ? "the gift exchange" : "Secret Santa") + " from afar."}
       </p>
       <ul className="mt-4 divide-y divide-line/40 rounded-2xl ring-1 ring-line/60">
         {rows.map((r) => (
@@ -62,7 +65,7 @@ export function JoiningPanel({
                 {joinLabelFor(r.key, gathering ?? true)}
                 {r.isDefault && <span className="ml-2 text-xs font-normal text-muted">(new guests start here)</span>}
               </p>
-              <p className="text-xs text-muted">{joinHintFor(r.key, gathering ?? true)}</p>
+              <p className="text-xs text-muted">{joinHintFor(r.key, gathering ?? true, kind)}</p>
               {r.note && <p className="mt-1 text-sm whitespace-pre-wrap text-pine/80">&ldquo;{r.note}&rdquo;</p>}
             </div>
             <p className="text-right text-sm">

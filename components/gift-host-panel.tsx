@@ -89,7 +89,7 @@ export function GiftHostPanel({
       <section className="surface p-6">
         {header}
         <p className="mt-3 max-w-xl text-sm text-muted">
-          Add a grab bag (everyone brings one wrapped gift) or a Secret Santa with wishlists and a private name draw.
+          Add a grab bag (everyone brings one wrapped gift) or a {giftName(card.category) === "Secret Santa" ? "Secret Santa" : "gift exchange"} with wishlists and a private name draw.
         </p>
       </section>
     );
@@ -176,7 +176,7 @@ export function GiftHostPanel({
             </div>
             {joined.length === 0 ? (
               <p className="mt-2 rounded-xl bg-cream-50 px-4 py-3 text-sm text-muted">
-                No one has joined yet. Guests see a &ldquo;Join the Secret Santa&rdquo; switch after they reply.
+                No one has joined yet. Guests see a &ldquo;Join the {giftName(card.category) === "Secret Santa" ? "Secret Santa" : "gift exchange"}&rdquo; switch after they reply.
               </p>
             ) : (
               <ul className="mt-3 flex flex-wrap gap-2">

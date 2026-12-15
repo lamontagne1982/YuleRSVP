@@ -30,7 +30,14 @@ import { idleAction } from "@/lib/form-state";
 import { HOST_IDENTITY_PREFIX } from "@/lib/live-config";
 import { PAGE_SIZE, STRIP_SIZE, gridColumns, orderTiles, resolveView, stageIdentity, type Screen, type ViewMode } from "./layout";
 import { ATTR, DockButton, LiveTopBar, REACTIONS, type Reaction } from "./shared";
-import { SidePanel, type ChatLine, type PersonRow } from "./side-panel";
+import { SidePanel, type ChatLine, type PersonRow, type PhoneTools } from "./side-panel";
+import { GAME_UI_TOPIC, useGame } from "./game/use-game";
+import { GameStage, type GameStripItem } from "./game/game-stage";
+import { StartGameSheet, type SheetPerson } from "./game/start-sheet";
+import { GameHostBar } from "./game/host-bar";
+import { gameTheme } from "@/lib/game/themes";
+import { kindGame } from "@/lib/game/kinds";
+import type { GamePlan, GameSettings } from "@/lib/game/types";
 import { SharedPanel } from "./shared-panel";
 import type { ShareActor } from "@/components/shared-items/share-composer";
 import { SHARED_TOPIC, type SharedItem } from "@/lib/shared-items";
@@ -140,7 +147,13 @@ export function PartyRoom({
   schedule = [],
   scheduleZone = null,
   mine = [],
+  quiet = false,
+  game = null,
 }: {
+  /** v6.23: Yule Know It, passed only for Online Parties (never a Gathering's drop-in call). */
+  game?: { category: string | null; plan: GamePlan | null; ownCount: number; showHow: string | null } | null;
+  /** v6.22: Celebration of Life: moments start with a calm notice, no celebration burst. */
+  quiet?: boolean;
   /** v6.16: the party's moments with times, for the Schedule side panel (Now / Up next). */
   schedule?: Moment[];
   scheduleZone?: string | null;
@@ -191,17 +204,20 @@ export function PartyRoom({
   /** v6.13: the presenter's zoom and scroll per document. */
   const [views, setViews] = useState<Record<string, { zoom: number; x: number; y: number }>>({});
   /* ---- v6.7: rooms, Santa tracker, Cook together ---- */
-  const [overlay, setOverlay] = useState<null | "rooms" | "santa" | "cook" | "schedule">(breakout?.name === "Santa watch" ? "santa" : null);
+  const [overlay, setOverlay] = useState<null | "rooms" | "santa" | "cook" | "schedule" | "game">(breakout?.name === "Santa watch" ? "santa" : null);
   const [cookId, setCookId] = useState<string | null>(null);
   const [showUnseen, setShowUnseen] = useState(0);
   const overlayPanelRef = useRef<{ panel: typeof panel; overlay: typeof overlay }>({ panel: null, overlay: null });
+  /** v6.23: while a game is on, nothing else takes over the screen and moment celebrations wait. */
+  const gameBusyRef = useRef(false);
+  const queuedMoment = useRef<string | null>(null);
   useEffect(() => {
     overlayPanelRef.current = { panel, overlay };
   }, [panel, overlay]);
   const onShowChange = useCallback((next: ShowState, prev: ShowState) => {
-    const free = overlayPanelRef.current.panel === null && overlayPanelRef.current.overlay === null;
+    const free = !gameBusyRef.current && overlayPanelRef.current.panel === null && overlayPanelRef.current.overlay === null;
     // Someone looking at the Share list is already following along, so Cook together takes over from it.
-    const onShared = overlayPanelRef.current.panel === "shared" && overlayPanelRef.current.overlay === null;
+    const onShared = !gameBusyRef.current && overlayPanelRef.current.panel === "shared" && overlayPanelRef.current.overlay === null;
     if (next.cook && next.cook.id !== prev.cook?.id) {
       setCookId(next.cook.id);
       if (free || onShared) {
@@ -225,6 +241,33 @@ export function PartyRoom({
   }, []);
   const { show, update: updateShow } = useRoomShow(isHost, onShowChange);
   const { list: roomList, refresh: refreshRooms } = useBreakoutList(isHost ? { cardId } : { inviteToken }, !partyCam && Boolean(onHop));
+
+  /* ---- v6.23: Yule Know It (Online Parties only, never in a breakout room) ---- */
+  const gameAllowed = Boolean(game) && !breakout;
+  const yk = useGame({ cardId, inviteToken, isHost, enabled: gameAllowed, watchOnly: partyCam });
+  const [gameDismissed, setGameDismissed] = useState<string | null>(null);
+  const liveGame = gameAllowed && yk.game && !(yk.game.status === "finished" && gameDismissed === yk.game.id) ? yk.game : null;
+  const gameRunning = liveGame !== null && liveGame.status !== "finished";
+  useEffect(() => {
+    gameBusyRef.current = liveGame !== null;
+  }, [liveGame]);
+  const theme = useMemo(() => gameTheme(game?.category), [game?.category]);
+  const playedPrompts = useRef<string[]>([]);
+  const currentPrompt = liveGame?.question?.prompt ?? null;
+  useEffect(() => {
+    if (currentPrompt && !playedPrompts.current.includes(currentPrompt)) playedPrompts.current.push(currentPrompt);
+  }, [currentPrompt]);
+  const { send: sendGameUi } = useDataChannel(GAME_UI_TOPIC, (msg) => {
+    if (!isHostIdentity(msg.from?.identity)) return;
+    const text = new TextDecoder().decode(msg.payload);
+    if (text.startsWith("back:")) setGameDismissed(text.slice(5, 60));
+  });
+  const finishedId = yk.game?.id ?? null;
+  const backToParty = useCallback(() => {
+    if (!finishedId) return;
+    setGameDismissed(finishedId);
+    if (isHost) void sendGameUi(new TextEncoder().encode("back:" + finishedId), { reliable: true }).catch(() => {});
+  }, [finishedId, isHost, sendGameUi]);
   const [seenChat, setSeenChat] = useState(0);
   const [hands, setHands] = useState<Record<string, number>>({});
   const [myHand, setMyHand] = useState(false);
@@ -254,8 +297,9 @@ export function PartyRoom({
     if (!isHostIdentity(msg.from?.identity)) return;
     const label = new TextDecoder().decode(msg.payload).slice(0, 60);
     if (label) {
-      setCelebrate({ label, at: ++celebN.current });
       markStarted(label);
+      if (gameBusyRef.current) queuedMoment.current = label;
+      else setCelebrate({ label, at: ++celebN.current });
     }
   });
   useEffect(() => {
@@ -271,10 +315,19 @@ export function PartyRoom({
   const [momentMenu, setMomentMenu] = useState(false);
   function startMoment(label: string) {
     setMomentMenu(false);
-    setCelebrate({ label, at: ++celebN.current });
+    if (gameBusyRef.current) queuedMoment.current = label;
+    else setCelebrate({ label, at: ++celebN.current });
     markStarted(label);
     void sendMoment(new TextEncoder().encode(label), { reliable: true }).catch(() => toast("Couldn't reach the room", "error"));
   }
+
+  // v6.23: a moment started during the game celebrates once the game is over.
+  useEffect(() => {
+    if (liveGame || !queuedMoment.current) return;
+    const label = queuedMoment.current;
+    queuedMoment.current = null;
+    window.setTimeout(() => setCelebrate({ label, at: ++celebN.current }), 0);
+  }, [liveGame]);
 
   /* ---- raised hands over a reliable data topic ---- */
   const { send: sendHand } = useDataChannel("hand", (msg) => {
@@ -542,6 +595,103 @@ export function PartyRoom({
     .sort((a, b) => Number(b.hand) - Number(a.hand) || Number(b.isHost) - Number(a.isHost) || a.name.localeCompare(b.name));
   const handCount = people.filter((p) => p.hand).length;
 
+  /* ---- v6.23: the game's players, phone guests and the People panel scores ---- */
+  const [phoneNames, setPhoneNames] = useState<Record<string, string>>({});
+  const playerKeyOf = (p: Participant) => (p.kind === ParticipantKind.SIP ? "phone-" + p.identity : attr(p, ATTR.cam) === "party" ? null : p.identity);
+  const gameNameOf = (p: Participant) => (p.kind === ParticipantKind.SIP ? (phoneNames["phone-" + p.identity] ?? personName(p)) : personName(p));
+  const phoneGuests = participants.filter((p) => p.kind === ParticipantKind.SIP).map((p) => ({ key: "phone-" + p.identity, name: gameNameOf(p) }));
+  const sheetPeople: SheetPerson[] = participants.flatMap((p) => {
+    const key = playerKeyOf(p);
+    return key ? [{ key, name: gameNameOf(p), phone: p.kind === ParticipantKind.SIP }] : [];
+  });
+  const stripItems: GameStripItem[] = ordered.map((o) => ({ key: o.key, player: playerKeyOf(o.trackRef.participant), name: gameNameOf(o.trackRef.participant) }));
+  const gameScores = liveGame && liveGame.mode === "points" ? liveGame.players.filter((x) => !x.watching) : [];
+  const peopleRows: PersonRow[] = liveGame
+    ? people
+        .map((row) => {
+          const p = participants.find((x) => x.identity === row.identity);
+          const key = p ? playerKeyOf(p) : null;
+          const player = key ? gameScores.find((x) => x.key === key) : undefined;
+          const place = player ? 1 + gameScores.filter((x) => x.score > player.score).length : null;
+          return {
+            ...row,
+            name: p ? gameNameOf(p) : row.name,
+            score: player && place ? place + " · " + player.score.toLocaleString("en-US") : null,
+            phoneKey: p && p.kind === ParticipantKind.SIP ? "phone-" + p.identity : null,
+          };
+        })
+        .sort((a, b) => (b.score ? 1 : 0) - (a.score ? 1 : 0) || Number(a.score?.split(" ")[0] ?? 0) - Number(b.score?.split(" ")[0] ?? 0))
+    : people;
+  const phoneTools: PhoneTools | null =
+    isHost && !partyCam && gameRunning && liveGame
+      ? {
+          canAnswer: liveGame.status === "question",
+          onAnswer: (key, choice) => void yk.answer(choice, key, phoneNames[key]),
+          onName: (key, name) => setPhoneNames((m) => ({ ...m, [key]: name })),
+        }
+      : null;
+  const inOtherRooms = breakout ? 0 : roomList.rooms.reduce((n, r) => n + (r.count ?? 0), 0);
+  const lastStart = useRef<{ settings: GameSettings; teams: string[][] | null } | null>(null);
+  async function startGame(settings: GameSettings, teams: string[][] | null): Promise<string | null> {
+    const players = participants.flatMap((p) => {
+      const key = playerKeyOf(p);
+      if (!key) return [];
+      const team = teams ? teams.findIndex((t) => t.includes(key)) : -1;
+      return [{ key, name: gameNameOf(p), team: team >= 0 ? team : null, phone: p.kind === ParticipantKind.SIP, watching: false }];
+    });
+    const res = await yk.start({ settings, players, avoid: playedPrompts.current });
+    if (!res.ok) return res.error;
+    lastStart.current = { settings, teams };
+    setGameDismissed(null);
+    setMomentMenu(false);
+    setOverlay((o) => (o === "game" ? null : o));
+    return null;
+  }
+  const startRef = useRef(startGame);
+  useEffect(() => {
+    startRef.current = startGame;
+  });
+  const pendingStart = useRef<number | null>(null);
+  useEffect(() => () => window.clearTimeout(pendingStart.current ?? undefined), []);
+  function recallAndStart(settings: GameSettings, teams: string[][] | null) {
+    void admin({ action: "recall" });
+    setOverlay(null);
+    toast("Everyone is coming back. The game starts in 20 seconds.", "info");
+    window.clearTimeout(pendingStart.current ?? undefined);
+    pendingStart.current = window.setTimeout(() => {
+      pendingStart.current = null;
+      void startRef.current(settings, teams).then((err) => err && toast(err, "error"));
+    }, 21_000);
+  }
+  function playAgain() {
+    if (lastStart.current) void startGame(lastStart.current.settings, lastStart.current.teams).then((err) => err && toast(err, "error"));
+    else setOverlay("game");
+  }
+  // Phone guests answer with the keypad: the host's device hears the keypress and answers for them (first press counts).
+  const dtmfSeen = useRef<Set<string>>(new Set());
+  const dtmfRef = useRef({ liveGame, phoneNames, answer: yk.answer });
+  useEffect(() => {
+    dtmfRef.current = { liveGame, phoneNames, answer: yk.answer };
+  });
+  useEffect(() => {
+    if (!isHost || partyCam || !gameAllowed) return;
+    const onDtmf = (dtmf: { digit?: string; code?: number }, participant?: RemoteParticipant) => {
+      const { liveGame: g, phoneNames: names, answer } = dtmfRef.current;
+      if (!participant || !g || g.status !== "question") return;
+      const n = Number(dtmf.digit);
+      if (!Number.isInteger(n) || n < 1 || n > 4 || !g.question || n > g.question.choices.length) return;
+      const key = "phone-" + participant.identity;
+      const seen = g.id + ":" + g.idx + ":" + key;
+      if (dtmfSeen.current.has(seen)) return;
+      dtmfSeen.current.add(seen);
+      void answer(n - 1, key, names[key] ?? personName(participant));
+    };
+    room.on(RoomEvent.SipDTMFReceived, onDtmf);
+    return () => {
+      room.off(RoomEvent.SipDTMFReceived, onDtmf);
+    };
+  }, [room, isHost, partyCam, gameAllowed]);
+
   /* ---- host tools ---- */
   async function admin(body: Record<string, unknown>) {
     const res = await fetch("/api/live/admin", {
@@ -621,7 +771,7 @@ export function PartyRoom({
     return () => window.removeEventListener("keydown", onKey);
   }, [reactionsOpen]);
 
-  function openOverlay(o: "rooms" | "santa" | "cook" | "schedule") {
+  function openOverlay(o: "rooms" | "santa" | "cook" | "schedule" | "game") {
     setPanel(null);
     setOverlay((cur) => (cur === o ? null : o));
     if (o === "rooms") void refreshRooms();
@@ -636,7 +786,7 @@ export function PartyRoom({
   // v6.15: tabs only when there is both a recipe and the occasion's tracker (lib/room-panels.ts).
   const panelTabs: PanelTab[] = [...(cookItem ? (["cook"] as const) : []), ...(santa ? (["tracker"] as const) : [])];
   const widePanel = overlay === "santa" || (overlay === "cook" && cookItem !== null) || (panel === "shared" && focusId !== null);
-  const narrowPanel = !widePanel && (panel !== null || overlay === "rooms" || overlay === "schedule");
+  const narrowPanel = !widePanel && (panel !== null || overlay === "rooms" || overlay === "schedule" || overlay === "game");
   const stageInset = widePanel
     ? "sm:mr-[calc(var(--side-w)+0.75rem)] max-sm:mb-[calc(56dvh-4.5rem)]"
     : narrowPanel
@@ -696,7 +846,7 @@ export function PartyRoom({
           tracker={tracker}
           onTakeoff={() => {
             if (isHost) updateShow({ santa: true });
-            if (overlayPanelRef.current.panel === null) setOverlay("santa");
+            if (overlayPanelRef.current.panel === null && !gameBusyRef.current) setOverlay("santa");
           }}
         />
       )}
@@ -716,6 +866,37 @@ export function PartyRoom({
 
       {/* v6.13: the faces move over for the side panel (never under it); on phones they sit above the sheet. */}
       <div className={"flex min-h-0 flex-1 flex-col transition-[margin] duration-300 " + stageInset} data-testid="room-stage">
+      {liveGame ? (
+        <GameStage
+          game={liveGame}
+          theme={theme}
+          items={stripItems}
+          renderTile={(it, compact) => {
+            const t = ordered.find((o) => o.key === it.key);
+            return t ? (
+              <LiveTile trackRef={t.trackRef} facing={facing} compact={compact} hand={Boolean(t.handAt)} spotlit={false} canModerate={isHost} onModerate={moderate} />
+            ) : null;
+          }}
+          isHost={isHost}
+          partyCam={partyCam}
+          phone={screen === "phone"}
+          chatOpen={panel === "chat"}
+          onCloseChat={closePanel}
+          phoneOnCall={phoneGuests.length > 0}
+          lastWinner={yk.lastWinner}
+          onAnswer={(i) => void yk.answer(i)}
+          onWatch={() => void yk.watch()}
+          onDismiss={backToParty}
+          onAgain={isHost && !partyCam ? playAgain : undefined}
+          onResume={() => void yk.act("resume")}
+          onSeeAll={() => openPanel("people")}
+          hostBar={
+            isHost && !partyCam && gameRunning ? (
+              <GameHostBar game={liveGame} phone={screen === "phone"} phoneGuests={phoneGuests} onAct={(a) => void yk.act(a)} onAnswerFor={(k, c) => void yk.answer(c, k, phoneNames[k])} />
+            ) : null
+          }
+        />
+      ) : (
       <RoomStage
         mode={mode}
         items={ordered}
@@ -737,9 +918,10 @@ export function PartyRoom({
           />
         )}
       />
+      )}
       </div>
 
-      {ordered.length === 1 && (
+      {ordered.length === 1 && !liveGame && (
         <p className={`pointer-events-none absolute inset-x-0 z-10 px-4 text-center text-sm text-cream/75 ${breakout ? "top-40" : "top-24"}`}>
           {breakout ? `You're the first one in ${breakout.name}. Others can come in from Rooms.` : isHost ? "Waiting for guests to join…" : "You're the first one here. Others will pop in soon."}
         </p>
@@ -814,9 +996,10 @@ export function PartyRoom({
           messages={lines}
           onSend={(text) => void sendChat(text).catch(() => toast("Message didn't send", "error"))}
           sending={isSending}
-          people={people}
+          people={peopleRows}
           isHost={isHost}
           onModerate={(id, action, name) => void moderate(id, action, name)}
+          phoneTools={phoneTools}
         />
       )}
 
@@ -828,6 +1011,20 @@ export function PartyRoom({
           mine={mine}
           isHost={isHost}
           onStart={(m) => startMoment(m.label)}
+          onClose={() => setOverlay(null)}
+        />
+      )}
+      {overlay === "game" && game && isHost && !partyCam && (
+        <StartGameSheet
+          category={game.category}
+          plan={game.plan}
+          ownCount={game.ownCount}
+          people={sheetPeople}
+          inOtherRooms={inOtherRooms}
+          showHowHref={game.showHow}
+          rematch={yk.lastWinner}
+          onRecallAndStart={recallAndStart}
+          onStart={startGame}
           onClose={() => setOverlay(null)}
         />
       )}
@@ -858,11 +1055,11 @@ export function PartyRoom({
           }}
         />
       )}
-      {celebrate && <MomentCelebration key={celebrate.at} label={celebrate.label} />}
-      {isHost && moments.length > 0 && !partyCam && (
+      {celebrate && <MomentCelebration key={celebrate.at} label={celebrate.label} quiet={quiet} />}
+      {isHost && moments.length > 0 && !partyCam && !liveGame && (
         <div className="absolute top-16 right-3 z-40">
           <button type="button" className="btn btn-sm btn-gold shadow-lift" onClick={() => setMomentMenu((v) => !v)} aria-expanded={momentMenu} data-testid="start-moment">
-            🎉 Start a moment
+            {quiet ? "Start a moment" : "🎉 Start a moment"}
           </button>
           {momentMenu && (
             <ul className="mt-2 w-56 overflow-hidden rounded-2xl bg-cream text-pine shadow-lift ring-1 ring-gold/40">
@@ -947,6 +1144,16 @@ export function PartyRoom({
               active={panel !== "shared"}
               pressed={panel === "shared"}
               badge={sharedUnseen + showUnseen}
+            />
+          )}
+          {isHost && !partyCam && game && !breakout && (kindGame(game.category).mode !== "memories" || (game.plan?.memories === true && game.ownCount > 0)) && (
+            <DockButton
+              icon="bow"
+              label={gameRunning ? "Start a game (a game is already on)" : "Start a game"}
+              disabled={gameRunning}
+              onClick={() => openOverlay("game")}
+              active={overlay !== "game"}
+              pressed={overlay === "game"}
             />
           )}
 {schedule.some((m) => m.at) && (

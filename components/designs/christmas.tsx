@@ -1,4 +1,4 @@
-import { Scene, Snow, Stars, starPoints, type SceneProps } from "./shared";
+import { Santa, SantaHead, Scene, Snow, Stars, starPoints, type SceneProps } from "./shared";
 
 export function WreathArt({ className }: SceneProps) {
   const leaves = Array.from({ length: 28 }, (_, i) => (i / 28) * Math.PI * 2);
@@ -54,7 +54,10 @@ export function WreathArt({ className }: SceneProps) {
           <path d="M-20 -2 C-14 -8 -8 -6 -3 -2" stroke="#e86a6a" strokeWidth="1.5" fill="none" />
         </g>
       </g>
-    </Scene>
+    {/* v6.22: Santa in the middle of the wreath */}
+      <circle cx="100" cy="106" r="30" fill="#1b4532" />
+      <SantaHead x={100} y={110} s={1.45} />
+      </Scene>
   );
 }
 
@@ -113,7 +116,23 @@ export function VillageArt({ className }: SceneProps) {
       <path d="M0 166 Q60 156 120 166 T200 162 L200 200 L0 200 Z" fill="#ffffff" />
       <path d="M20 182 Q70 174 120 184 T190 180" stroke="#dfe8f5" strokeWidth="3" fill="none" />
       <Snow n={22} seed={5} opacity={0.75} />
-    </Scene>
+    {/* v6.22: Santa's sleigh over the village */}
+      <g transform="translate(18 52) rotate(-8)">
+        {[0, 1].map((k) => (
+          <g key={k} transform={"translate(" + (k * 16) + " 0)"} fill="#8a5a36">
+            <ellipse cx="0" cy="0" rx="6" ry="2.8" />
+            <path d="M4 -1 l3 -4 l1.5 .6 l-2 4.4 z" />
+            <circle cx="8" cy="-5" r="1.8" />
+            <path d="M8 -6.5 l-1.5 -3.5 M8 -6.5 l2 -3.5" stroke="#8a5a36" strokeWidth="0.8" />
+            <path d="M-4 1.5 l-2.5 3.5 M3 1.5 l2 3.5" stroke="#8a5a36" strokeWidth="1" strokeLinecap="round" />
+          </g>
+        ))}
+        <path d="M14 -1 Q24 2 34 -2" stroke="#f2d97a" strokeWidth="0.6" fill="none" />
+        <path d="M30 -4 h22 c4 0 5 3 5 7 v2 h-27 z" fill="#c8302f" />
+        <path d="M28 7 h28 c4 0 5 -2 5 -5" stroke="#e3c04f" strokeWidth="1.4" fill="none" strokeLinecap="round" />
+        <SantaHead x={40} y={-10} s={0.55} />
+      </g>
+      </Scene>
   );
 }
 
@@ -160,7 +179,9 @@ export function GingerbreadArt({ className }: SceneProps) {
       ))}
       <rect x="128" y="50" width="14" height="30" fill="#a5612f" />
       <rect x="126" y="46" width="18" height="6" rx="2" fill="#ffffff" />
-    </Scene>
+    {/* v6.22: Santa at the front door */}
+      <Santa x={100} y={180} s={0.56} wave />
+      </Scene>
   );
 }
 
@@ -210,7 +231,10 @@ export function OrnamentsArt({ className }: SceneProps) {
           />
         </g>
       ))}
-    </Scene>
+    {/* v6.22: Santa painted on the middle ornament */}
+      <circle cx="102" cy="150" r="20" fill="#f7f1e3" opacity="0.95" />
+      <SantaHead x={102} y={153} s={1.05} />
+      </Scene>
   );
 }
 
@@ -258,7 +282,9 @@ export function FireplaceArt({ className }: SceneProps) {
           <path d="M6 16 h12 M6 22 h12" stroke="#f7f1e3" strokeWidth="1.5" strokeDasharray="2 2" opacity="0.7" />
         </g>
       ))}
-    </Scene>
+    {/* v6.22: Santa by the fire with his sack */}
+      <Santa x={168} y={194} s={0.56} />
+      </Scene>
   );
 }
 
@@ -351,6 +377,10 @@ export function PoinsettiaArt({ className }: SceneProps) {
         ))}
         <circle r="3" fill="#7fae4a" />
       </g>
-    </Scene>
+    {/* v6.22: a little Santa gift tag */}
+      <path d="M150 150 L166 164" stroke="#c9a227" strokeWidth="1" />
+      <circle cx="168" cy="168" r="17" fill="#fbf6ea" stroke="#c9a227" strokeWidth="1.5" />
+      <SantaHead x={168} y={171} s={0.8} />
+      </Scene>
   );
 }

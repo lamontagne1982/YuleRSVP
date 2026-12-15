@@ -1,0 +1,24 @@
+YuleRSVP v6.23: new tour narration lines to record
+
+Dry run: 223 distinct spoken lines, 35605 characters in total.
+Reused word for word from v6.22: 215. New or rewritten: 8, 751 characters.
+Voice: en-US-Ava:DragonHDLatestNeural. Record with: npm run tour:audio -- --dry-run, then npm run tour:audio.
+
+1. (129 characters) When you're ready for some fun, tap Start a game. The questions already match your Christmas party, so there's nothing to set up.
+   steps: online-game, game-start · parts: full, play-a-game
+2. (91 characters) If you'd like teams, one tap splits everyone evenly. You can also just play for yourselves.
+   steps: game-teams · parts: play-a-game
+3. (97 characters) Everyone stays on video in the strip at the top, and the question fills the middle of the screen.
+   steps: game-go · parts: play-a-game
+4. (107 characters) Uncle Joe answers on his own phone. Nobody sees the right answer until the ribbon runs out, not even Jamie.
+   steps: game-joe · parts: play-a-game
+5. (89 characters) The right answer glows gold, and everyone who got it gets a little ribbon on their video.
+   steps: game-reveal · parts: play-a-game
+6. (80 characters) Between questions, everyone lines up by score, so you can see who's in the lead.
+   steps: game-standings · parts: play-a-game
+7. (90 characters) The last question counts double. Then the winner fills the screen for a well-earned cheer.
+   steps: game-finale · parts: play-a-game
+8. (68 characters) One tap brings everyone back to the party, right where you left off.
+   steps: game-back · parts: play-a-game
+
+Lines v6.22 said that v6.23 no longer says (their recordings can be cleaned up with npm run tour:audio:cleanup): 0

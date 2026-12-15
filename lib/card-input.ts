@@ -3,10 +3,10 @@ import { defaultCardForm } from "@/lib/form-state";
 import { CURRENCIES } from "@/lib/gift";
 import { isValidTimeZone } from "@/lib/party-time";
 import { parseTypeDrafts } from "@/lib/invite-types";
-import { categoryOf, designOf, isCategory, isDesign, isEffect, isIntensity, type CategoryId, type EffectId, type EffectIntensity } from "@/lib/occasions";
+import { categoryOf, designOf, effectsFor, exchangeAllowed, honoreeAgeAsked, honoreeGiftsOn, isCategory, isDesign, isEffect, isIntensity, type CategoryId, type EffectId, type EffectIntensity } from "@/lib/occasions";
 import type { CardDesign, DeliveryStyle, GiftDelivery, GiftMode } from "@/lib/types";
 import { formString, isClockTime, isIsoDate, isUuid } from "@/lib/validation";
-import { defaultHandoff, joinByCheck } from "@/lib/gift-v2";
+import { defaultHandoff, giftName, joinByCheck } from "@/lib/gift-v2";
 import type { GiftHandoff } from "@/lib/types";
 
 const DELIVERY_STYLES: readonly DeliveryStyle[] = ["static_image", "animated_envelope"];
@@ -113,16 +113,23 @@ export function readCardForm(formData: FormData): CardFormValues {
     welcome_text: formString(formData, "welcome_text").slice(0, 400),
     welcome_v616: formString(formData, "welcome_v616") === "1" ? "1" : "",
     quick_start: formString(formData, "quick_start").slice(0, 30),
+    v622: formString(formData, "v622") === "1" ? "1" : "",
+    honoree_gifts: formString(formData, "honoree_gifts") === "on",
+    bring_list: formString(formData, "bring_list") === "on",
     // A JSON error is reported by validateCard via this marker.
     ...("error" in parsedTypes ? { _typesError: parsedTypes.error } : {}),
   } as CardFormValues;
 }
 
-export function validateCard(v: CardFormValues): { error: string } | { row: CardWrite } {
+export function validateCard(input: CardFormValues): { error: string } | { row: CardWrite } {
+  let v = input;
   const typesError = (v as CardFormValues & { _typesError?: string })._typesError;
   if (typesError) return { error: typesError };
   if (!v.title) return { error: "Please give the card a title." };
-  if (v.honoree_name.length > 60) return { error: "The birthday person's name is too long (60 characters max)." };
+  const cat = categoryOf(v.category);
+  if (v.honoree_name.length > 60) {
+    return { error: v.category === "birthday" ? "The birthday person's name is too long (60 characters max)." : "That name is too long (60 characters max)." };
+  }
   let age: number | null = null;
   if (v.category === "birthday" && v.honoree_age) {
     age = Number(v.honoree_age);
@@ -149,6 +156,13 @@ export function validateCard(v: CardFormValues): { error: string } | { row: Card
   if (!isValidTimeZone(v.timezone)) return { error: "Please choose the party's time zone." };
   if (v.special_instructions.length > 1000) return { error: "The special instructions are too long (1,000 characters max)." };
 
+  // v6.22: kinds with gifts for the guest of honor have no gift exchange or grab bag, and Celebration of Life has
+  // no gift features at all (migration 019 also enforces that one in the database).
+  if (!exchangeAllowed(v.category)) {
+    v = { ...v, gift_grab_bag: false, gift_secret_santa: false, gift_budget: "", gift_note: "" };
+  }
+  // v6.22: some kinds offer only some opening effects (Celebration of Life: None or Petals).
+  if (!effectsFor(v.category).some((e) => e.id === v.effect)) v = { ...v, effect: "none" };
   const giftOn = v.gift_grab_bag || v.gift_secret_santa;
   let budget: number | null = null;
   if (giftOn && v.gift_budget) {
@@ -159,7 +173,7 @@ export function validateCard(v: CardFormValues): { error: string } | { row: Card
     budget = Math.round(budget * 100) / 100;
   }
   if (v.gift_secret_santa && budget === null) {
-    return { error: "Set a budget limit for the Secret Santa." };
+    return { error: "Set a budget limit for the " + (giftName(v.category) === "Secret Santa" ? "Secret Santa" : "gift exchange") + "." };
   }
   if (!(CURRENCIES as readonly string[]).includes(v.gift_currency)) return { error: "Choose a currency." };
   if (v.gift_note.length > 300) return { error: "The gift note is too long (300 characters max)." };
@@ -176,8 +190,8 @@ export function validateCard(v: CardFormValues): { error: string } | { row: Card
       effect: v.effect,
       effect_intensity: v.effect_intensity,
       effect_sound: v.effect_sound,
-      honoree_name: v.category === "birthday" ? v.honoree_name || null : null,
-      honoree_age: v.category === "birthday" ? age : null,
+      honoree_name: cat.honoree ? v.honoree_name || null : null,
+      honoree_age: honoreeAgeAsked(v.category) ? age : null,
       delivery_style: v.delivery_style,
       greeting: v.greeting,
       party_address: v.party_address,
@@ -287,6 +301,7 @@ export function cardToFormValues(card: {
   ss_hold_for_review?: boolean | null;
   ss_wishlists?: boolean | null;
   party_morning_email?: boolean | null;
+  honoree_gifts?: boolean | null;
 }): CardFormValues {
   const category = isCategory(card.category) ? card.category : "christmas";
   return {
@@ -331,5 +346,6 @@ export function cardToFormValues(card: {
     ss_hold_for_review: card.ss_hold_for_review === true,
     ss_wishlists: card.ss_wishlists !== false,
     party_morning_email: card.party_morning_email !== false,
+    honoree_gifts: honoreeGiftsOn(category, card.honoree_gifts),
   };
 }

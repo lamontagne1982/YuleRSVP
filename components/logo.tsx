@@ -7,14 +7,20 @@ type Tone = "dark" | "light";
 export function LogoMark({
   className = "h-9 w-9",
   title,
+  size,
 }: {
   className?: string;
   title?: string;
+  /** v6.23: a fixed size in px (for places without CSS classes, like the link-preview pictures). */
+  size?: number;
 }) {
   return (
     <svg
       viewBox="0 0 40 40"
-      className={className}
+      className={className || undefined}
+      width={size}
+      height={size}
+      style={size ? { flexShrink: 0 } : undefined}
       role={title ? "img" : undefined}
       aria-label={title}
       aria-hidden={title ? undefined : true}

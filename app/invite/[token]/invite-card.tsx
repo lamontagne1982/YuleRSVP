@@ -26,6 +26,7 @@ import { RsvpForm } from "./rsvp-form";
 import { SmsOptIn } from "./sms-opt-in";
 import { TextRemindersButton } from "./text-reminders-button";
 import { BringList } from "./bring-list";
+import { HonoreeGifts } from "./honoree-gifts";
 import { AmazonIdeas } from "./amazon-ideas";
 import { hostFirstName } from "@/lib/host-name";
 import { momentsFor, opensAtLabel, type InviteExtras } from "@/lib/moments";
@@ -50,7 +51,10 @@ export function InviteCard({
   isHost = false,
   bring = null,
   partyKind = "gathering",
+  honoreeGifts = null,
 }: {
+  /** v6.22: "Gifts for <first name>" (null: not shown). tag null = Amazon links off, ideas without links. */
+  honoreeGifts?: { firstName: string; tag: string | null } | null;
   /** v6.11: replies close after this day (null: open until the party). */
   replyBy?: string | null;
   repliesClosed?: boolean;
@@ -79,7 +83,7 @@ export function InviteCard({
     invite.live_room_enabled && invite.rsvp_status === "accepted" && (invite.rsvp_mode === "virtual" || !invite.in_person);
   const inPersonGuest = invite.in_person && invite.rsvp_status === "accepted" && invite.rsvp_mode !== "virtual";
   // v6.9: guests not staying for the whole party can drop in for the moments they picked.
-  const moments = extras && invite.live_room_enabled ? momentsFor(extras.moments) : [];
+  const moments = extras && invite.live_room_enabled ? momentsFor(extras.moments, invite.category) : [];
   // v6.11: moments belong to an in-person party with a call. Online guests (and anyone
   // undecided) pick the moments they'll join; an online-only party has one start time.
   const hybridParty = invite.party_in_person !== false && invite.live_room_enabled;
@@ -329,8 +333,17 @@ export function InviteCard({
             <DropInMoments zone={timeZoneCity(invite.timezone) + " time"} token={token} moments={moments} initial={extras.my_moments} hostFirst={hostFirstName(invite.host_name)} dialin={dialin} online={virtualGuest} />
           )}
 
+          {honoreeGifts && <HonoreeGifts category={invite.category} firstName={honoreeGifts.firstName} tag={honoreeGifts.tag} />}
+
           {gift.secret_santa && (
             <div className="mt-6">
+              {/* v6.22: Kwanzaa: handmade gifts are traditional. */}
+              {cat.giftHint && (
+                <p className="mb-3 flex items-start gap-2 rounded-xl bg-parchment/70 px-4 py-2.5 text-sm text-pine" data-testid="gift-hint">
+                  <Icon name="heart" className="mt-0.5 h-4 w-4 shrink-0 text-berry" />
+                  {cat.giftHint}
+                </p>
+              )}
               <GiftSection
                 token={token}
                 gift={gift}

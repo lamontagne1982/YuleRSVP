@@ -151,7 +151,7 @@ function mapsHref(address: string): string {
 /* ------------------------------------------------------------------------- */
 
 type Palette = { outer: string; band: string; eyebrow: string; button: string; accent: string; tile: string };
-const PALETTES: Record<CategoryId, Palette> = {
+const PALETTES: Partial<Record<CategoryId, Palette>> = {
   christmas: { outer: "#0f2a1d", band: "#173527", eyebrow: "#e3c976", button: "#9b2c2c", accent: "#9b2c2c", tile: "#f3ecd8" },
   birthday: { outer: "#f3c4d6", band: "#e9a3bf", eyebrow: "#7a1f45", button: "#b82a62", accent: "#b82a62", tile: "#fbe9f0" },
   new_year: { outer: "#151834", band: "#232650", eyebrow: "#e3c976", button: "#1f2350", accent: "#8a6a1c", tile: "#f1ecdc" },
@@ -164,6 +164,14 @@ const PALETTES: Record<CategoryId, Palette> = {
   eid_fitr: { outer: "#06301f", band: "#0d4a38", eyebrow: "#f6dc8a", button: "#0f5a43", accent: "#b8892a", tile: "#fbf7ea" },
   eid_adha: { outer: "#052628", band: "#0b3d40", eyebrow: "#f6dc8a", button: "#0f5a43", accent: "#b8892a", tile: "#fbf7ea" },
 };
+
+/** v6.22: kinds added in v6.22 take their email colors from their card theme (solid colors only). */
+function paletteFor(cat: ReturnType<typeof categoryOf>): Palette {
+  const known = PALETTES[cat.id];
+  if (known) return known;
+  const t = cat.theme;
+  return { outer: t.panel, band: t.seal, eyebrow: t.panelLabel, button: t.seal, accent: t.accent, tile: t.envelope };
+}
 
 /* ------------------------------------------------------------------------- */
 /* Plain text                                                                 */
@@ -215,7 +223,7 @@ export function invitationEmailHtml(input: InvitationEmailInput): string {
   const serif = "Georgia, 'Times New Roman', serif";
   const sans = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
   const cat = categoryOf(card.category);
-  const pal = PALETTES[cat.id];
+  const pal = paletteFor(cat);
   const { who, known } = hostLabel(input.hostName);
   const sentence = invitationSentence(input);
   const title = eventTitle(card);

@@ -337,6 +337,13 @@ const EXAMPLES: Record<string, { title: string; price: string; note: string }[]>
     { title: "Funny plunger-shaped money holder", price: "$9.95", note: "Example listing" },
     { title: "Toilet-themed novelty card holder", price: "$13.50", note: "Example listing" },
   ],
+  // v6.22: gifts for the guest of honor (a graduation).
+  keepsake: [
+    { title: "Diploma frame with a mat for the graduation photo", price: "$34.99", note: "Example listing" },
+    { title: "Engraved class-of keepsake box", price: "$24.95", note: "Example listing" },
+    { title: "Graduation shadow box for the cap tassel", price: "$29.99", note: "Example listing" },
+    { title: "Photo album for the graduation party", price: "$19.49", note: "Example listing" },
+  ],
   holder: [
     { title: "Funny gift card holder: novelty animals", price: "$8.99", note: "Example listing" },
     { title: "Gift card holder shaped like a pizza slice", price: "$10.25", note: "Example listing" },
@@ -348,7 +355,9 @@ const EXAMPLES: Record<string, { title: string; price: string; note: string }[]>
 /** An example Amazon results page for the demo (no real listings): the search words, the budget filter, the site's tag in the address. */
 export function AmazonResultsScreen({ data, act, props }: ScreenProps) {
   const q = (props.q as string) ?? "funny gift card holder";
-  const kind = (props.kind as string) === "plunger" ? "plunger" : "holder";
+  const kind = (props.kind as string) === "plunger" ? "plunger" : (props.kind as string) === "keepsake" ? "keepsake" : "holder";
+  // v6.22: gifts for the guest of honor have no spending limit.
+  const noLimit = props.noLimit === true;
   const budget = Number(data.budget) || 30;
   const [carted, setCarted] = useState(false);
   const list = EXAMPLES[kind];
@@ -368,18 +377,20 @@ export function AmazonResultsScreen({ data, act, props }: ScreenProps) {
           An example results page, so you can see the idea. Real results on Amazon will differ.
         </p>
         <p className="mt-2 break-all text-xs text-black/50" data-testid="amazon-url">
-          amazon.com/s?k={q.replace(/ /g, "+")}&amp;rh=p_36%3A-{budget * 100}&amp;tag=yulersvp-20
+          {noLimit ? "amazon.com/s?k=" + q.replace(/ /g, "+") + "&tag=yulersvp-20" : "amazon.com/s?k=" + q.replace(/ /g, "+") + "&rh=p_36%3A-" + budget * 100 + "&tag=yulersvp-20"}
         </p>
         <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+          {!noLimit && (
           <span className="rounded-full bg-white px-3 py-1 font-semibold ring-1 ring-black/20" data-tour="price-filter" data-testid="price-filter">
             Price: up to ${budget}
           </span>
+          )}
           <span className="text-black/60">Results for &ldquo;{q}&rdquo;</span>
         </div>
         <ul className="mt-3 grid gap-3 sm:grid-cols-2">
           {list.map((r, i) => (
             <li key={r.title} className="flex gap-3 rounded-xl bg-white p-3 ring-1 ring-black/10">
-              <span className="flex h-20 w-20 shrink-0 items-center justify-center rounded-lg bg-[#f3ecd8] text-3xl" aria-hidden="true">{kind === "plunger" ? "🪠" : "🎁"}</span>
+              <span className="flex h-20 w-20 shrink-0 items-center justify-center rounded-lg bg-[#f3ecd8] text-3xl" aria-hidden="true">{kind === "plunger" ? "🪠" : kind === "keepsake" ? "🎓" : "🎁"}</span>
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-medium">{r.title}</span>
                 <span className="mt-0.5 block text-lg font-semibold">{r.price}</span>

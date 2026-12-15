@@ -164,9 +164,11 @@ export function TourPlayer({ slug, part: partId = null, demoSlug, demoTitle, pre
     return s.advanceOn.on === "event" && !s.prompt;
   }
 
-  function say(s: TourStep) {
+  function say(s: TourStep, afterAction = false) {
     const d = dataRef.current;
     if (!d) return;
+    // v6.23: this line waits for its action (see TourStep.narrateOn).
+    if (s.narrateOn && !afterAction) return;
     setCaptionOn(true);
     if (s.music === "lift") music.current?.lift();
     if (!muted) music.current?.duck(true);
@@ -192,6 +194,7 @@ export function TourPlayer({ slug, part: partId = null, demoSlug, demoTitle, pre
 
   /** Show step `next` (or the epilogue past the end). */
   function commit(next: number, keepScreen: boolean) {
+    voice.current = { step: null, speaking: false };
     setBeat(0);
     setCaptionOn(false);
     live.current = {
@@ -325,6 +328,11 @@ export function TourPlayer({ slug, part: partId = null, demoSlug, demoTitle, pre
       setBeat(nextBeat + 1);
       live.current = { ...live.current, beat: nextBeat + 1 };
     }
+    // v6.23: the action this step's line was waiting for.
+    if (s.narrateOn && voice.current.step !== s && triggerMatches(s.narrateOn, action)) {
+      say(s, true);
+      return;
+    }
     if (triggerMatches(s.advanceOn, action)) {
       // v6.12: a screen timer finishing the step waits for the line to end (never cuts the voice).
       // Before the line has started (transition still playing), it waits too.
@@ -455,9 +463,12 @@ export function TourPlayer({ slug, part: partId = null, demoSlug, demoTitle, pre
   const stepNo = Math.max(1, activeIdx.filter((k) => k <= index).length);
   const stepCount = activeIdx.length;
   const highlight = activeBeat ? activeBeat.highlight : step?.highlight;
-  const prompt = activeBeat
-    ? (activeBeat.prompt ?? step?.prompt)
-    : step?.prompt;
+  // v6.23: once a narrateOn line is playing, the action is done, so its instruction goes away.
+  const prompt = step?.narrateOn && captionOn
+    ? undefined
+    : activeBeat
+      ? (activeBeat.prompt ?? step?.prompt)
+      : step?.prompt;
   const screen: TourScreen | null =
     phase === "done"
       ? part

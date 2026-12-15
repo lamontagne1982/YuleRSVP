@@ -58,13 +58,14 @@ export function moveVerdict(leaving: number, drawn: boolean, locked: boolean): M
   return "ok";
 }
 
-export function moveWarning(leaving: number, verdict: MoveVerdict, typeName: string): string | null {
+export function moveWarning(leaving: number, verdict: MoveVerdict, typeName: string, santaWord = "Secret Santa"): string | null {
+  const ss = santaWord === "Secret Santa" ? "Secret Santa" : "gift exchange";
   const who = leaving === 1 ? "1 guest is" : `${leaving} guests are`;
   if (verdict === "blocked") {
-    return `${who} in the locked Secret Santa draw, so nobody was moved. Reset the draw first, then move them to ${typeName}.`;
+    return `${who} in the locked ${ss} draw, so nobody was moved. Reset the draw first, then move them to ${typeName}.`;
   }
   if (verdict === "confirm") {
-    return `${who} in the Secret Santa. Moving them to ${typeName} takes them out and clears the draw, so you'll draw again. Move anyway?`;
+    return `${who} in the ${ss}. Moving them to ${typeName} takes them out and clears the draw, so you'll draw again. Move anyway?`;
   }
   return null;
 }

@@ -83,6 +83,25 @@ export const GATHERING_JOIN_HINT: Record<JoinKey, string> = {
 export function joinLabelFor(key: JoinKey, gathering: boolean): string {
   return gathering ? GATHERING_JOIN_LABEL[key] : JOIN_LABEL[key];
 }
-export function joinHintFor(key: JoinKey, gathering: boolean): string {
-  return gathering ? GATHERING_JOIN_HINT[key] : JOIN_HINT[key];
+export function joinHintFor(key: JoinKey, gathering: boolean, kind?: { giftWord?: string; noExchange?: boolean }): string {
+  const h = gathering ? GATHERING_JOIN_HINT[key] : JOIN_HINT[key];
+  return kind ? hintForKind(h, kind) : h;
+}
+
+/**
+ * v6.22: the hints name Secret Santa, which is only right for Christmas. Other kinds say "gift exchange",
+ * and kinds without a gift exchange (guest of honor, Celebration of Life) drop the gift clause.
+ */
+export function hintForKind(h: string, kind: { giftWord?: string; noExchange?: boolean }): string {
+  if (kind.noExchange) {
+    return h
+      .replace(" Can join the grab bag and Secret Santa.", "")
+      .replace(" Can do Secret Santa from afar, but not the in-person grab bag.", "")
+      .replace(" No gifts, no grab bag, no Secret Santa.", "");
+  }
+  if (!kind.giftWord || kind.giftWord === "Secret Santa") return h;
+  return h
+    .replace("the grab bag and Secret Santa", "the grab bag and the gift exchange")
+    .replace("Can do Secret Santa from afar", "Can do the gift exchange from afar")
+    .replace("no Secret Santa", "no gift exchange");
 }

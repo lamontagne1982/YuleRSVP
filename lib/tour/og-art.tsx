@@ -327,6 +327,51 @@ const SCENES: Record<DemoArt, () => ReactElement> = {
       <circle cx="58" cy="244" r="10" fill={BERRY} />
     </g>
   ),
+  // v6.22: gifts for the guest of honor: a graduation cap on a wrapped gift with a name tag.
+  honoree: () => (
+    <g>
+      {Star({ x: 56, y: 70, s: 0.8, c: GOLD_L })}
+      {Star({ x: 250, y: 96, s: 0.6, c: GOLD_L })}
+      {Star({ x: 238, y: 236, s: 0.5, c: GOLD_L })}
+      <rect x="78" y="150" width="144" height="112" rx="10" fill={BERRY} />
+      <rect x="70" y="132" width="160" height="30" rx="8" fill={BERRY_D} />
+      <rect x="140" y="132" width="20" height="130" fill={GOLD} />
+      <path d="M150 132 C130 104 98 110 112 132 Z M150 132 C170 104 202 110 188 132 Z" fill={GOLD_L} />
+      <path d="M222 190 L252 214" stroke={CREAM} strokeWidth="3" />
+      <rect x="240" y="206" width="34" height="22" rx="4" fill={CREAM} transform="rotate(38 257 217)" />
+      <g transform="translate(150 78)">
+        <polygon points="-70,0 0,-30 70,0 0,30" fill="#1b2340" />
+        <path d="M-38 12 L-38 34 Q0 52 38 34 L38 12 L0 28 Z" fill="#26304f" />
+        <path d="M0 0 L54 18 L54 52" stroke={GOLD} strokeWidth="4" fill="none" strokeLinecap="round" />
+        <circle cx="54" cy="56" r="7" fill={GOLD} />
+        <circle cx="0" cy="0" r="5" fill={GOLD} />
+      </g>
+    </g>
+  ),
+  // v6.23: Yule Know It: a cream question card with four answers, the right one gold, a ribbon clock and a bow on top.
+  game: () => (
+    <g>
+      {Star({ x: 44, y: 60, s: 0.7, c: GOLD_L })}
+      {Star({ x: 262, y: 70, s: 0.55, c: GOLD_L })}
+      {Star({ x: 254, y: 252, s: 0.5, c: GOLD_L })}
+      <rect x="52" y="74" width="196" height="184" rx="18" fill={CREAM} />
+      <rect x="72" y="96" width="156" height="10" rx="5" fill={GREEN} opacity="0.85" />
+      <rect x="72" y="114" width="110" height="10" rx="5" fill={GREEN} opacity="0.55" />
+      <rect x="72" y="140" width="72" height="40" rx="9" fill={FROST} />
+      <rect x="156" y="140" width="72" height="40" rx="9" fill={GOLD} />
+      <rect x="72" y="190" width="72" height="40" rx="9" fill={FROST} />
+      <rect x="156" y="190" width="72" height="40" rx="9" fill={FROST} />
+      <path d="M180 160 L188 168 L204 152" stroke={CREAM} strokeWidth="5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      <rect x="72" y="240" width="156" height="7" rx="3.5" fill={BERRY} opacity="0.25" />
+      <rect x="72" y="240" width="98" height="7" rx="3.5" fill={BERRY} />
+      <g transform="translate(150 70)">
+        <path d="M0 0 C-22 -26 -50 -18 -40 4 C-34 16 -14 10 0 0 Z" fill={BERRY} />
+        <path d="M0 0 C22 -26 50 -18 40 4 C34 16 14 10 0 0 Z" fill={BERRY} />
+        <path d="M-4 2 L-20 34 L-8 30 L-2 40 Z M4 2 L20 34 L8 30 L2 40 Z" fill={BERRY_D} />
+        <circle cx="0" cy="0" r="8" fill={BERRY_D} />
+      </g>
+    </g>
+  ),
 };
 
 /** The scene for a demo, as a self-contained <svg> of the given size. */

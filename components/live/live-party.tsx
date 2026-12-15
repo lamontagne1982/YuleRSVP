@@ -11,6 +11,7 @@ import type { Moment } from "@/lib/moments";
 import { categoryOf } from "@/lib/occasions";
 import { Lobby, type LobbyChoices } from "./lobby";
 import { PartyRoom } from "./room";
+import type { GamePlan } from "@/lib/game/types";
 import { LiveTopBar } from "./shared";
 
 type Connection = { token: string; serverUrl: string; choices: LobbyChoices; breakout: BreakoutPublic | null };
@@ -41,6 +42,8 @@ export type LivePartyProps = {
   scheduleZone?: string | null;
   /** The moments this guest picked. */
   mine?: string[];
+  /** v6.23: Yule Know It, only for Online Parties. */
+  game?: { category: string | null; plan: GamePlan | null; ownCount: number; showHow: string | null } | null;
 };
 
 const WELCOME: Record<string, { hello: string; bye: string }> = {
@@ -172,9 +175,11 @@ export function LiveParty(props: LivePartyProps) {
             tracker={categoryOf(props.category ?? "").tracker ?? "santa"}
             timeZone={props.timeZone ?? null}
             moments={props.moments ?? []}
+            quiet={categoryOf(props.category ?? "").giftSetup === "none"}
             schedule={props.schedule ?? []}
             scheduleZone={props.scheduleZone ?? props.timeZone ?? null}
             mine={props.mine ?? []}
+            game={props.game ?? null}
           />
           {moving && (
             <div className="absolute inset-0 z-[80] flex items-center justify-center bg-pine-950/85 backdrop-blur-sm" role="status" data-testid="moving">

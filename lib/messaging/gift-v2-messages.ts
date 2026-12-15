@@ -123,7 +123,7 @@ export function questionEmail(n: QuestionNotice, event: "asked" | "answered"): S
       heading: `Your ${santaWord} has a question`,
       paragraphs: [`Hi ${firstName(n.guest_name)}, the person shopping for you in ${party} asked:`, `“${n.body}”`, "Answer on your invitation page. Your answer goes straight to them, and who they are stays a secret."],
       button: "Answer the question",
-      footer: "Sent via YuleRSVP. Your Secret Santa stays a secret.",
+      footer: "Sent via YuleRSVP. Your " + santaWord + " stays a secret.",
     };
   }
   if (event === "asked") {
@@ -155,7 +155,7 @@ export function questionEmail(n: QuestionNotice, event: "asked" | "answered"): S
     heading: `Your ${santaWord} answered`,
     paragraphs: [`You asked: “${n.question}”`, `They said: “${n.body}”`],
     button: "Open my page",
-    footer: "Sent via YuleRSVP. Your Secret Santa stays a secret.",
+    footer: "Sent via YuleRSVP. Your " + santaWord + " stays a secret.",
   };
 }
 

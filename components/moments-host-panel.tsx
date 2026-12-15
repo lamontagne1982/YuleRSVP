@@ -6,13 +6,13 @@ import { RoomOpensControl } from "@/components/room-opens-control";
 import { timeZoneCity } from "@/lib/party-time";
 import { Icon } from "@/components/icons";
 import { toast } from "@/components/toaster";
-import { MAX_CUSTOM, PRESET_MOMENTS, momentWindowWarning, type Moment, type MomentRow } from "@/lib/moments";
+import { MAX_CUSTOM, momentWindowWarning, presetMomentsFor, type Moment, type MomentRow } from "@/lib/moments";
 
 type Draft = { key: string; label: string; at: string; approx: boolean; hidden: boolean; custom: boolean };
 
-function draftFrom(rows: MomentRow[]): Draft[] {
+function draftFrom(rows: MomentRow[], category: string | null = null): Draft[] {
   const byKey = new Map(rows.map((r) => [r.key, r]));
-  const presets = PRESET_MOMENTS.map((p) => ({ key: p.key, label: p.label, at: byKey.get(p.key)?.at ?? "", approx: byKey.get(p.key)?.approx !== false, hidden: byKey.get(p.key)?.hidden ?? false, custom: false }));
+  const presets = presetMomentsFor(category).map((p) => ({ key: p.key, label: p.label, at: byKey.get(p.key)?.at ?? "", approx: byKey.get(p.key)?.approx !== false, hidden: byKey.get(p.key)?.hidden ?? false, custom: false }));
   const custom = rows
     .filter((r) => /^c[1-9]$/.test(r.key) && r.label && !r.hidden)
     .map((r) => ({ key: r.key, label: r.label as string, at: r.at ?? "", approx: r.approx !== false, hidden: false, custom: true }));
@@ -31,7 +31,10 @@ export function MomentsHostPanel({
   party,
   opens = null,
   showOpens = true,
+  category = null,
 }: {
+  /** v6.22: the card's kind (Celebration of Life has no gift exchange moment). */
+  category?: string | null;
   cardId: string;
   rows: MomentRow[];
   /** v6.16: the party's start and end times and zone, to warn gently about a time outside the party. */
@@ -44,7 +47,7 @@ export function MomentsHostPanel({
   pickers: Record<string, string[]>;
   phone: { display: string; number: string; code: string } | null;
 }) {
-  const [drafts, setDrafts] = useState<Draft[]>(() => draftFrom(rows));
+  const [drafts, setDrafts] = useState<Draft[]>(() => draftFrom(rows, category));
   const [newLabel, setNewLabel] = useState("");
   const [dirty, setDirty] = useState(false);
   const [roomOpens, setRoomOpens] = useState(opens);

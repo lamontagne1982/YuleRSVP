@@ -13,7 +13,8 @@ import {
   EasterEggsArt,
 } from "@/components/designs/seasonal";
 import { FamilyTreeArt } from "@/components/designs/reunion";
-import type { SceneProps } from "@/components/designs/shared";
+import { V622_SCENES } from "@/components/designs/v622";
+import { Santa, type SceneProps } from "@/components/designs/shared";
 
 type ArtProps = { className?: string };
 
@@ -112,6 +113,8 @@ export function SnowmanArt({ className }: ArtProps) {
         <circle cx="100" cy="138" r="2.6" />
         <circle cx="100" cy="152" r="2.6" />
       </g>
+    {/* v6.22: Santa beside the snowman */}
+      <Santa x={36} y={188} s={0.62} wave />
     </svg>
   );
 }
@@ -195,6 +198,8 @@ export function ChristmasTreeArt({ className }: ArtProps) {
       <rect x="54" y="171" width="24" height="4" fill="#c9a227" />
       <rect x="124" y="168" width="22" height="14" rx="2" fill="#c9a227" />
       <rect x="133" y="168" width="4" height="14" fill="#7a1f1f" />
+    {/* v6.22: Santa beside the tree */}
+      <Santa x={172} y={192} s={0.58} />
     </svg>
   );
 }
@@ -230,6 +235,7 @@ const SCENES: Record<string, (props: SceneProps) => React.ReactElement> = {
   ramadan_mosque: EidMoonArt,
   eid_fitr_moon: EidMoonArt,
   eid_adha_moon: EidMoonArt,
+  ...V622_SCENES,
 };
 
 /** Renders any registered design (lib/occasions.ts). Unknown ids fall back to the snowman. */

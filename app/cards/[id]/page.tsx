@@ -92,7 +92,7 @@ import { formatZonedTime, opensMinutes, partyWindow, timeZoneCity } from "@/lib/
 import { listContacts } from "@/lib/queries";
 import { effective, typeBadges, type CardOffers } from "@/lib/invite-types";
 import { loadInviteTypes, loadJoiningUndo } from "@/lib/invite-types-server";
-import { categoryOf, honoreeLine } from "@/lib/occasions";
+import { categoryOf, exchangeAllowed, honoreeLine } from "@/lib/occasions";
 import {
   first,
   statusOf,
@@ -103,6 +103,8 @@ import { getSiteOrigin, inviteUrl } from "@/lib/site";
 import type { Card } from "@/lib/types";
 import { isUuid } from "@/lib/validation";
 import { deleteCard, removeInvitation, setLiveRoomLocked } from "./actions";
+import { PlanGameRow } from "@/components/game-plan";
+import type { GamePlan, OwnQuestion } from "@/lib/game/types";
 
 export const metadata: Metadata = { title: "Card" };
 
@@ -321,6 +323,15 @@ async function CardDetail({ params, searchParams }: PageProps) {
   const bring = (bringRes.data ?? null) as { enabled: boolean; items: { id: string; label: string; invitation_id: string | null; name: string | null; by_host: boolean }[] } | null;
   const partyKind: "gathering" | "online" = v621.party_kind === "online" ? "online" : "gathering";
   const online = partyKind === "online";
+  // v6.23 (migration 020): Plan the game, for Online Parties only. Before 020 runs the row stays hidden.
+  const gamePlanRes = online ? await supabase.from("card_game_plans").select("settings, own_questions").eq("card_id", id).maybeSingle() : null;
+  const gamePlan =
+    gamePlanRes && !gamePlanRes.error
+      ? {
+          plan: ((gamePlanRes.data as { settings?: GamePlan } | null)?.settings ?? {}) as GamePlan,
+          own: ((gamePlanRes.data as { own_questions?: OwnQuestion[] } | null)?.own_questions ?? []) as OwnQuestion[],
+        }
+      : null;
   const bringIds = new Set((bring?.items ?? []).map((b) => b.invitation_id).filter(Boolean) as string[]);
   const grabReady = new Set((extras?.grab ?? []).filter((g) => g.ready).map((g) => g.invitation_id));
   // Profile of the creator, for the name guests see, even when a co-host is looking.
@@ -412,7 +423,7 @@ async function CardDetail({ params, searchParams }: PageProps) {
   })();
   // v6.9: replies the host marked, and who's dropping in for which moment.
   const hostSet = new Set(extras?.host_set ?? []);
-  const cardMoments = momentsFor(extras?.moments);
+  const cardMoments = momentsFor(extras?.moments, card.category);
   const picksBy = new Map<string, string[]>();
   const pickersByKey: Record<string, string[]> = {};
   for (const p of extras?.picks ?? []) (pickersByKey[p.key] ??= []).push(guests.find((g) => g.id === p.invitation_id)?.recipient_name ?? "Guest");
@@ -630,7 +641,7 @@ async function CardDetail({ params, searchParams }: PageProps) {
             types={(joining ? joiningTypes : inviteTypes.filter((it) => !it.retired_at)).map((it) => ({
               id: it.id,
               name: occasionName(it.name),
-              hint: joining && it.system_key ? joinHintFor(it.system_key, !online) : typeBadges(it, offers, giftName(card.category)).join(", "),
+              hint: joining && it.system_key ? joinHintFor(it.system_key, !online, { giftWord: giftName(card.category), noExchange: !exchangeAllowed(card.category) }) : typeBadges(it, offers, giftName(card.category)).join(", "),
             }))}
           />
         )}
@@ -902,6 +913,7 @@ async function CardDetail({ params, searchParams }: PageProps) {
           <MomentsHostPanel
             cardId={card.id}
             rows={extras.moments}
+            category={card.category}
             pickers={pickersByKey}
             phone={dialinFor(extras.dialin_code)}
             party={{ startTime: card.party_time?.slice(0, 5) ?? null, endTime: card.party_end_time?.slice(0, 5) ?? null, timezone: card.timezone }}
@@ -977,6 +989,9 @@ async function CardDetail({ params, searchParams }: PageProps) {
                   guests={guests.filter((g) => !g.guest_erased_at).map((g) => ({ id: g.id, name: g.recipient_name }))}
                   branches={branchSuggestions}
                 />
+              )}
+              {gamePlan && card.live_room_enabled && (
+                <PlanGameRow cardId={card.id} category={card.category ?? ""} honoreeName={card.honoree_name ?? null} plan={gamePlan.plan} own={gamePlan.own} />
               )}
               <p className="rounded-2xl bg-parchment/50 px-4 py-3 text-sm text-ink/80" data-testid="online-guest-test-note">
                 Guests can test their camera and sound from their invitation before the party starts, so everyone is ready on time.
@@ -1251,6 +1266,7 @@ async function CardDetail({ params, searchParams }: PageProps) {
         {joining ? (
           <JoiningPanel
             gathering={!online}
+            kind={{ giftWord: giftName(card.category), noExchange: !exchangeAllowed(card.category) }}
             cardId={card.id}
             types={inviteTypes}
             guests={guests.map((g) => ({ invite_type_id: g.invite_type_id, status: statusOf(g) }))}

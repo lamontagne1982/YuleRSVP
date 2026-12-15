@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
 import { DemoScene } from "@/lib/tour/og-art";
+import { GameLogo, OG_LOGO_FONTS } from "@/components/game/game-logo";
 import { DEMOS, demoMinutes, type PublicDemo } from "@/lib/tour/public-demos";
 
 /**
@@ -43,8 +44,21 @@ export async function demoImage(demo: PublicDemo) {
       <div style={{ width: "100%", height: "100%", display: "flex", background: CREAM, fontFamily: "Inter" }}>
         <div style={{ width: 470, height: "100%", display: "flex", alignItems: "center", justifyContent: "center", background: PINE, position: "relative" }}>
           <div style={{ position: "absolute", top: 24, left: 24, right: 24, bottom: 24, border: "2px solid " + GOLD, borderRadius: 28, opacity: 0.55, display: "flex" }} />
-          <div style={{ position: "absolute", width: 380, height: 380, borderRadius: 190, background: "#2d5c45", opacity: 0.55, display: "flex" }} />
-          <DemoScene art={demo.art} size={400} />
+          {demo.art === "game" ? (
+            // v6.23: the play-a-game picture carries the Yule Know It logo above a smaller scene.
+            <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
+              <GameLogo tone="dark" size={0.68} endorseSize={1.35} fonts={OG_LOGO_FONTS} />
+              <div style={{ display: "flex", position: "relative", alignItems: "center", justifyContent: "center", marginTop: 18, width: 300, height: 300 }}>
+                <div style={{ position: "absolute", width: 280, height: 280, borderRadius: 140, background: "#2d5c45", opacity: 0.55, display: "flex" }} />
+                <DemoScene art={demo.art} size={300} />
+              </div>
+            </div>
+          ) : (
+            <>
+              <div style={{ position: "absolute", width: 380, height: 380, borderRadius: 190, background: "#2d5c45", opacity: 0.55, display: "flex" }} />
+              <DemoScene art={demo.art} size={400} />
+            </>
+          )}
         </div>
         <div style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "center", padding: "52px 60px", color: PINE }}>
           <div style={{ display: "flex", fontSize: 23, fontWeight: 700, letterSpacing: 4, color: BERRY, textTransform: "uppercase" }}>

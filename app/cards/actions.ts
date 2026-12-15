@@ -14,6 +14,7 @@ import { inviteWithGroupDefaults } from "@/lib/invitations";
 import { quickStartOf } from "@/lib/quick-starts";
 import { BREAKOUT_SUGGESTIONS } from "@/lib/breakouts";
 import { cleanWelcomeText } from "@/lib/welcome";
+import { saveV622Choices } from "@/lib/v622-server";
 
 export async function createCard(_prev: CardFormState, formData: FormData): Promise<CardFormState> {
   const { supabase, userId } = await requireUser();
@@ -85,6 +86,8 @@ export async function createCard(_prev: CardFormState, formData: FormData): Prom
     const { error: welcomeError } = await supabase.from("cards").update({ welcome_on: true, welcome_text: cleanWelcomeText(values.welcome_text) }).eq("id", card.id);
     if (welcomeError) console.error("createCard welcome", welcomeError.message);
   }
+  // v6.22 (019): gifts for the guest of honor, and who's bringing what on kinds with no gifts by default.
+  await saveV622Choices(supabase, card.id, values, true);
   if (quickStartOf(values.quick_start)?.breakouts && values.live_room_enabled) {
     const rooms = BREAKOUT_SUGGESTIONS.filter((r) => r.name !== "Santa watch").map((r, i) => ({ card_id: card.id, name: r.name, emoji: r.emoji, grown_up_recommended: r.grownUp === true, sort_order: i }));
     const { error: roomsError } = await supabase.from("live_breakouts").insert(rooms);

@@ -425,7 +425,7 @@ export function GiftSection({
   const askAddress = v2 ? v2.handoff === "mail" || (v2.handoff === "mixed" && remote) : remote;
   const addressHint = v2
     ? `Only your ${santa} will see this, so they can mail your gift. Your host won't. It's deleted 30 days after the party.`
-    : undefined;
+    : `Only your ${santa} will see this, so they can mail your gift. Your host won't.`;
   const drawDay = v2?.join_by ? longDay(addDays(v2.join_by, 1)) : null;
   // Server truth wins after a refresh (e.g. a decline removes the opt-in).
   const joined = eligible && (pending ? optIn : gift.opt_in);
@@ -475,6 +475,7 @@ export function GiftSection({
                 hostFirst={hostFirstName(hostName)}
                 budget={gift.budget}
                 currency={gift.currency}
+                word={giftName(category)}
                 catalogTitle="Need ideas for your match?"
                 catalogSubtitle={budget ? "Popular gifts within the " + budget + " limit." : "Popular gifts people love."}
               />

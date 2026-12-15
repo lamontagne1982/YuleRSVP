@@ -126,6 +126,12 @@ export type TourStep = {
   audioSrc?: string;
   /** What finishes this step. */
   advanceOn: TourTrigger;
+  /**
+   * v6.23: hold the narration until this action happens on the screen (the visitor taps the ringed
+   * control, or the screen finishes its own animation), so the line plays after the action.
+   * Without it the line plays as the step opens.
+   */
+  narrateOn?: TourTrigger;
   /** Later beats inside this step (see TourBeat). */
   beats?: TourBeat[];
   /**
@@ -252,6 +258,8 @@ export type TourData = {
   joinWay?: "email" | "text" | "phone";
   /** v6.13: the occasion (picks the holiday tracker: Santa for Christmas, the Easter Bunny for Easter). */
   occasion?: "christmas" | "easter";
+  /** v6.22: the guest of honor the host names on the card ("Who's graduating?"). */
+  honoree?: string;
   /** v6.16: when the room opens (hh:mm) once the host anchors it to the gift exchange ("30 minutes before Gift exchange"). */
   opensAt?: string;
   /** v6.16: the moments the guest we follow picked (keys). */
