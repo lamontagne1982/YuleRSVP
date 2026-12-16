@@ -4,7 +4,12 @@ import { useState, useTransition } from "react";
 import { Icon } from "@/components/icons";
 import { bringAdd, bringRemove } from "./bring-actions";
 
-type Item = { id: string; label: string; mine: boolean; name: string | null };
+type Item = { id: string; label: string; mine: boolean; name: string | null; by_host?: boolean };
+
+/** "pie", "pie and salad", "pie, salad and ice" */
+function inList(xs: string[]): string {
+  return xs.length <= 1 ? (xs[0] ?? "") : xs.slice(0, -1).join(", ") + " and " + xs[xs.length - 1];
+}
 
 /** v6.21: "Who's bringing what" on a guest's invitation (only when the host turned it on). */
 export function BringList({ token, initial }: { token: string; initial: Item[] }) {
@@ -13,12 +18,18 @@ export function BringList({ token, initial }: { token: string; initial: Item[] }
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const mine = items.filter((i) => i.mine).length;
+  const asked = items.filter((i) => i.mine && i.by_host);
   return (
     <section id="bringing" className="mt-6 rounded-2xl bg-white p-4 ring-1 ring-line/60 sm:p-5" data-testid="bring-guest" aria-labelledby="bringing-title">
       <h2 id="bringing-title" className="flex items-center gap-2 font-display text-lg font-semibold text-pine">
         <Icon name="cake" className="h-5 w-5 text-berry" />
         Who&apos;s bringing what
       </h2>
+      {asked.length > 0 && (
+        <p className="mt-2 rounded-xl bg-gold/15 px-3 py-2.5 text-[15px] text-pine ring-1 ring-gold/40" data-testid="bring-asked">
+          Your host asked you to bring <strong>{inList(asked.map((i) => i.label))}</strong>. Thank you!
+        </p>
+      )}
       <p className="mt-1 text-sm text-muted">Bringing a dish or something for the party? Add it here so nobody brings the same thing twice.</p>
       {items.length > 0 && (
         <ul className="mt-3 divide-y divide-line/40 rounded-xl ring-1 ring-line/50">
@@ -38,7 +49,7 @@ export function BringList({ token, initial }: { token: string; initial: Item[] }
                     })
                   }
                 >
-                  Remove
+                  {i.by_host ? "I can't bring it" : "Remove"}
                 </button>
               )}
             </li>

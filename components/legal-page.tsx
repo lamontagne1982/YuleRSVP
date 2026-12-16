@@ -18,10 +18,10 @@ export function LegalPage({
           <Link href="/" aria-label="YuleRSVP home">
             <Logo size="sm" />
           </Link>
-          <nav aria-label="Legal" className="flex gap-4 text-sm text-muted">
+          <nav aria-label="Legal" className="flex flex-wrap justify-end gap-x-4 text-sm text-muted [&>a]:inline-flex [&>a]:min-h-11 [&>a]:items-center">
             <Link href="/privacy" className="hover:text-berry">Privacy</Link>
             <Link href="/terms" className="hover:text-berry">Terms</Link>
-            <Link href="/sms-terms" className="hover:text-berry">SMS</Link>
+            <Link href="/sms-terms" className="hover:text-berry">Text message terms</Link>
           </nav>
         </div>
       </header>

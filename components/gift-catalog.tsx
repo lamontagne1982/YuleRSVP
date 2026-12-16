@@ -58,6 +58,7 @@ export function GiftIdeaCard({
   onAdd,
   note,
   size = "lg",
+  onOpen,
 }: {
   idea: CatalogIdea;
   tag: string | null;
@@ -67,6 +68,8 @@ export function GiftIdeaCard({
   /** The guest's own note (size, color), on the Santa's view. */
   note?: string | null;
   size?: "lg" | "sm";
+  /** v6.24 tour: the "See it on Amazon" button opens the tour's example page instead of a link (one control, no nesting). */
+  onOpen?: () => void;
 }) {
   const href = amazonSearchHref(idea.search, idea.amazonDept, tag);
   const fits = limit !== null && idea.high <= limit;
@@ -122,6 +125,18 @@ export function GiftIdeaCard({
               {added ? "On my list" : "Add to my list"}
             </button>
           )}
+          {onOpen ? (
+            <button
+              type="button"
+              onClick={onOpen}
+              className="inline-flex min-h-9 flex-1 items-center justify-center gap-1 rounded-full bg-pine px-3 py-1.5 text-xs font-semibold text-cream transition hover:bg-pine/90 active:scale-95"
+              data-tour={"idea-" + idea.id}
+              aria-label={"See " + idea.title + " on Amazon"}
+            >
+              See it on Amazon
+              <Icon name="external" className="h-3 w-3" />
+            </button>
+          ) : (
           <a
             href={href}
             target="_blank"
@@ -136,6 +151,7 @@ export function GiftIdeaCard({
             {onAdd ? "Amazon" : "See it on Amazon"}
             <Icon name="external" className="h-3 w-3" />
           </a>
+          )}
         </div>
       </div>
     </article>
@@ -422,9 +438,7 @@ export function GiftCatalog({
           {row.map((idea) => (
             <li key={idea.id} className="gb-in min-w-0">
               {onOpenIdea ? (
-                <button type="button" className="block h-full w-full text-left" onClick={() => onOpenIdea(idea)} data-tour={"idea-" + idea.id}>
-                  <GiftIdeaCard idea={idea} tag={null} limit={limit} size="sm" />
-                </button>
+                <GiftIdeaCard idea={idea} tag={null} limit={limit} size="sm" onOpen={() => onOpenIdea(idea)} />
               ) : (
                 <GiftIdeaCard idea={idea} tag={tag} limit={limit} onAdd={onAdd} added={added?.has(idea.id)} size="sm" />
               )}

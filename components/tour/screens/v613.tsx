@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/icons";
 import { optInWelcomeSms, reminderSms, smsTime } from "@/lib/messaging/sms-copy";
-import { featuredGuest, shortName } from "@/lib/tour/helpers";
+import { featuredGuest, guestPronouns, shortName } from "@/lib/tour/helpers";
 import { DIALIN_SENTENCE, IVR, TOUR_DIALIN } from "@/lib/tour/dialin";
 import type { ScreenProps } from "@/components/tour/screens/screen-props";
 import { RECIPE, RECIPE_SITE_URL, timeLabel, useLater, useToast } from "@/components/tour/screens/v611";
@@ -115,7 +115,7 @@ export function JoinWaysScreen({ data }: ScreenProps) {
           </div>
           <div className="rounded-2xl bg-white/15 p-3 text-white ring-1 ring-white/20" data-tour="notif-phone">
             <p className="flex items-center gap-1.5 text-[11px] font-semibold text-white/70 uppercase">☎ On the kitchen counter</p>
-            <p className="mt-0.5 text-sm">His landline. The invitation says: {DIALIN_SENTENCE}</p>
+            <p className="mt-0.5 text-sm">{guestPronouns(data).His} landline. The invitation says: {DIALIN_SENTENCE}</p>
           </div>
         </div>
       </div>

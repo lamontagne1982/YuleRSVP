@@ -3,6 +3,21 @@ import { emailConfigured, emailSiteUrl, sendEmail, type SendResult } from "@/lib
 import { giftEmailHtml, giftEmailText, giftHost, giftSubject, type DueSend } from "@/lib/messaging/gift-messages";
 import { dueSendEmail, hostNoticeEmail, joinRequestEmail, partyMorningEmail, partyTomorrowEmail, questionEmail, simpleEmailHtml, simpleEmailText, type HostNotice, type JoinRequestNotice, type QuestionNotice } from "@/lib/messaging/gift-v2-messages";
 import { createJobClient } from "@/lib/supabase/job";
+import { reminderEmailHtml, reminderEmailText, type ReminderExtras } from "@/lib/messaging/reminder-email";
+
+/** v6.24: the card art, the kind of party and what this guest is bringing, for the reminder's look. */
+async function reminderExtrasFor(item: DueSend): Promise<ReminderExtras> {
+  const db = createJobClient();
+  const [inv, look, bring] = await Promise.all([
+    db.rpc("get_public_invite", { p_token: item.token }),
+    db.rpc("card_look_for_guest", { p_token: item.token }),
+    db.rpc("bring_list_for_guest", { p_token: item.token }),
+  ]);
+  const design = (inv.data as { design?: string } | null)?.design ?? null;
+  const online = (look.data as { party_kind?: string } | null)?.party_kind === "online" || item.attend_mode === "virtual";
+  const items = ((bring.data as { enabled?: boolean; items?: { label: string; mine: boolean }[] } | null)?.items ?? []).filter((b) => b.mine).map((b) => b.label);
+  return { design, online, bring: items };
+}
 import { dialinConfig, dialinFor, dialinSentence } from "@/lib/dialin";
 import { momentsEmailLine, momentsFor, type InviteExtras } from "@/lib/moments";
 import { spokenTimeZone } from "@/lib/dialin-prompts";
@@ -80,6 +95,7 @@ export async function runGiftSends(opts: { autoDraw?: boolean } = {}): Promise<G
       result = { ok: false, error: "Texts are not sent by the scheduled job" };
     } else if (item.kind === "party_tomorrow") {
       const e = partyTomorrowEmail(item);
+      const x = await reminderExtrasFor(item);
       // v6.16: guests joining online get the plan ("Join around 3:55 PM for the gift exchange.").
       if (item.attend_mode === "virtual") {
         const line = await momentsLineFor(item);
@@ -90,8 +106,8 @@ export async function runGiftSends(opts: { autoDraw?: boolean } = {}): Promise<G
           to: item.to_email,
           subject: e.subject,
           fromName: giftHost(item) ? `${giftHost(item)} via YuleRSVP` : null,
-          html: simpleEmailHtml(e, link, unsubscribe),
-          text: `${simpleEmailText(e, link)}\n\nUnsubscribe: ${unsubscribe}`,
+          html: reminderEmailHtml(e, item, x, link, origin, item.title?.trim() || "Party", unsubscribe),
+          text: `${reminderEmailText(e, item, x, link, item.title?.trim() || "Party")}\n\nUnsubscribe: ${unsubscribe}`,
           tags: [{ name: "category", value: "party_tomorrow" }],
           unsubscribeUrl: unsubscribe,
         },
@@ -100,6 +116,7 @@ export async function runGiftSends(opts: { autoDraw?: boolean } = {}): Promise<G
     } else if (item.kind === "party_morning") {
       // v6.7 (010): email only, never a text.
       const e = partyMorningEmail(item);
+      const x = await reminderExtrasFor(item);
       {
         const line = await momentsLineFor(item);
         if (line) e.paragraphs = [...e.paragraphs, line];
@@ -115,8 +132,8 @@ export async function runGiftSends(opts: { autoDraw?: boolean } = {}): Promise<G
           to: item.to_email,
           subject: e.subject,
           fromName: giftHost(item) ? `${giftHost(item)} via YuleRSVP` : null,
-          html: simpleEmailHtml(e, link, unsubscribe),
-          text: `${simpleEmailText(e, link)}\n\nUnsubscribe: ${unsubscribe}`,
+          html: reminderEmailHtml(e, item, x, link, origin, item.title?.trim() || "Party", unsubscribe),
+          text: `${reminderEmailText(e, item, x, link, item.title?.trim() || "Party")}\n\nUnsubscribe: ${unsubscribe}`,
           tags: [{ name: "category", value: "party_morning" }],
           unsubscribeUrl: unsubscribe,
         },

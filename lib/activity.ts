@@ -98,7 +98,7 @@ export async function loadActivity(
     const text =
       r.kind === "open" ? "Someone opened your invite link" :
       r.kind === "match" ? `${who ?? "A guest"} opened their invitation from your invite link` :
-      `${who ?? "A guest"} RSVP'd through your invite link`;
+      `${who ?? "A guest"} replied through your invite link`;
     items.push({ id: `l:${r.id}`, at: r.created_at, kind: r.kind === "open" ? "link_open" : r.kind === "match" ? "link_match" : "link_rsvp", text, cardId: r.card_id, cardTitle: one(r.cards)?.title ?? null });
   }
   for (const r of (rsvps.data ?? []) as { id: string; status: string; responded_at: string; invitations: Rel<G & { card_id: string; cards: Rel<C & { id: string }> }> }[]) {

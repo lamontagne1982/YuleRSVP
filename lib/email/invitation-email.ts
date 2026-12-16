@@ -9,6 +9,7 @@ import { opensAtLabel } from "@/lib/moments";
 export { inSentence };
 import type { Card } from "@/lib/types";
 import { longDay, shortDay } from "@/lib/gift-v2";
+import { richHtml, richPlain } from "@/lib/rich-text";
 
 /**
  * Invitation email (HTML + plain text).
@@ -26,7 +27,7 @@ export type InvitationEmailInput = {
     Card,
     "title" | "design" | "greeting" | "party_address" | "party_date" | "party_time" | "party_end_time" | "timezone" | "special_instructions"
   > &
-    Partial<Pick<Card, "in_person" | "live_room_enabled" | "virtual_opens_minutes" | "category" | "honoree_name" | "honoree_age">>;
+    Partial<Pick<Card, "in_person" | "live_room_enabled" | "virtual_opens_minutes" | "category" | "honoree_name" | "honoree_age" | "message_format">>;
   /** What this guest's invite type allows (null = everything the card offers). */
   access?: { in_person: boolean; virtual: boolean; sees_address: boolean; note: string | null } | null;
   /** One-click unsubscribe page for this guest. */
@@ -196,7 +197,7 @@ export function invitationEmailText(input: InvitationEmailInput): string {
     ...(fmt.online && input.phoneLine ? [`Phone: ${input.phoneLine}`] : []),
     ...(fmt.online && input.momentsLine ? [input.momentsLine] : []),
     ...(fmt.note ? [`For you: ${fmt.note}`] : []),
-    ...(card.special_instructions?.trim() ? [`Good to know: ${card.special_instructions.trim()}`] : []),
+    ...(card.special_instructions?.trim() ? [`Good to know: ${richPlain(card.special_instructions.trim(), card.message_format === "basic" ? "basic" : "plain")}`] : []),
     ...(input.gift ? ["", `${input.gift.word}: ${giftJoinLine(input.gift)}`] : []),
     "",
     input.gift ? "Open your invitation to RSVP and join:" : "Open your invitation and RSVP:",
@@ -232,7 +233,8 @@ export function invitationEmailHtml(input: InvitationEmailInput): string {
   const url = esc(input.inviteUrl);
   const fmt = formatLines(input);
   const greeting = card.greeting.trim();
-  const goodToKnow = [fmt.note, card.special_instructions?.trim()].filter((v): v is string => Boolean(v));
+  // v6.24: the note for guests keeps its formatting (bold, italic, lists, links), escaped by lib/rich-text.
+  const goodToKnow = [fmt.note ? lines(fmt.note) : null, card.special_instructions?.trim() ? richHtml(card.special_instructions.trim(), card.message_format === "basic" ? "basic" : "plain", pal.accent) : null].filter((v): v is string => Boolean(v));
   const preheader = input.gift
     ? `${sentence}, ${formatPartyWhen(card.party_date, card.party_time)}. Join the ${input.gift.word === "Secret Santa" ? "Secret Santa" : "gift exchange"} by ${shortDay(input.gift.joinBy)}.`
     : `${sentence}, ${formatPartyWhen(card.party_date, card.party_time)}. Tap to RSVP.`;
@@ -330,7 +332,7 @@ ${detail("When", whenBody)}
 ${fmt.where ? detail("Where", whereBody) : ""}
 ${fmt.online ? detail(fmt.where ? "Online" : "Where", onlineBody) : ""}
 ${input.gift ? detail(esc(input.gift.word), val(esc(giftJoinLine(input.gift))) + small("Tap below, reply, and tap &ldquo;I&rsquo;m in&rdquo;.")) : ""}
-${goodToKnow.length ? detail("Good to know", goodToKnow.map((g) => `<div class="t1" style="font:15px/1.5 ${sans};color:#1d2b22;padding-top:2px;">${lines(g)}</div>`).join("")) : ""}
+${goodToKnow.length ? detail("Good to know", goodToKnow.map((g) => `<div class="t1" style="font:15px/1.5 ${sans};color:#1d2b22;padding-top:2px;">${g}</div>`).join("")) : ""}
           </table>
         </td></tr>
         <tr><td class="px cta" align="center" style="padding:16px 40px 6px;">

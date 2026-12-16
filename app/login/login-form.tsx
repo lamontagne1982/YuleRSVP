@@ -298,7 +298,7 @@ export function LoginForm() {
                 Password
               </label>
               {mode === "signin" && (
-                <Link href="/forgot-password" className="text-xs font-semibold text-berry hover:underline">
+                <Link href="/forgot-password" className="inline-flex min-h-11 items-center text-sm font-semibold text-berry hover:underline">
                   Forgot password?
                 </Link>
               )}

@@ -6,12 +6,16 @@ import { Icon } from "@/components/icons";
 import { GameStage, type GameStripItem } from "@/components/live/game/game-stage";
 import { GameHostBar } from "@/components/live/game/host-bar";
 import { StartGameSheet, type SheetPerson } from "@/components/live/game/start-sheet";
+import { TeamBar, TeamsSheet } from "@/components/live/teams";
+import { useToast } from "@/components/tour/screens/v611";
+import { groupTeams, type TeamsState } from "@/lib/teams";
 import { teamNamesFor } from "@/lib/game/kinds";
 import { gameTheme } from "@/lib/game/themes";
 import type { GamePhase, GamePlayer, GameSnapshot } from "@/lib/game/types";
 import { useLater } from "@/components/tour/screens/v611";
 import type { ScreenProps } from "@/components/tour/screens/screen-props";
 import type { TourData } from "@/lib/tour/types";
+import { featuredGuest } from "@/lib/tour/helpers";
 
 /**
  * v6.23 "Play a game at your party": the Online Party video room with Yule Know It, built from the real
@@ -23,9 +27,15 @@ import type { TourData } from "@/lib/tour/types";
  * - "sheet-teams" / "sheet-go": the same sheet (the visitor makes teams, then starts the game)
  * - "joe-question" / "joe-reveal" / "joe-standings": Uncle Joe's screen, question, reveal, score order
  * - "finale" / "back": Jamie's screen, the winner, then Back to the party
- * - "quick": the full Online Party tour's one step (tap Start a game, the game starts by itself)
+ * - "quick": the v6.23 full Online Party tour's one step (tap Start a game, the game starts by itself)
+ * - v6.24 "teams": Jamie taps Teams, makes teams evenly and sends each team to its own video space
+ * - v6.24 "team-joe": Uncle Joe's screen in his team's own video space
+ * - v6.24 "team-back": Jamie in her team's space taps Bring everyone back together
+ *
+ * v6.24: the same people as the party room just before (Grandma Rose on the phone), so the game never shows
+ * a different party. Phone callers stay in the main room, so they're never on a team.
  */
-type Stage = "room" | "sheet-teams" | "sheet-go" | "joe-question" | "joe-reveal" | "joe-standings" | "finale" | "back" | "quick";
+type Stage = "room" | "sheet-teams" | "sheet-go" | "joe-question" | "joe-reveal" | "joe-standings" | "finale" | "back" | "quick" | "teams" | "team-joe" | "team-back";
 
 /** The demo question. Worded for the tour only (the real question bank never reaches a browser). */
 const DEMO_Q = {
@@ -35,22 +45,41 @@ const DEMO_Q = {
   fact: "The tree is a thank-you for Britain's help during the Second World War.",
 };
 
-const GUESTS = ["Uncle Joe", "Grandma Ruth", "Aunt Linda", "Maya Chen", "Chris Rivera", "Sam Patel", "Priya Shah", "Ben Okafor", "Lucy Tanaka"];
+/** v6.24: the party room's own people (components/tour/screens/v611.tsx RoomScreen), with Grandma Rose on the phone. */
+const GUESTS = ["Uncle Joe", "Grandma Rose", "Aunt Linda", "Maya Chen", "Chris Rivera"];
+const PHONE = "grandma-rose";
 const keyOf = (name: string) => name.toLowerCase().replace(/[^a-z]+/g, "-");
-const RIGHT = ["grandma-ruth", "uncle-joe", "aunt-linda", "maya-chen", "host", "sam-patel", "ben-okafor"];
-const FIRST_POINTS: Record<string, number> = { "grandma-ruth": 150, "uncle-joe": 140, "aunt-linda": 130, "maya-chen": 120, host: 110, "sam-patel": 100, "ben-okafor": 90 };
-const FINAL_POINTS = [1240, 1180, 1010, 960, 905, 860, 820, 760, 690, 640];
+const RIGHT = ["aunt-linda", "uncle-joe", "maya-chen", "host"];
+const FIRST_POINTS: Record<string, number> = { "aunt-linda": 150, "uncle-joe": 140, "maya-chen": 120, host: 110 };
+const FINAL_POINTS = [1240, 1180, 1010, 960, 905, 860];
+const ACTIVITY = "Decorate the gingerbread";
 
 type Cast = { key: string; name: string }[];
+/** v6.24: the guest we follow is always in the room. If they aren't one of the usual five, they take Chris's place. */
+/** The wall clock, read only inside effects (the game's countdowns count from it). */
+const wallClock = () => Date.now();
 function castOf(data: TourData): Cast {
-  return [{ key: "host", name: data.hostName }, ...GUESTS.map((n) => ({ key: keyOf(n), name: n }))];
+  const f = featuredGuest(data);
+  const names = f && f.id !== "rose" && !GUESTS.includes(f.name) ? GUESTS.map((n) => (n === "Chris Rivera" ? f.name : n)) : GUESTS;
+  return [{ key: "host", name: data.hostName }, ...names.map((n) => ({ key: keyOf(n), name: n }))];
 }
+/** Whose team space the "team-joe" stage shows: the guest we follow (never a phone caller). */
+function teamGuestKey(data: TourData): string {
+  const f = featuredGuest(data);
+  return f && f.id !== "rose" ? keyOf(f.name) : "uncle-joe";
+}
+/** Everyone who can be on a team: not phone callers (they stay in the main room). */
+const teamable = (cast: Cast) => cast.filter((p) => p.key !== PHONE);
 function defaultTeams(cast: Cast): string[][] {
-  return [cast.filter((_, i) => i % 2 === 1).map((p) => p.key), cast.filter((_, i) => i % 2 === 0).map((p) => p.key)];
+  const t = teamable(cast);
+  return [t.filter((_, i) => i % 2 === 1).map((p) => p.key), t.filter((_, i) => i % 2 === 0).map((p) => p.key)];
+}
+function partyTeamsOf(data: TourData, cast: Cast): string[][] | null {
+  const t = data.gameTeams;
+  return t && t.length >= 2 && t.flat().length === teamable(cast).length ? t : null;
 }
 function teamsOf(data: TourData, cast: Cast): string[][] {
-  const t = (data as { gameTeams?: string[][] }).gameTeams;
-  return t && t.length >= 2 && t.flat().length === cast.length ? t : defaultTeams(cast);
+  return partyTeamsOf(data, cast) ?? defaultTeams(cast);
 }
 
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -74,7 +103,7 @@ function snapshot(o: {
     score: o.scores[p.key] ?? 0,
     lastPoints: o.last[p.key] ?? 0,
     joinedAt: 0,
-    phone: false,
+    phone: p.key === PHONE,
     watching: false,
   }));
   const me = players.find((p) => p.key === o.me) ?? null;
@@ -102,27 +131,28 @@ function snapshot(o: {
     winnerName: finished && top ? top.name : null,
     manager: o.me === "host",
     me: me ? { key: me.key, name: me.name, team: me.team, joinedAt: me.joinedAt, watching: false, score: me.score, lastPoints: me.lastPoints } : null,
-    answered: phase === "question" ? 7 : 10,
-    of: 10,
+    answered: phase === "question" ? 4 : o.cast.length,
+    of: o.cast.length,
     myChoice: o.choice,
     players,
     question: showQ ? { idx: 0, prompt: DEMO_Q.prompt, choices: DEMO_Q.choices, double: false, mine: false, about: null } : undefined,
     reveal:
       phase === "reveal" || phase === "standings"
-        ? { correct: DEMO_Q.correct, funFact: DEMO_Q.fact, counts: [1, 7, 1, 1], right: RIGHT, fastest: "grandma-ruth", myPoints: FIRST_POINTS[o.me] ?? 0, skipped: false }
+        ? { correct: DEMO_Q.correct, funFact: DEMO_Q.fact, counts: [1, 4, 1, 0], right: RIGHT, fastest: "aunt-linda", myPoints: FIRST_POINTS[o.me] ?? 0, skipped: false }
         : undefined,
   };
 }
 
-/** Final scores: the team with Grandma Ruth wins, and she has the top score. */
+/** Final scores: Aunt Linda has the top score, and with teams her team leads. */
+const LEAD = "aunt-linda";
 function finalScores(cast: Cast, teams: string[][] | null): Record<string, number> {
-  const ruthTeam = teams?.find((t) => t.includes("grandma-ruth")) ?? [];
+  const leadTeam = teams?.find((t) => t.includes(LEAD)) ?? [];
   const order = [
-    ...cast.filter((p) => p.key === "grandma-ruth"),
-    ...cast.filter((p) => p.key !== "grandma-ruth" && ruthTeam.includes(p.key)),
-    ...cast.filter((p) => p.key !== "grandma-ruth" && !ruthTeam.includes(p.key)),
+    ...cast.filter((p) => p.key === LEAD),
+    ...cast.filter((p) => p.key !== LEAD && leadTeam.includes(p.key)),
+    ...cast.filter((p) => p.key !== LEAD && !leadTeam.includes(p.key)),
   ];
-  // Without teams the list is simply Ruth first; with teams her teammates come next so her team's total leads.
+  // Without teams the list is simply Linda first; with teams her teammates come next so her team's total leads.
   const out: Record<string, number> = {};
   order.forEach((p, i) => (out[p.key] = FINAL_POINTS[i] ?? 500));
   return out;
@@ -150,24 +180,35 @@ function Tile({ name, you, host, compact }: { name: string; you?: boolean; host?
 
 export function GameRoomScreen({ data, act, props, update, beat, settled = true }: ScreenProps) {
   const stage = ((props.stage as Stage) ?? "room") as Stage;
-  const later = useLater();
+  const later = useLater(stage);
   const phone = useSyncExternalStore(subscribePhone, readPhone, () => false);
   const cast = castOf(data);
-  const joeSide = stage.startsWith("joe-");
-  const me = joeSide ? "uncle-joe" : "host";
-  const startsInGame = joeSide || stage === "finale" || stage === "back";
+  const joeSide = stage.startsWith("joe-") || stage === "team-joe";
+  const me = stage === "team-joe" ? teamGuestKey(data) : joeSide ? "uncle-joe" : "host";
+  const startsInGame = (joeSide && stage !== "team-joe") || stage === "finale" || stage === "back";
   const [sheet, setSheet] = useState(stage === "sheet-teams" || stage === "sheet-go");
   const [snap, setSnap] = useState<GameSnapshot | null>(null);
   const [chosen, setChosen] = useState<number | null>(null);
   const [left, setLeft] = useState(false);
   const done = useRef<string>("");
+  // v6.24: the party's teams (the real Teams sheet, with nothing sent).
+  const { say, node: toastNode } = useToast();
+  const [teamsOpen, setTeamsOpen] = useState(false);
+  const [teamsState, setTeamsState] = useState<TeamsState | null>(() => {
+    const t = partyTeamsOf(data, cast);
+    return t ? { id: "tour", names: teamNamesFor("christmas", t.length), status: data.teamsApart ? "apart" : "together", activity: ACTIVITY, assignments: Object.fromEntries(t.flatMap((keys, i) => keys.map((k) => [k, i]))) } : null;
+  });
+  const teamList = teamsState ? groupTeams(teamsState.names, teamsState.assignments ?? {}) : null;
+  const teamOf = (key: string) => (teamList ? teamList.findIndex((t) => t.includes(key)) : -1);
+  const apart = teamsState?.status === "apart";
+  const inTeam = apart && (stage === "team-joe" || stage === "team-back") ? teamOf(me) : -1;
 
   // Each stage's own moment, once, after the transition card is gone.
   useEffect(() => {
     if (!settled || done.current === stage) return;
     done.current = stage;
     const teams = teamsOf(data, cast);
-    const now = Date.now();
+    const now = wallClock();
     if (stage === "joe-question") {
       later(() => setSnap(snapshot({ cast, teams, me, phase: "question", startedAt: now - 6000, endsAt: now + 60000, choice: null, scores: {}, last: {} })), 0);
     }
@@ -186,6 +227,7 @@ export function GameRoomScreen({ data, act, props, update, beat, settled = true 
       later(() => setSnap(snapshot({ cast, teams, me: "host", phase: "finished", startedAt: Date.now(), endsAt: null, choice: null, scores, last: {} })), 0);
       later(() => act({ on: "event", target: "game-winner" }), 3000);
     }
+    if (stage === "team-joe") later(() => act({ on: "event", target: "team-seen" }), 2400);
     if (stage === "back" && !snap) {
       later(() => setSnap(snapshot({ cast, teams, me: "host", phase: "finished", startedAt: Date.now() - 5000, endsAt: null, choice: null, scores: finalScores(cast, teams), last: {} })), 0);
     }
@@ -233,7 +275,7 @@ export function GameRoomScreen({ data, act, props, update, beat, settled = true 
     if (stage === "quick") later(() => begin(null, true), 1700);
   };
 
-  const people: SheetPerson[] = cast.map((p) => ({ key: p.key, name: p.name, phone: false }));
+  const people: SheetPerson[] = cast.map((p) => ({ key: p.key, name: p.name, phone: p.key === PHONE }));
   const items: GameStripItem[] = cast.map((p) => ({ key: p.key, player: p.key, name: p.name }));
   const showGame = snap !== null && !left;
   const shown = snap && chosen !== null && snap.phase === "question" ? { ...snap, myChoice: chosen } : snap;
@@ -249,14 +291,17 @@ export function GameRoomScreen({ data, act, props, update, beat, settled = true 
       style={{ "--tp-w": "min(44vw,26rem)", "--yt-coach": "0px" } as React.CSSProperties}
       onClickCapture={(e) => {
         const id = (e.target as HTMLElement).closest("[data-testid]")?.getAttribute("data-testid");
-        if (id === "game-options" || id === "game-teams" || id === "game-make-teams") later(() => act({ on: "click", target: id }), 0);
+        if (id === "game-options" || id === "game-teams" || id === "game-make-teams" || id === "teams-make") later(() => act({ on: "click", target: id }), 0);
         // The two new teams come into view inside the sheet.
         if (id === "game-make-teams") later(() => centerInSheet("game-team-picker"), 150);
       }}
     >
+      {toastNode}
       <div className="flex shrink-0 items-center justify-between gap-3 border-b border-white/10 px-4 py-2.5">
         <p className="truncate font-display text-lg font-semibold">{data.title}</p>
-        <p className="shrink-0 rounded-full bg-white/10 px-3 py-1 text-xs">{cast.length} here</p>
+        <p className="shrink-0 rounded-full bg-white/10 px-3 py-1 text-xs">
+          {inTeam >= 0 && teamList ? teamList[inTeam].length + " in this team" : cast.length + " here · 1 by phone"}
+        </p>
       </div>
       {showGame && shown ? (
         <div className="flex min-h-0 flex-1 flex-col pt-2">
@@ -290,6 +335,38 @@ export function GameRoomScreen({ data, act, props, update, beat, settled = true 
         </div>
       ) : startsInGame && !left ? (
         <div className="flex-1" />
+      ) : inTeam >= 0 && teamList && teamsState ? (
+        <div className="flex min-h-0 flex-1 flex-col" data-tour="team-space" data-testid="tour-team-space">
+          <div className="grid min-h-0 grid-cols-2 content-start gap-2 overflow-y-auto p-3 sm:grid-cols-3" data-tour="room-grid">
+            {teamList[inTeam].map((k) => {
+              const p = cast.find((c) => c.key === k);
+              return p ? (
+                <div key={k} className="aspect-video gallery-tile">
+                  <Tile name={p.name} compact={false} you={k === me} host={k === "host"} />
+                </div>
+              ) : null;
+            })}
+          </div>
+          <div className="mt-auto pt-2 pb-3" data-tour="team-bar">
+            <TeamBar
+              name={teamsState.names[inTeam]}
+              team={inTeam}
+              activity={teamsState.activity}
+              count={teamList[inTeam].length}
+              isHost={!joeSide}
+              onBack={() => undefined}
+              onTogether={() => {
+                act({ on: "click", target: "team-together" });
+                say("Bringing you back to everyone…");
+                later(() => {
+                  setTeamsState((t) => (t ? { ...t, status: "together" } : t));
+                  update({ teamsApart: false });
+                  act({ on: "event", target: "teams-together" });
+                }, 1500);
+              }}
+            />
+          </div>
+        </div>
       ) : (
         <>
           <div
@@ -302,12 +379,26 @@ export function GameRoomScreen({ data, act, props, update, beat, settled = true 
               </div>
             ))}
           </div>
-          {!sheet && (
+          {!sheet && !teamsOpen && (
             <div className="flex flex-wrap justify-center gap-2 px-3 pt-1 pb-4">
               <button type="button" className="btn btn-sm btn-outline-light">Mic</button>
               <button type="button" className="btn btn-sm btn-outline-light">Camera</button>
               <button type="button" className="btn btn-sm btn-outline-light">✋ Raise hand</button>
               <button type="button" className="btn btn-sm btn-outline-light">🕒 Schedule</button>
+              {!joeSide && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-outline-light"
+                  onClick={() => {
+                    setTeamsOpen(true);
+                    act({ on: "click", target: "teams-open" });
+                  }}
+                  data-tour="teams-open"
+                  data-testid="tour-teams-open"
+                >
+                  <Icon name="users" className="h-4 w-4" /> Teams
+                </button>
+              )}
               <button type="button" className="btn btn-sm btn-outline-light" onClick={openSheet} data-tour="game-open" data-testid="tour-game-open">
                 <Icon name="bow" className="h-4 w-4" /> Start a game
               </button>
@@ -315,8 +406,35 @@ export function GameRoomScreen({ data, act, props, update, beat, settled = true 
           )}
         </>
       )}
+      {teamsOpen && (
+        <TeamsSheet
+          tour
+          category="christmas"
+          people={teamable(cast)}
+          teams={teamsState}
+          here={null}
+          initialActivity={ACTIVITY}
+          onSave={async (names, assignments, activity) => {
+            setTeamsState((t) => ({ id: "tour", names, status: t?.status ?? "together", activity: activity || null, assignments }));
+            update({ gameTeams: groupTeams(names, assignments) });
+            return null;
+          }}
+          onApart={async () => {
+            setTeamsState((t) => (t ? { ...t, status: "apart" } : t));
+            update({ teamsApart: true });
+            setTeamsOpen(false);
+            say("Sending each team to its own video space…");
+            later(() => act({ on: "event", target: "teams-sent" }), 1400);
+            return null;
+          }}
+          onTogether={async () => null}
+          onVisit={() => undefined}
+          onClose={() => setTeamsOpen(false)}
+        />
+      )}
       {sheet && (
         <StartGameSheet
+          partyTeams={partyTeamsOf(data, cast)}
           tour
           category="christmas"
           plan={null}

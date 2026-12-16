@@ -1,0 +1,192 @@
+YuleRSVP v6.24: new tour narration lines to record
+
+All spoken lines in v6.24: 304 (v6.23: 223).
+Reused word for word from v6.23: 216. New: 88, 12,599 characters.
+Voice: en-US-Ava:DragonHDLatestNeural. Record with: npm run tour:audio -- --dry-run, then npm run tour:audio.
+Many lines come in several versions because /tour/full lets the visitor pick which guests to invite, so the guest the tour follows can change.
+
+1. (79 characters) Aunt Linda arrives at her own invitation, and one tap on the envelope opens it.
+   steps: online-envelope · parts: full
+2. (118 characters) Now Aunt Linda replies. She can join the party online, or let Jamie know she can't make it. She taps I'll join online.
+   steps: online-reply · parts: full
+3. (123 characters) Aunt Linda joins the Secret Santa with one tap. She is the third to join, so now everyone can see who they're shopping for.
+   steps: online-gift-join · parts: full
+4. (203 characters) Aunt Linda taps an idea, and Amazon opens in a new window, already searching for it within the price limit. This is only an example page, and the real one shows real results. She adds a gift to her cart.
+   steps: online-amazon · parts: full
+5. (152 characters) At checkout, Aunt Linda copies Maya's address from her invitation, one line at a time, so the gift goes straight to her door. Then she places the order.
+   steps: online-checkout · parts: full
+6. (124 characters) The next day, the gift ships. On her orders page, Aunt Linda clicks Track package, then Share tracking, and copies the link.
+   steps: online-amazon-track · parts: full
+7. (104 characters) Back on her invitation, under the gift, she pastes the link into Track the gift, and taps Save tracking.
+   steps: online-add-tracking · parts: full
+8. (172 characters) Now Aunt Linda can see where the gift is with one tap. Only she sees it. Maya never sees tracking or who sent the gift, and Jamie sees only how many gifts are on their way.
+   steps: online-tracking-shown · parts: full
+9. (138 characters) On Jamie's card page, the Secret Santa shows how many gifts are bought, and how many are on their way with tracking, so nobody has to ask.
+   steps: online-host-gifts · parts: full, track-a-gift
+10. (174 characters) Jamie's sister Sam is going to help host. Near the bottom of the card page, Jamie opens the settings, types Sam's email address under Co-hosts, and clicks Add and email them.
+   steps: online-cohost-add · parts: full, add-a-co-host
+11. (96 characters) Meanwhile, Sam gets an email from Jamie, asking her to help host. She taps Help host this party.
+   steps: online-cohost-email · parts: full, add-a-co-host
+12. (173 characters) A page opens with Sam's email address already filled in. She adds her name and a password, confirms her email with one tap, and lands right on the party page, ready to help.
+   steps: online-cohost-join · parts: full, add-a-co-host
+13. (180 characters) A week before the party, Jamie looks over what to prepare ahead. Here she can share a recipe, see how teams work on the night, and plan the game. She clicks Add something to share.
+   steps: online-prep · parts: full, online-cooking-party, online-party-page
+14. (168 characters) In a moment, the recipe is tidied into six short steps, with one thing in each step and the amounts and timers marked. Jamie looks it over, and clicks Share the recipe.
+   steps: online-recipe-preview · parts: full, online-cooking-party, online-party-page
+15. (156 characters) Just below is Plan the game. The questions already match a Christmas party. Jamie picks how hard they should be, and she can add a few questions of her own.
+   steps: online-game-plan · parts: full, online-party-page
+16. (133 characters) On the morning of the party, every guest gets a reminder email. It shows the start time, when the room opens, and one button to join.
+   steps: online-reminder · parts: full, online-cooking-party
+17. (120 characters) She's in. Grandma Rose calls in from her landline and appears as well, and a gentle note appears whenever someone joins.
+   steps: online-arrive · parts: full
+18. (184 characters) Later, Jamie splits everyone into teams for decorating the gingerbread. She taps Teams, then Make teams evenly, and sends each team to its own video space. Guests never have to choose.
+   steps: online-teams · parts: full
+19. (162 characters) Aunt Linda lands in her team's own video space with just her teammates, and nobody else can hear them. Her screen says the host will bring everyone back together.
+   steps: online-team-joe · parts: full
+20. (103 characters) When the time is up, Jamie taps Bring everyone back together, and the whole party is in one room again.
+   steps: online-team-back · parts: full
+21. (107 characters) Yule Know It uses the same teams, so nobody has to choose again. Jamie can still move someone if she likes.
+   steps: online-game-teams · parts: full
+22. (78 characters) Uncle Joe arrives at his own invitation, and one tap on the envelope opens it.
+   steps: online-envelope · parts: full, online-invite
+23. (114 characters) Now Uncle Joe replies. He can join the party online, or let Jamie know he can't make it. He taps I'll join online.
+   steps: online-reply · parts: full, online-invite
+24. (121 characters) Uncle Joe joins the Secret Santa with one tap. He is the third to join, so now everyone can see who they're shopping for.
+   steps: online-gift-join · parts: full
+25. (201 characters) Uncle Joe taps an idea, and Amazon opens in a new window, already searching for it within the price limit. This is only an example page, and the real one shows real results. He adds a gift to his cart.
+   steps: online-amazon · parts: full, online-gift-ideas
+26. (150 characters) At checkout, Uncle Joe copies Maya's address from his invitation, one line at a time, so the gift goes straight to her door. Then he places the order.
+   steps: online-checkout · parts: full, online-gift-ideas
+27. (123 characters) The next day, the gift ships. On his orders page, Uncle Joe clicks Track package, then Share tracking, and copies the link.
+   steps: online-amazon-track · parts: full, track-a-gift
+28. (103 characters) Back on his invitation, under the gift, he pastes the link into Track the gift, and taps Save tracking.
+   steps: online-add-tracking · parts: full, track-a-gift
+29. (170 characters) Now Uncle Joe can see where the gift is with one tap. Only he sees it. Maya never sees tracking or who sent the gift, and Jamie sees only how many gifts are on their way.
+   steps: online-tracking-shown · parts: full, track-a-gift
+30. (119 characters) He's in. Grandma Rose calls in from her landline and appears as well, and a gentle note appears whenever someone joins.
+   steps: online-arrive · parts: full, online-cooking-party
+31. (161 characters) Uncle Joe lands in his team's own video space with just his teammates, and nobody else can hear them. His screen says the host will bring everyone back together.
+   steps: online-team-joe · parts: full
+32. (156 characters) At checkout, Uncle Joe copies Aunt Linda's address from his invitation, one line at a time, so the gift goes straight to her door. Then he places the order.
+   steps: online-checkout · parts: full
+33. (176 characters) Now Uncle Joe can see where the gift is with one tap. Only he sees it. Aunt Linda never sees tracking or who sent the gift, and Jamie sees only how many gifts are on their way.
+   steps: online-tracking-shown · parts: full
+34. (151 characters) At checkout, Uncle Joe copies Chris's address from his invitation, one line at a time, so the gift goes straight to his door. Then he places the order.
+   steps: online-checkout · parts: full
+35. (171 characters) Now Uncle Joe can see where the gift is with one tap. Only he sees it. Chris never sees tracking or who sent the gift, and Jamie sees only how many gifts are on their way.
+   steps: online-tracking-shown · parts: full
+36. (158 characters) At checkout, Uncle Joe copies Grandma Rose's address from his invitation, one line at a time, so the gift goes straight to her door. Then he places the order.
+   steps: online-checkout · parts: full
+37. (178 characters) Now Uncle Joe can see where the gift is with one tap. Only he sees it. Grandma Rose never sees tracking or who sent the gift, and Jamie sees only how many gifts are on their way.
+   steps: online-tracking-shown · parts: full
+38. (149 characters) At checkout, Uncle Joe copies Sam's address from his invitation, one line at a time, so the gift goes straight to his door. Then he places the order.
+   steps: online-checkout · parts: full
+39. (169 characters) Now Uncle Joe can see where the gift is with one tap. Only he sees it. Sam never sees tracking or who sent the gift, and Jamie sees only how many gifts are on their way.
+   steps: online-tracking-shown · parts: full
+40. (74 characters) Chris arrives at his own invitation, and one tap on the envelope opens it.
+   steps: online-envelope · parts: full
+41. (110 characters) Now Chris replies. He can join the party online, or let Jamie know he can't make it. He taps I'll join online.
+   steps: online-reply · parts: full
+42. (117 characters) Chris joins the Secret Santa with one tap. He is the third to join, so now everyone can see who they're shopping for.
+   steps: online-gift-join · parts: full
+43. (197 characters) Chris taps an idea, and Amazon opens in a new window, already searching for it within the price limit. This is only an example page, and the real one shows real results. He adds a gift to his cart.
+   steps: online-amazon · parts: full
+44. (146 characters) At checkout, Chris copies Maya's address from his invitation, one line at a time, so the gift goes straight to her door. Then he places the order.
+   steps: online-checkout · parts: full
+45. (119 characters) The next day, the gift ships. On his orders page, Chris clicks Track package, then Share tracking, and copies the link.
+   steps: online-amazon-track · parts: full
+46. (166 characters) Now Chris can see where the gift is with one tap. Only he sees it. Maya never sees tracking or who sent the gift, and Jamie sees only how many gifts are on their way.
+   steps: online-tracking-shown · parts: full
+47. (157 characters) Chris lands in his team's own video space with just his teammates, and nobody else can hear them. His screen says the host will bring everyone back together.
+   steps: online-team-joe · parts: full
+48. (81 characters) Grandma Rose arrives at her own invitation, and one tap on the envelope opens it.
+   steps: online-envelope · parts: full
+49. (120 characters) Now Grandma Rose replies. She can join the party online, or let Jamie know she can't make it. She taps I'll join online.
+   steps: online-reply · parts: full
+50. (125 characters) Grandma Rose joins the Secret Santa with one tap. She is the third to join, so now everyone can see who they're shopping for.
+   steps: online-gift-join · parts: full
+51. (205 characters) Grandma Rose taps an idea, and Amazon opens in a new window, already searching for it within the price limit. This is only an example page, and the real one shows real results. She adds a gift to her cart.
+   steps: online-amazon · parts: full
+52. (154 characters) At checkout, Grandma Rose copies Maya's address from her invitation, one line at a time, so the gift goes straight to her door. Then she places the order.
+   steps: online-checkout · parts: full
+53. (126 characters) The next day, the gift ships. On her orders page, Grandma Rose clicks Track package, then Share tracking, and copies the link.
+   steps: online-amazon-track · parts: full
+54. (174 characters) Now Grandma Rose can see where the gift is with one tap. Only she sees it. Maya never sees tracking or who sent the gift, and Jamie sees only how many gifts are on their way.
+   steps: online-tracking-shown · parts: full
+55. (59 characters) She's in, and a gentle note appears whenever someone joins.
+   steps: online-arrive · parts: full
+56. (73 characters) Maya arrives at her own invitation, and one tap on the envelope opens it.
+   steps: online-envelope · parts: full
+57. (112 characters) Now Maya replies. She can join the party online, or let Jamie know she can't make it. She taps I'll join online.
+   steps: online-reply · parts: full
+58. (117 characters) Maya joins the Secret Santa with one tap. She is the third to join, so now everyone can see who they're shopping for.
+   steps: online-gift-join · parts: full
+59. (197 characters) Maya taps an idea, and Amazon opens in a new window, already searching for it within the price limit. This is only an example page, and the real one shows real results. She adds a gift to her cart.
+   steps: online-amazon · parts: full
+60. (145 characters) At checkout, Maya copies Sam's address from her invitation, one line at a time, so the gift goes straight to his door. Then she places the order.
+   steps: online-checkout · parts: full
+61. (118 characters) The next day, the gift ships. On her orders page, Maya clicks Track package, then Share tracking, and copies the link.
+   steps: online-amazon-track · parts: full
+62. (165 characters) Now Maya can see where the gift is with one tap. Only she sees it. Sam never sees tracking or who sent the gift, and Jamie sees only how many gifts are on their way.
+   steps: online-tracking-shown · parts: full
+63. (156 characters) Maya lands in her team's own video space with just her teammates, and nobody else can hear them. Her screen says the host will bring everyone back together.
+   steps: online-team-joe · parts: full
+64. (153 characters) At checkout, Aunt Linda copies Chris's address from her invitation, one line at a time, so the gift goes straight to his door. Then she places the order.
+   steps: online-checkout · parts: full
+65. (173 characters) Now Aunt Linda can see where the gift is with one tap. Only she sees it. Chris never sees tracking or who sent the gift, and Jamie sees only how many gifts are on their way.
+   steps: online-tracking-shown · parts: full
+66. (154 characters) At checkout, Chris copies Grandma Rose's address from his invitation, one line at a time, so the gift goes straight to her door. Then he places the order.
+   steps: online-checkout · parts: full
+67. (174 characters) Now Chris can see where the gift is with one tap. Only he sees it. Grandma Rose never sees tracking or who sent the gift, and Jamie sees only how many gifts are on their way.
+   steps: online-tracking-shown · parts: full
+68. (160 characters) At checkout, Aunt Linda copies Grandma Rose's address from her invitation, one line at a time, so the gift goes straight to her door. Then she places the order.
+   steps: online-checkout · parts: full
+69. (180 characters) Now Aunt Linda can see where the gift is with one tap. Only she sees it. Grandma Rose never sees tracking or who sent the gift, and Jamie sees only how many gifts are on their way.
+   steps: online-tracking-shown · parts: full
+70. (153 characters) At checkout, Grandma Rose copies Sam's address from her invitation, one line at a time, so the gift goes straight to his door. Then she places the order.
+   steps: online-checkout · parts: full
+71. (173 characters) Now Grandma Rose can see where the gift is with one tap. Only she sees it. Sam never sees tracking or who sent the gift, and Jamie sees only how many gifts are on their way.
+   steps: online-tracking-shown · parts: full
+72. (145 characters) At checkout, Chris copies Sam's address from his invitation, one line at a time, so the gift goes straight to his door. Then he places the order.
+   steps: online-checkout · parts: full
+73. (165 characters) Now Chris can see where the gift is with one tap. Only he sees it. Sam never sees tracking or who sent the gift, and Jamie sees only how many gifts are on their way.
+   steps: online-tracking-shown · parts: full
+74. (151 characters) At checkout, Aunt Linda copies Sam's address from her invitation, one line at a time, so the gift goes straight to his door. Then she places the order.
+   steps: online-checkout · parts: full
+75. (171 characters) Now Aunt Linda can see where the gift is with one tap. Only she sees it. Sam never sees tracking or who sent the gift, and Jamie sees only how many gifts are on their way.
+   steps: online-tracking-shown · parts: full
+76. (72 characters) Sam arrives at his own invitation, and one tap on the envelope opens it.
+   steps: online-envelope · parts: full
+77. (108 characters) Now Sam replies. He can join the party online, or let Jamie know he can't make it. He taps I'll join online.
+   steps: online-reply · parts: full
+78. (115 characters) Sam joins the Secret Santa with one tap. He is the third to join, so now everyone can see who they're shopping for.
+   steps: online-gift-join · parts: full
+79. (195 characters) Sam taps an idea, and Amazon opens in a new window, already searching for it within the price limit. This is only an example page, and the real one shows real results. He adds a gift to his cart.
+   steps: online-amazon · parts: full
+80. (144 characters) At checkout, Sam copies Maya's address from his invitation, one line at a time, so the gift goes straight to her door. Then he places the order.
+   steps: online-checkout · parts: full
+81. (117 characters) The next day, the gift ships. On his orders page, Sam clicks Track package, then Share tracking, and copies the link.
+   steps: online-amazon-track · parts: full
+82. (164 characters) Now Sam can see where the gift is with one tap. Only he sees it. Maya never sees tracking or who sent the gift, and Jamie sees only how many gifts are on their way.
+   steps: online-tracking-shown · parts: full
+83. (155 characters) Sam lands in his team's own video space with just his teammates, and nobody else can hear them. His screen says the host will bring everyone back together.
+   steps: online-team-joe · parts: full
+84. (167 characters) Uncle Joe drops in by video to say hi, and a gentle note appears whenever someone drops in. Grandma Rose drops in by phone from her landline and can hear everyone too.
+   steps: room-arrive · parts: full, video-party
+85. (163 characters) Chris drops in by video to say hi, and a gentle note appears whenever someone drops in. Grandma Rose drops in by phone from her landline and can hear everyone too.
+   steps: room-arrive · parts: full
+86. (94 characters) Grandma Rose drops in by video to say hi, and a gentle note appears whenever someone drops in.
+   steps: room-arrive · parts: full
+87. (162 characters) Maya drops in by video to say hi, and a gentle note appears whenever someone drops in. Grandma Rose drops in by phone from her landline and can hear everyone too.
+   steps: room-arrive · parts: full
+88. (161 characters) Sam drops in by video to say hi, and a gentle note appears whenever someone drops in. Grandma Rose drops in by phone from her landline and can hear everyone too.
+   steps: room-arrive · parts: full
+
+Lines v6.23 said that v6.24 no longer says (their recordings stay; nothing is deleted): 7
+- Next comes the prep. You can share the recipes and what to cook ahead, set up the gift exchange so shopping is easy, and plan the breakout rooms. Guests get a simple step to test their camera and sound before the party.
+- Uncle Joe drops in by video to say hi, and a gentle note appears whenever someone drops in. Aunt Linda drops in by phone from her landline and can hear everyone too.
+- Chris drops in by video to say hi, and a gentle note appears whenever someone drops in. Aunt Linda drops in by phone from her landline and can hear everyone too.
+- Grandma Rose drops in by video to say hi, and a gentle note appears whenever someone drops in. Aunt Linda drops in by phone from her landline and can hear everyone too.
+- Maya drops in by video to say hi, and a gentle note appears whenever someone drops in. Aunt Linda drops in by phone from her landline and can hear everyone too.
+- Sam drops in by video to say hi, and a gentle note appears whenever someone drops in. Aunt Linda drops in by phone from her landline and can hear everyone too.
+- Maya's wishes are shown first, all within the budget. Below them are more ideas, with the same handy filters. Maya picks one, and the store opens.

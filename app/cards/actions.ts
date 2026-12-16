@@ -72,6 +72,8 @@ export async function createCard(_prev: CardFormState, formData: FormData): Prom
   // v6.7 (migration 010): saved separately so an older database still creates the card.
   if (values.morning_v67 === "1") {
     const { error: morningError } = await supabase.from("cards").update({ party_morning_email: values.party_morning_email === true }).eq("id", card.id);
+    // v6.24 (021): the note's formatting (ignored on an older database).
+    if (values.message_format === "basic") await supabase.from("cards").update({ message_format: "basic" }).eq("id", card.id);
     if (morningError) console.error("createCard party_morning_email", morningError);
   }
   // v6.21 (018): which kind of party. Saved separately so a database before 018 still creates the card.

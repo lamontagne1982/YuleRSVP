@@ -164,6 +164,12 @@ export async function updateCard(_prev: CardFormState, formData: FormData): Prom
     if (opensError) console.error("updateCard virtual_opens_anchor", opensError.message);
   }
 
+  // v6.24 (021): the note's formatting. Saved separately so an older database still saves the card.
+  {
+    const { error: formatError } = await supabase.from("cards").update({ message_format: values.message_format === "basic" ? "basic" : "plain" }).eq("id", cardId);
+    if (formatError) console.error("updateCard message_format", formatError.message);
+  }
+
   // v6.16 (016): the optional welcome line. Saved separately so an older database still saves the card.
   if (values.welcome_v616 === "1") {
     const { error: welcomeError } = await supabase

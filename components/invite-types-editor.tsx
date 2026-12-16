@@ -140,10 +140,10 @@ export function InviteTypesEditor({
               <Switch
                 checked={t.can_join_virtually}
                 onChange={(v) => update(i, { can_join_virtually: v })}
-                label={t.can_attend_in_person ? "Virtual backup" : "Joins by video"}
+                label={t.can_attend_in_person ? "Can also drop in by video or phone" : "Joins by video"}
                 icon="video"
                 disabled={!offers.virtual}
-                hint={offers.virtual ? undefined : "Add a virtual gathering under When and where"}
+                hint={offers.virtual ? undefined : "Turn on drop-in by video or phone under When and where first"}
               />
               {offers.in_person && !t.can_attend_in_person && (
                 <Switch
@@ -238,7 +238,7 @@ export function InviteTypesEditor({
           </button>
         ))}
       <p className="text-xs text-muted">
-        New guests get the default type. Virtual guests never receive the address{gifts ? ", and gift exchanges only show for the types you switch on" : ""}.
+        New guests get the default type. Guests who join by video or phone never receive the address{gifts ? ", and gift exchanges only show for the types you switch on" : ""}.
       </p>
     </div>
   );

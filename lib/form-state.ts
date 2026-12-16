@@ -99,6 +99,8 @@ export type CardFormValues = {
   /** v6.16: the optional welcome line near the top of the invitation. */
   welcome_on?: boolean;
   welcome_text?: string;
+  /** v6.24 (021): "basic" once the note uses the formatting toolbar. */
+  message_format?: "plain" | "basic";
   /** "1" when the form showed the welcome control (so an older database is left alone). */
   welcome_v616?: string;
   /** Quick start used on New card ("reunion" also makes the suggested breakout rooms). */

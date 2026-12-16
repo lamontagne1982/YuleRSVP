@@ -64,27 +64,29 @@ export function LiveParty(props: LivePartyProps) {
   const currentToken = useRef<string | null>(null);
   const isHost = props.mode === "host";
 
-  async function requestToken(choices: LobbyChoices, breakoutId: string | null) {
+  async function requestToken(choices: LobbyChoices, target: BreakoutPublic | null) {
+    // v6.24: a team space is asked for by its number; the old room list by id.
+    const where = target?.team !== undefined ? { team: target.team } : { breakoutId: target?.id ?? null };
     const res = await fetch("/api/live/token", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(
         isHost
-          ? { cardId: props.cardId, partyCam: choices.partyCam, from: choices.from, breakoutId }
-          : { inviteToken: props.inviteToken, from: choices.from, breakoutId },
+          ? { cardId: props.cardId, partyCam: choices.partyCam, from: choices.from, ...where }
+          : { inviteToken: props.inviteToken, from: choices.from, ...where },
       ),
     });
     const body = (await res.json().catch(() => ({}))) as { token?: string; serverUrl?: string; error?: string; breakout?: BreakoutPublic | null };
     return { ok: res.ok && Boolean(body.token && body.serverUrl), body };
   }
 
-  /** v6.7: move to a breakout room (or back to the main room) with a fresh token. */
+  /** Move to a team's video space (or back to everyone) with a fresh token. Guests are only moved by the host. */
   async function hop(target: BreakoutPublic | null, media: { camOn: boolean; micOn: boolean }) {
     if (phase.kind !== "room" || moving) return;
     const choices = { ...phase.conn.choices, camOn: media.camOn, micOn: media.micOn };
-    setMoving(target ? `Moving to ${target.name}…` : "Going back to the main room…");
+    setMoving(target ? `Moving to ${target.name}…` : "Bringing you back to everyone…");
     try {
-      let r = await requestToken(choices, target?.id ?? null);
+      let r = await requestToken(choices, target);
       if (!r.ok && target) {
         toast(r.body.error ? `${r.body.error} You're still in the same room.` : "Couldn't open that room. You're still in the same room.", "error");
         return;

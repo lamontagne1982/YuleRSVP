@@ -5,6 +5,7 @@ import {
   giftRecipient,
   guestPronouns,
   nextPartyDate,
+  pronounsFor,
   shortName,
 } from "@/lib/tour/helpers";
 import { spokenClock } from "@/lib/tour/moments616";
@@ -87,7 +88,7 @@ const STEPS: TourStep[] = [
       on: "choice",
       options: [
         { label: "A Gathering", detail: "An in-person party. Family who can't be there drop in by video or phone.", icon: "pin", set: { partyKind: "gathering" } },
-        { label: "An Online Party", detail: "Everyone together on screen, with breakout rooms, shared recipes and a gift exchange.", icon: "video", set: { partyKind: "online", inPerson: false, address: "", title: "Online cookie night" } },
+        { label: "An Online Party", detail: "Everyone together on screen, with team activities, shared recipes and a gift exchange.", icon: "video", set: { partyKind: "online", inPerson: false, address: "", title: "Online cookie night" } },
       ],
     },
     arrivedVia: "You opened the tour",
@@ -320,7 +321,7 @@ const STEPS: TourStep[] = [
     id: "joe-reply",
     when: (d) => d.partyKind !== "online",
     title: "Your guest replies",
-    screen: INVITE,
+    screen: { ...INVITE, props: { opened: true } },
     transition: { kind: "stay" },
     highlight: { targets: ["rsvp-choices"] },
     prompt: "Fork 2 of 2: pick a reply for your guest.",
@@ -331,8 +332,18 @@ const STEPS: TourStep[] = [
     advanceOn: {
       on: "choice",
       options: [
-        { label: "Aunt Linda drops in by video or phone", detail: "She's far away. Later you'll see her drop in to say hi.", icon: "video", set: { reply: "virtual", joeOnline: true } },
-        { label: "Aunt Linda is there in person", detail: "She's at the party. Later you'll see it from the living room.", icon: "users", set: { reply: "in_person", joeOnline: false } },
+        {
+          label: (d) => guest(d) + " drops in by video or phone",
+          detail: (d) => { const p = guestPronouns(d); return p.Hes + " far away. Later you'll see " + p.him + " drop in to say hi."; },
+          icon: "video",
+          set: { reply: "virtual", joeOnline: true },
+        },
+        {
+          label: (d) => guest(d) + " is there in person",
+          detail: (d) => { const p = guestPronouns(d); return p.Hes + " at the party. Later you'll see it from the living room."; },
+          icon: "users",
+          set: { reply: "in_person", joeOnline: false },
+        },
       ],
     },
     arrivedVia: (d) => guest(d) + " opened " + their(d) + " invitation",
@@ -340,7 +351,7 @@ const STEPS: TourStep[] = [
   {
     id: "texts",
     when: (d) => d.partyKind !== "online",
-    title: "Texts, if he wants them",
+    title: "Texts, only if wanted",
     screen: { ...INVITE, props: { optIn: true } },
     transition: { kind: "stay" },
     highlight: { targets: ["sms-optin"] },
@@ -673,9 +684,9 @@ const STEPS: TourStep[] = [
     advanceOn: {
       on: "choice",
       options: [
-        { label: "The email link", detail: "He opens the party-day email and taps Join the room.", icon: "mail", set: { joinWay: "email" } },
-        { label: "The text link", detail: "He taps the link in the reminder text.", icon: "phone", set: { joinWay: "text" } },
-        { label: "His landline", detail: "No internet needed. He dials the number and the party code.", icon: "phone", set: { joinWay: "phone" } },
+        { label: "The email link", detail: (d) => guestPronouns(d).He + " " + guestPronouns(d).v("open") + " the party-day email and " + guestPronouns(d).v("tap") + " Join the room.", icon: "mail", set: { joinWay: "email" } },
+        { label: "The text link", detail: (d) => guestPronouns(d).He + " " + guestPronouns(d).v("tap") + " the link in the reminder text.", icon: "phone", set: { joinWay: "text" } },
+        { label: (d) => guestPronouns(d).His + " landline", detail: (d) => "No internet needed. " + guestPronouns(d).He + " " + guestPronouns(d).v("dial") + " the number and the party code.", icon: "phone", set: { joinWay: "phone" } },
       ],
     },
     arrivedVia: "It's party day",
@@ -795,8 +806,11 @@ const STEPS: TourStep[] = [
     highlight: { targets: ["room-grid"] },
     narration: (d) => {
       const p = guestPronouns(d);
-      if (d.partyKind !== "online") return guest(d) === "Aunt Linda" ? `Aunt Linda drops in by video to say hi, and a gentle note appears whenever someone drops in. Grandma Rose drops in by phone from her landline and can hear everyone too.` : `${guest(d)} drops in by video to say hi, and a gentle note appears whenever someone drops in. Aunt Linda drops in by phone from her landline and can hear everyone too.`;
-      return `${p.Hes} in. Grandma Rose calls in from her landline and appears as well, and a gentle note appears whenever someone joins.`;
+      // v6.24: the phone tile and its note are always Grandma Rose, so the line says her name too.
+      // When the guest we follow is Grandma Rose herself, there is no second Grandma Rose on the phone.
+      const rose = featuredGuest(d)?.id === "rose";
+      if (d.partyKind !== "online") return `${guest(d)} drops in by video to say hi, and a gentle note appears whenever someone drops in.` + (rose ? "" : " Grandma Rose drops in by phone from her landline and can hear everyone too.");
+      return rose ? `${p.Hes} in, and a gentle note appears whenever someone joins.` : `${p.Hes} in. Grandma Rose calls in from her landline and appears as well, and a gentle note appears whenever someone joins.`;
     },
     advanceOn: { on: "event", target: "arrived" },
     arrivedVia: (d) => guest(d) + " joined the video party",
@@ -908,104 +922,11 @@ const byId = (id: string): TourStep => {
 
 const isOnline = (d: TourData) => d.partyKind === "online";
 
-/** v6.21: the Online Party story. The online experience and the prep for it are the center. */
-const ONLINE_STORY: TourStep[] = [
-  {
-    id: "online-created",
-    chapter: "Online Party",
-    title: "Your Online Party page",
-    when: isOnline,
-    screen: { id: "onlineHost", place: CARD, props: { stage: "created" } },
-    transition: { kind: "page" },
-    highlight: { targets: ["copy-invite"], pointer: true },
-    prompt: "Click Copy invite link.",
-    narration: "Your Online Party is ready. The page starts with the join link and the start time, because that is what everyone needs. Click Copy invite link, and paste it wherever your friends will see it.",
-    advanceOn: { on: "click", target: "copy-invite" },
-    arrivedVia: "You created the card",
-  },
-  {
-    id: "online-prep",
-    title: "What to prepare ahead",
-    when: isOnline,
-    screen: { id: "onlineHost", place: CARD, props: { stage: "prep" } },
-    transition: { kind: "stay" },
-    highlight: { targets: ["online-prep"] },
-    prompt: "Look over what to prepare ahead. Click Next.",
-    narration: "Next comes the prep. You can share the recipes and what to cook ahead, set up the gift exchange so shopping is easy, and plan the breakout rooms. Guests get a simple step to test their camera and sound before the party.",
-    advanceOn: { on: "continue", label: "Next" },
-    arrivedVia: "You copied the join link",
-  },
-  {
-    id: "online-joining",
-    title: "Who's joining",
-    when: isOnline,
-    screen: { id: "onlineHost", place: CARD, props: { stage: "joining" } },
-    transition: { kind: "stay" },
-    highlight: { targets: ["guest-list"] },
-    prompt: "See who's joining. Click Next.",
-    narration: "Below the prep is who's joining. Replies come in here, and you can search the list or tap a number to see just those guests.",
-    advanceOn: { on: "continue", label: "Next" },
-    arrivedVia: "You looked over the prep",
-  },
-  {
-    id: "online-guest",
-    title: "A guest gets ready",
-    when: isOnline,
-    screen: { id: "partyDay", side: "guest", place: "yulersvp.com/invite/…", props: { online: true } },
-    transition: { kind: "person", caption: (d: TourData) => "On the night, " + guest(d) + " opens the invitation…" },
-    narration: "On the night, one of your guests opens the invitation. It shows the start time and a glowing button to join, and there is a simple step to test the camera and sound before the party starts.",
-    highlight: { targets: ["join-party"], pointer: true },
-    prompt: "Click Join the party.",
-    advanceOn: { on: "click", target: "join-party" },
-    arrivedVia: "It's the night of the party",
-  },
-  { ...byId("lobby"), id: "online-lobby", when: isOnline },
-  { ...byId("cook-joe"), id: "online-cook", when: isOnline, transition: { kind: "page" } },
-  /* v6.23: one brief step in the video party, on Jamie's screen. Reuses the demo's first line word for word. */
-  {
-    id: "online-game",
-    title: "Play a game",
-    when: isOnline,
-    screen: { id: "gameRoom", place: CARD + "/live", props: { stage: "quick" } },
-    transition: { kind: "person", caption: (d: TourData) => "Meanwhile, " + d.hostName + " is still in the video party…" },
-    highlight: { targets: ["game-open"], pointer: true },
-    prompt: "Tap Start a game.",
-    narration: GAME_LINE_START,
-    narrateOn: { on: "click", target: "game-open" },
-    // Moves on when the first question has been showing for a moment and the line has ended.
-    advanceOn: { on: "event", target: "game-question-seen" },
-    waitForVoice: true,
-    arrivedVia: (d: TourData) => d.hostName + " is still in the video party",
-  },
-  /* v6.21 continuity: show the guest opening the invitation and unwrapping the name before the gift view. */
-  {
-    ...byId("reveal"),
-    id: "online-reveal",
-    when: isOnline,
-    arrivedVia: "The names were drawn",
-  },
-  {
-    id: "online-shop",
-    chapter: "Gift exchange",
-    title: "Gift ideas for your person",
-    when: isOnline,
-    screen: { id: "shop", side: "guest", place: "yulersvp.com/invite/…", props: { back: true } },
-    transition: { kind: "stay" },
-    narration: "When a guest in the gift exchange learns who to shop for, a clean gift view opens right away. It shows what that person asked for, then gift ideas in tidy categories, sorted by the price limit and what that person likes. Each idea opens a search on Amazon.",
-    advanceOn: { on: "continue", label: "Next" },
-    arrivedVia: (d: TourData) => guest(d) + " unwrapped the name",
-  },
-  { ...byId("finish"), id: "online-finish", when: isOnline },
-];
-
-STEPS.push(...ONLINE_STORY);
+/* v6.24: the Online Party story is built after the game steps (see ONLINE_STORY below). */
 
 
 /* ---------------- Refreshers' own steps ---------------- */
 
-/** The recipe steps on their own (the online cooking party): find it on a site, paste the link. */
-const RECIPE_SITE: TourStep = { ...byId("recipe-site"), arrivedVia: "You opened your browser" };
-const RECIPE_ADD: TourStep = { ...byId("recipe"), id: "recipe-add" };
 
 /** v6.13 "Show my recipe page as-is": photos of Grandma's card, in order, then the shared viewer. */
 const PAGE_STEPS: TourStep[] = [
@@ -1066,12 +987,6 @@ const PAGE_STEPS: TourStep[] = [
 ];
 
 
-/** v6.21: the Online Party story also shows adding a recipe, using the same scenes and lines as the cooking refreshers. */
-{
-  const at = STEPS.findIndex((st) => st.id === "online-guest");
-  const strip = (st: TourStep): TourStep => ({ ...st, id: "online-" + st.id, when: isOnline });
-  STEPS.splice(at, 0, strip(RECIPE_SITE), strip(RECIPE_ADD));
-}
 
 /** v6.13 Grandma Rose joins from her landline. */
 const PHONE_STEPS: TourStep[] = [
@@ -1135,34 +1050,6 @@ const EASTER_STEPS: TourStep[] = [
   },
 ];
 
-const ONLINE_STEPS: TourStep[] = [
-  {
-    id: "online-format",
-    title: "Online only",
-    screen: { id: "newCard", place: "yulersvp.com/cards/new" },
-    highlight: { targets: ["[data-testid=party-format]"], pointer: true },
-    prompt: "Online only is picked. Click Next.",
-    narration: "Make a card, and choose online only. There's just one start time, and the recipe is part of the party.",
-    advanceOn: { on: "continue", label: "Next" },
-    arrivedVia: "You clicked New card",
-  },
-  { ...byId("copy-link"), transition: { kind: "page" }, when: undefined, arrivedVia: "You created the card" },
-  { ...byId("host-chat"), when: undefined },
-  { ...RECIPE_SITE, arrivedVia: "You sent the link" },
-  RECIPE_ADD,
-  {
-    ...byId("party-joe"),
-    when: undefined,
-    screen: { id: "partyDay", side: "guest", place: "yulersvp.com/invite/…", props: { online: true } },
-    transition: { kind: "person", caption: (d) => "Cookie night. " + guest(d) + " opens " + their(d) + " invitation…" },
-    narration: (d) => `On the night, ${guest(d)}'s invitation counts down to the start and shows who is joining. When it's time, the join button glows.`,
-    pathLabel: undefined,
-    arrivedVia: "It's cookie night",
-  },
-  { ...byId("lobby"), when: undefined },
-  { ...byId("cook-joe"), when: undefined, transition: { kind: "page" }, arrivedVia: (d) => guest(d) + " joined" },
-  { ...byId("cook-host"), transition: { kind: "person", caption: "Meanwhile, in the host's kitchen…" }, narration: "The host can see who is ready and who needs another minute, and then moves everyone on to the next step.", arrivedVia: "Uncle Joe tapped Ready" },
-];
 
 const HYBRID = "A Gathering, in person, with drop-in by video or phone";
 const allIn = (b: TourData): Partial<TourData> => ({ guestIds: b.contacts.map((c) => c.id), sent: true });
@@ -1460,6 +1347,397 @@ const GAME_STEPS: TourStep[] = [
 ];
 
 /** v6.16 "Shop for a grab bag gift" (refresher): Aunt Linda's invitation, the silly categories, a search, an example results page, and "I've got my grab bag gift". */
+/* ---------------- v6.24: the Online Party story ---------------- */
+
+/**
+ * The full Online Party tour, after the shared opening (sign in, dashboard, making the card). One guest,
+ * Uncle Joe, from the group text to the gift opening, and Jamie getting ready with a co-host, a recipe, the
+ * game plan and the party's teams. Every new screen is reached by a visible tap, a window switch or a
+ * captioned fade. Steps reuse the Gathering's recorded lines word for word wherever the words still fit.
+ */
+const gameStep = (id: string): TourStep => {
+  const s = GAME_STEPS.find((x) => x.id === id);
+  if (!s) throw new Error("game step " + id);
+  return s;
+};
+const on = (st: TourStep, id: string, extra: Partial<TourStep> = {}): TourStep => ({ ...st, id, when: isOnline, chapter: undefined, ...extra });
+const onSanta = (d: TourData) => isOnline(d) && d.secretSanta;
+const her = (d: TourData) => pronounsFor(giftRecipient(d));
+const RECIPE_STEP = byId("recipe");
+
+const ONLINE_STORY: TourStep[] = [
+  {
+    id: "online-created",
+    chapter: "Invite",
+    title: "Your Online Party page",
+    when: isOnline,
+    screen: { id: "onlineHost", place: CARD, props: { stage: "created" } },
+    transition: { kind: "page" },
+    highlight: { targets: ["copy-invite"], pointer: true },
+    prompt: "Click Copy invite link.",
+    narration: "Your Online Party is ready. The page starts with the join link and the start time, because that is what everyone needs. Click Copy invite link, and paste it wherever your friends will see it.",
+    advanceOn: { on: "click", target: "copy-invite" },
+    arrivedVia: "You created the card",
+  },
+  on(byId("host-chat"), "online-host-chat", { arrivedVia: "You copied the invite link" }),
+  on(byId("friend-chat"), "online-friend-chat"),
+  on(byId("share-confirm"), "online-share-confirm"),
+  {
+    id: "online-envelope",
+    title: "What your guest sees",
+    when: isOnline,
+    screen: INVITE,
+    transition: { kind: "page" },
+    prompt: "Tap the envelope to open it.",
+    narration: (d) => guest(d) + " arrives at " + their(d) + " own invitation, and one tap on the envelope opens it.",
+    advanceOn: { on: "event", target: "envelope-opened" },
+    arrivedVia: (d) => guest(d) + " confirmed " + their(d) + " email",
+  },
+  {
+    id: "online-reply",
+    title: "Your guest replies",
+    when: isOnline,
+    screen: { ...INVITE, props: { opened: true } },
+    transition: { kind: "stay" },
+    highlight: { targets: ["rsvp-choices"], pointer: true },
+    prompt: "Tap I'll join online, then Send my reply.",
+    narration: (d) => {
+      const p = guestPronouns(d);
+      return "Now " + guest(d) + " replies. " + p.He + " can join the party online, or let " + d.hostName + " know " + p.he + " can't make it. " + p.He + " " + p.v("tap") + " I'll join online.";
+    },
+    advanceOn: { on: "event", target: "replied" },
+    arrivedVia: (d) => guest(d) + " opened " + their(d) + " invitation",
+  },
+  on(byId("texts"), "online-texts"),
+  {
+    ...byId("gift-join"),
+    id: "online-gift-join",
+    chapter: "Secret Santa",
+    when: onSanta,
+    narration: (d) => {
+      const p = guestPronouns(d);
+      return guest(d) + " joins the Secret Santa with one tap. " + p.He + " " + p.be + " the third to join, so now everyone can see who they're shopping for.";
+    },
+  },
+  on(byId("address"), "online-address", { when: onSanta }),
+  on(byId("wish"), "online-wish", { when: onSanta }),
+  { ...byId("reveal"), id: "online-reveal", chapter: "Shopping on Amazon", when: onSanta, arrivedVia: "The names were drawn" },
+  {
+    id: "online-shop",
+    title: "Gift ideas for your person",
+    when: onSanta,
+    screen: { id: "shop", side: "guest", place: "yulersvp.com/invite/…", props: { back: true } },
+    transition: { kind: "stay" },
+    highlight: { targets: ["[data-testid=gift-ideas-list] [data-testid=gift-idea]"], pointer: true },
+    prompt: "Tap an idea to open it on Amazon.",
+    narration: "When a guest in the gift exchange learns who to shop for, a clean gift view opens right away. It shows what that person asked for, then gift ideas in tidy categories, sorted by the price limit and what that person likes. Each idea opens a search on Amazon.",
+    advanceOn: { on: "event", target: "open-store" },
+    arrivedVia: (d) => guest(d) + " unwrapped the name",
+  },
+  {
+    id: "online-amazon",
+    title: "Amazon opens (an example page)",
+    when: onSanta,
+    screen: { id: "amazonExample", side: "guest", place: "amazon.com (an example page)", props: { stage: "results" } },
+    transition: { kind: "window", title: "Amazon · an example page" },
+    highlight: { targets: ["amazon-label", "amazon-add"], sequence: true, sequenceMs: 1800, pointer: true },
+    prompt: "Tap Add to cart.",
+    narration: (d) => {
+      const p = guestPronouns(d);
+      return guest(d) + " " + p.v("tap") + " an idea, and Amazon opens in a new window, already searching for it within the price limit. This is only an example page, and the real one shows real results. " + p.He + " " + p.v("add") + " a gift to " + p.his + " cart.";
+    },
+    advanceOn: { on: "event", target: "amazon-added" },
+    arrivedVia: (d) => guest(d) + " tapped an idea",
+  },
+  {
+    id: "online-checkout",
+    title: "Checkout (an example page)",
+    when: onSanta,
+    screen: { id: "store", side: "guest", place: "amazon.com/checkout (an example page)", props: { brand: "amazon" } },
+    transition: { kind: "page" },
+    highlight: { targets: ["store-label", "[data-testid=copy-full_name]", "store-fields"], sequence: true, sequenceMs: 1800 },
+    prompt: "Tap each Copy (or Copy all) to fill the address, then Place order.",
+    narration: (d) => {
+      const p = guestPronouns(d);
+      return "At checkout, " + guest(d) + " " + p.v("copy") + " " + recipient(d) + "'s address from " + p.his + " invitation, one line at a time, so the gift goes straight to " + her(d).his + " door. Then " + p.he + " " + p.v("place") + " the order.";
+    },
+    beats: [
+      { after: { on: "event", target: "filled" }, highlight: { targets: ["place-order"], pointer: true }, prompt: "Tap Place order." },
+      { after: { on: "click", target: "place-order" }, prompt: "Ordered." },
+    ],
+    advanceOn: { on: "event", target: "ordered" },
+    arrivedVia: (d) => guest(d) + " added it to the cart",
+  },
+  on(byId("bought"), "online-bought", { when: onSanta }),
+  {
+    id: "online-amazon-track",
+    chapter: "Track the gift",
+    title: "The gift ships",
+    when: onSanta,
+    screen: { id: "amazonExample", side: "guest", place: "amazon.com/your-orders (an example page)", props: { stage: "orders" } },
+    transition: { kind: "person", caption: (d) => "The next day, " + guest(d) + "'s gift ships…" },
+    highlight: { targets: ["amazon-track"], pointer: true },
+    prompt: "Tap Track package.",
+    narration: (d) => {
+      const p = guestPronouns(d);
+      return "The next day, the gift ships. On " + p.his + " orders page, " + guest(d) + " " + p.v("click") + " Track package, then Share tracking, and " + p.v("copy") + " the link.";
+    },
+    beats: [
+      { after: { on: "click", target: "amazon-track" }, highlight: { targets: ["amazon-share"], pointer: true }, prompt: "Tap Share tracking." },
+      { after: { on: "click", target: "amazon-share" }, highlight: { targets: ["amazon-copy"], pointer: true }, prompt: "Tap Copy link." },
+    ],
+    advanceOn: { on: "event", target: "tracking-copied" },
+    arrivedVia: "The gift shipped",
+  },
+  {
+    id: "online-add-tracking",
+    title: "Add the tracking",
+    when: onSanta,
+    screen: { id: "shop", side: "guest", place: "yulersvp.com/invite/…", props: { back: true, track: true } },
+    transition: { kind: "window", title: "YuleRSVP · Your invitation" },
+    highlight: { targets: ["track-paste"], pointer: true },
+    prompt: "Tap Paste.",
+    narration: (d) => {
+      const p = guestPronouns(d);
+      return "Back on " + p.his + " invitation, under the gift, " + p.he + " " + p.v("paste") + " the link into Track the gift, and " + p.v("tap") + " Save tracking.";
+    },
+    beats: [{ after: { on: "click", target: "track-paste" }, highlight: { targets: ["track-save"], pointer: true }, prompt: "Tap Save tracking." }],
+    advanceOn: { on: "event", target: "tracking-saved" },
+    arrivedVia: (d) => guest(d) + " copied the tracking link",
+  },
+  {
+    id: "online-tracking-shown",
+    title: "Only the giver sees it",
+    when: onSanta,
+    screen: { id: "shop", side: "guest", place: "yulersvp.com/invite/…", props: { back: true, track: true } },
+    transition: { kind: "stay" },
+    highlight: { targets: ["[data-testid=gift-tracking-shown]", "[data-testid=gift-tracking-privacy]"], sequence: true, sequenceMs: 2200 },
+    prompt: "Read who sees it. Click Next.",
+    narration: (d) => {
+      const p = guestPronouns(d);
+      return "Now " + guest(d) + " can see where the gift is with one tap. Only " + p.he + " sees it. " + recipient(d) + " never sees tracking or who sent the gift, and " + d.hostName + " sees only how many gifts are on their way.";
+    },
+    advanceOn: { on: "continue", label: "Next" },
+    arrivedVia: (d) => guest(d) + " saved the tracking",
+  },
+  {
+    id: "online-host-gifts",
+    chapter: "Get ready",
+    title: "Gifts on their way",
+    when: onSanta,
+    screen: { id: "onlineHost", place: CARD, props: { stage: "gifts" } },
+    transition: { kind: "person", caption: (d) => "Meanwhile, " + d.hostName + " checks on the gifts…" },
+    highlight: { targets: ["gift-tracking-summary"] },
+    prompt: "See the gift counts. Click Next.",
+    narration: (d) => "On " + d.hostName + "'s card page, the Secret Santa shows how many gifts are bought, and how many are on their way with tracking, so nobody has to ask.",
+    advanceOn: { on: "continue", label: "Next" },
+    arrivedVia: (d) => d.hostName + " opened the card",
+  },
+  {
+    id: "online-cohost-add",
+    title: "Add a co-host",
+    when: isOnline,
+    screen: { id: "onlineHost", place: CARD, props: { stage: "cohost" } },
+    transition: { kind: "stay" },
+    highlight: { targets: ["more-details"], pointer: true },
+    prompt: "Open Invitation details, countdown and settings.",
+    narration: (d) => d.hostName + "'s sister Sam is going to help host. Near the bottom of the card page, " + d.hostName + " opens the settings, types Sam's email address under Co-hosts, and clicks Add and email them.",
+    beats: [
+      { after: { on: "click", target: "more-details" }, highlight: { targets: ["cohost-email"], pointer: true }, prompt: "Tap the email box." },
+      { after: { on: "click", target: "cohost-email" }, highlight: { targets: ["cohost-add"], pointer: true }, prompt: "Click Add and email them." },
+    ],
+    advanceOn: { on: "event", target: "cohost-added" },
+    arrivedVia: (d) => d.hostName + " looked at the gifts",
+  },
+  {
+    id: "online-cohost-email",
+    title: "The co-host's email",
+    when: isOnline,
+    screen: { id: "cohostMail", side: "guest", person: "Sam", place: "mail" },
+    transition: { kind: "person", caption: "Meanwhile, Sam checks her email…" },
+    highlight: { targets: ["cohost-mail-open"], pointer: true },
+    prompt: "Open the email.",
+    narration: (d) => "Meanwhile, Sam gets an email from " + d.hostName + ", asking her to help host. She taps Help host this party.",
+    beats: [{ after: { on: "click", target: "cohost-mail-open" }, highlight: { targets: ["cohost-accept"], pointer: true }, prompt: "Tap Help host this party." }],
+    advanceOn: { on: "click", target: "cohost-accept" },
+    arrivedVia: (d) => d.hostName + " added Sam as a co-host",
+  },
+  {
+    id: "online-cohost-join",
+    title: "Sam joins in two taps",
+    when: isOnline,
+    screen: { id: "cohostJoin", side: "guest", person: "Sam", place: "yulersvp.com/cohost/…" },
+    transition: { kind: "window", title: "YuleRSVP · Help host" },
+    highlight: { targets: ["cohost-email-locked", "cohost-create"], sequence: true, sequenceMs: 1800, pointer: true },
+    prompt: "Click Create my account and open the party.",
+    narration: "A page opens with Sam's email address already filled in. She adds her name and a password, confirms her email with one tap, and lands right on the party page, ready to help.",
+    beats: [
+      { after: { on: "submit", target: "cohost-create" }, highlight: { targets: ["cohost-confirm"], pointer: true }, prompt: "Tap Confirm my email." },
+      { after: { on: "click", target: "cohost-confirm" }, highlight: { targets: ["cohost-welcome"] } },
+    ],
+    advanceOn: { on: "event", target: "cohost-landed" },
+    arrivedVia: "Sam tapped Help host this party",
+  },
+  {
+    id: "online-prep",
+    title: "What to prepare ahead",
+    when: isOnline,
+    screen: { id: "onlineHost", place: CARD, props: { stage: "prep" } },
+    transition: { kind: "person", caption: (d) => "A week before the party, " + d.hostName + " gets ready…" },
+    highlight: { targets: ["online-prep", "share-open"], sequence: true, sequenceMs: 2200, pointer: true },
+    prompt: "Click Add something to share.",
+    narration: (d) => "A week before the party, " + d.hostName + " looks over what to prepare ahead. Here she can share a recipe, see how teams work on the night, and plan the game. She clicks Add something to share.",
+    advanceOn: { on: "click", target: "share-open" },
+    arrivedVia: "Sam is helping host",
+  },
+  on(byId("recipe-site"), "online-recipe-site", { arrivedVia: (d: TourData) => d.hostName + " clicked Add something to share" }),
+  on(RECIPE_STEP, "online-recipe-add", { beats: RECIPE_STEP.beats?.slice(0, 2), advanceOn: { on: "event", target: "recipe-loaded" } }),
+  {
+    id: "online-recipe-preview",
+    title: "Six tidy steps",
+    when: isOnline,
+    screen: RECIPE_STEP.screen,
+    transition: { kind: "stay" },
+    highlight: { targets: ["recipe-why", "recipe-preview", "recipe-share"], sequence: true, sequenceMs: 1700, pointer: true },
+    prompt: "Check it, then Share the recipe.",
+    narration: (d) => "In a moment, the recipe is tidied into six short steps, with one thing in each step and the amounts and timers marked. " + d.hostName + " looks it over, and clicks Share the recipe.",
+    advanceOn: { on: "event", target: "recipe-shared" },
+    arrivedVia: "The recipe loaded",
+  },
+  {
+    id: "online-game-plan",
+    title: "Plan the game",
+    when: isOnline,
+    screen: { id: "onlineHost", place: CARD, props: { stage: "game-plan" } },
+    transition: { kind: "page" },
+    highlight: { targets: ["plan-game-row", "plan-game-open"], sequence: true, sequenceMs: 1800, pointer: true },
+    prompt: "Click Plan the game.",
+    narration: (d) => "Just below is Plan the game. The questions already match a Christmas party. " + d.hostName + " picks how hard they should be, and she can add a few questions of her own.",
+    beats: [{ after: { on: "click", target: "plan-game-open" }, highlight: { targets: ["plan-level", "plan-game-save"], sequence: true, sequenceMs: 1600, pointer: true }, prompt: "Click Save the game plan." }],
+    advanceOn: { on: "event", target: "game-planned" },
+    arrivedVia: (d) => d.hostName + " shared the recipe",
+  },
+  {
+    id: "online-joining",
+    title: "Who's joining",
+    when: isOnline,
+    screen: { id: "onlineHost", place: CARD, props: { stage: "joining" } },
+    transition: { kind: "stay" },
+    highlight: { targets: ["guest-list"] },
+    prompt: "See who's joining. Click Next.",
+    narration: "Below the prep is who's joining. Replies come in here, and you can search the list or tap a number to see just those guests.",
+    advanceOn: { on: "continue", label: "Next" },
+    arrivedVia: (d) => d.hostName + " saved the game plan",
+  },
+  {
+    id: "online-reminder",
+    chapter: "Party night",
+    title: "The party-day email",
+    when: isOnline,
+    screen: { id: "partyMail", side: "guest", place: "mail" },
+    transition: { kind: "person", caption: (d) => "On the morning of the party, " + guest(d) + " checks " + their(d) + " email…" },
+    highlight: { targets: ["party-mail-open"], pointer: true },
+    prompt: "Open the email.",
+    narration: "On the morning of the party, every guest gets a reminder email. It shows the start time, when the room opens, and one button to join.",
+    beats: [{ after: { on: "click", target: "party-mail-open" }, highlight: { targets: ["email-join"], pointer: true }, prompt: "Tap Join the room." }],
+    advanceOn: { on: "click", target: "email-join" },
+    arrivedVia: "It's the day of the party",
+  },
+  {
+    id: "online-guest",
+    title: "A guest gets ready",
+    when: isOnline,
+    screen: { id: "partyDay", side: "guest", place: "yulersvp.com/invite/…", props: { online: true } },
+    transition: { kind: "window", title: "YuleRSVP · Your invitation" },
+    narration: "On the night, one of your guests opens the invitation. It shows the start time and a glowing button to join, and there is a simple step to test the camera and sound before the party starts.",
+    highlight: { targets: ["join-party"], pointer: true },
+    prompt: "Click Join the party.",
+    advanceOn: { on: "click", target: "join-party" },
+    arrivedVia: (d) => guest(d) + " tapped Join the room",
+  },
+  on(byId("lobby"), "online-lobby"),
+  on(byId("room-arrive"), "online-arrive"),
+  on(byId("cook-joe"), "online-cook", { transition: { kind: "stay" } }),
+  {
+    id: "online-teams",
+    chapter: "Teams",
+    title: "Make teams",
+    when: isOnline,
+    screen: { id: "gameRoom", place: CARD + "/live", props: { stage: "teams" } },
+    transition: { kind: "person", caption: (d) => "Later, " + d.hostName + " splits everyone into teams…" },
+    highlight: { targets: ["teams-open"], pointer: true },
+    prompt: "Tap Teams.",
+    narration: (d) => "Later, " + d.hostName + " splits everyone into teams for decorating the gingerbread. She taps Teams, then Make teams evenly, and sends each team to its own video space. Guests never have to choose.",
+    beats: [
+      { after: { on: "click", target: "teams-open" }, highlight: { targets: ["[data-testid=teams-make]"], pointer: true }, prompt: "Tap Make teams evenly." },
+      { after: { on: "click", target: "teams-make" }, highlight: { targets: ["[data-testid=teams-grid]", "[data-testid=teams-apart]"], sequence: true, sequenceMs: 1600, pointer: true }, prompt: "Tap Send each team to its own video space." },
+    ],
+    advanceOn: { on: "event", target: "teams-sent" },
+    arrivedVia: "Everyone baked together",
+  },
+  {
+    id: "online-team-joe",
+    title: "A team's own space",
+    // Grandma Rose calls in by phone, so she stays in the main room and has no team space to show.
+    when: (d) => isOnline(d) && featuredGuest(d)?.id !== "rose",
+    screen: { id: "gameRoom", side: "guest", place: "yulersvp.com/invite/…/live", props: { stage: "team-joe" } },
+    transition: { kind: "person", caption: (d: TourData) => "Meanwhile, in " + guest(d) + "'s team…" },
+    highlight: { targets: ["team-space"] },
+    narration: (d) => {
+      const p = guestPronouns(d);
+      return guest(d) + " lands in " + p.his + " team's own video space with just " + p.his + " teammates, and nobody else can hear them. " + p.His + " screen says the host will bring everyone back together.";
+    },
+    advanceOn: { on: "auto", afterMs: 700 },
+    arrivedVia: (d) => d.hostName + " sent the teams off",
+  },
+  {
+    id: "online-team-back",
+    title: "Everyone back together",
+    when: isOnline,
+    screen: { id: "gameRoom", place: CARD + "/live", props: { stage: "team-back" } },
+    transition: { kind: "person", caption: (d) => "Twenty minutes later, in " + d.hostName + "'s team…" },
+    highlight: { targets: ["[data-testid=team-together]"], pointer: true },
+    prompt: "Tap Bring everyone back together.",
+    narration: (d) => "When the time is up, " + d.hostName + " taps Bring everyone back together, and the whole party is in one room again.",
+    narrateOn: { on: "click", target: "team-together" },
+    advanceOn: { on: "event", target: "teams-together" },
+    waitForVoice: true,
+    arrivedVia: "The teams finished decorating",
+  },
+  on(gameStep("game-start"), "online-game-start", { chapter: "Yule Know It", transition: { kind: "stay" }, arrivedVia: "Everyone is back together" }),
+  {
+    id: "online-game-teams",
+    title: "The same teams",
+    when: isOnline,
+    screen: { id: "gameRoom", place: CARD + "/live", props: { stage: "sheet-teams" } },
+    transition: { kind: "stay" },
+    highlight: { targets: ["[data-testid=game-options]"], pointer: true },
+    prompt: "Tap Change the questions or make teams.",
+    beats: [{ after: { on: "click", target: "game-options" }, highlight: { targets: ["[data-testid=game-team-picker]"] } }],
+    narration: (d) => "Yule Know It uses the same teams, so nobody has to choose again. " + d.hostName + " can still move someone if she likes.",
+    narrateOn: { on: "click", target: "game-options" },
+    advanceOn: { on: "auto", afterMs: 700 },
+  },
+  on(gameStep("game-go"), "online-game-go"),
+  on(gameStep("game-joe"), "online-game-joe"),
+  on(gameStep("game-reveal"), "online-game-reveal"),
+  on(gameStep("game-standings"), "online-game-standings"),
+  on(gameStep("game-finale"), "online-game-finale"),
+  on(gameStep("game-back"), "online-game-back"),
+  {
+    ...byId("moment"),
+    id: "online-gifts",
+    chapter: "Gift opening",
+    when: onSanta,
+    screen: { id: "room", place: CARD + "/live", props: { mode: "moment", host: true } },
+    transition: { kind: "person", caption: "After the game, the gift exchange begins…" },
+    arrivedVia: "The game is over",
+  },
+  on(byId("finish"), "online-finish"),
+];
+
+STEPS.push(...ONLINE_STORY);
+
 const GRAB_INVITE = { id: "grabBag", side: "guest" as const, place: "yulersvp.com/invite/…" };
 const GRAB_STEPS: TourStep[] = [
   {
@@ -1763,7 +2041,7 @@ const PARTS: TourPart[] = [
   {
     id: "play-a-game",
     title: "Play a game at your party",
-    kind: "Ten people are on the video call",
+    kind: "Six people are on the video call",
     intro: (d) => d.hostName + " is hosting the family's online Christmas party.",
     introSide: "host",
     steps: GAME_STEPS,
@@ -1794,7 +2072,7 @@ const PARTS: TourPart[] = [
     title: "Host an online cooking party",
     kind: "An online-only party: one start time, no moments to pick",
     intro: (d) => d.hostName + " is hosting an online cookie night for friends in three cities.",
-    steps: leadFromDash(STEPS.slice(STEPS.findIndex((x) => x.id === "online-created"), STEPS.findIndex((x) => x.id === "online-cook") + 1)),
+    steps: leadFromDash(["online-prep", "online-recipe-site", "online-recipe-add", "online-recipe-preview", "online-reminder", "online-guest", "online-lobby", "online-arrive", "online-cook"].map(byId)),
     data: (b) => ({
       ...joeReplied(b),
       partyKind: "online",
@@ -1811,17 +2089,48 @@ const PARTS: TourPart[] = [
     kind: "An Online Party, everyone together on screen",
     intro: (d) => d.hostName + " has just made an Online Party.",
     introSide: "host",
-    steps: leadFromDash(STEPS.slice(STEPS.findIndex((x) => x.id === "online-created"), STEPS.findIndex((x) => x.id === "online-joining") + 1)),
+    steps: leadFromDash([byId("online-created"), { ...byId("online-prep"), transition: { kind: "stay" } }, ...["online-recipe-site", "online-recipe-add", "online-recipe-preview", "online-game-plan", "online-joining"].map(byId)]),
     data: (b) => ({ ...allIn(b), partyKind: "online", inPerson: false, address: "", title: "Online cookie night" }),
   },
   {
     id: "online-gift-ideas",
-    title: "Shop with the gift view",
+    title: "Shop on Amazon for your person",
     kind: "An Online Party gift exchange",
     intro: (d) => guest(d) + " has just learned who to shop for.",
     introSide: "guest",
-    steps: [byId("online-reveal"), byId("online-shop")],
+    steps: ["online-reveal", "online-shop", "online-amazon", "online-checkout", "online-bought"].map(byId),
     data: (b) => ({ ...joeReplied(b), partyKind: "online", inPerson: false, address: "", title: "Online cookie night", giftJoined: true }),
+  },
+  /* v6.24 short demos for the new Online Party scenes. */
+  {
+    id: "online-invite",
+    title: "Invite guests to an Online Party",
+    kind: "An Online Party, everyone together on screen",
+    intro: (d) => d.hostName + " has just made an Online Party and wants to tell the family.",
+    introSide: "host",
+    steps: leadFromDash(["online-created", "online-host-chat", "online-friend-chat", "online-share-confirm", "online-envelope", "online-reply", "online-texts"].map(byId)),
+    data: (b) => ({ ...allIn(b), path: "link", partyKind: "online" as const, inPerson: false, virtual: true, address: "", title: "Online cookie night" }),
+    note: "Copy invite link, paste it in the family group text, Uncle Joe taps it, confirms his email, opens the envelope and replies I'll join online.",
+  },
+  {
+    id: "track-a-gift",
+    title: "Track a gift you sent",
+    kind: "An Online Party gift exchange",
+    intro: (d) => guest(d) + " bought a gift for " + recipient(d) + " on Amazon.",
+    introSide: "guest",
+    steps: ["online-amazon-track", "online-add-tracking", "online-tracking-shown", "online-host-gifts"].map(byId),
+    data: (b) => ({ ...joeReplied(b), partyKind: "online" as const, inPerson: false, virtual: true, address: "", title: "Online cookie night", giftJoined: true, addressConfirmed: true, bought: true, pickedIdea: "book-light" }),
+    note: "The giver copies Amazon's Share tracking link and saves it on their own invitation. Only the giver sees it. The person getting the gift sees nothing, and the host sees only counts.",
+  },
+  {
+    id: "add-a-co-host",
+    title: "Add a co-host",
+    kind: "An Online Party, everyone together on screen",
+    intro: (d) => d.hostName + " would like some help hosting.",
+    introSide: "host",
+    steps: leadFromDash(["online-cohost-add", "online-cohost-email", "online-cohost-join"].map(byId)),
+    data: (b) => ({ ...joeReplied(b), partyKind: "online" as const, inPerson: false, virtual: true, address: "", title: "Online cookie night" }),
+    note: "The co-host gets an email with one button. The page that opens has their email filled in and locked. New to YuleRSVP, they add a name and a password, confirm their email and land on the party.",
   },
   {
     id: "easter-bunny",

@@ -123,6 +123,9 @@ export function HighlightLayer({
   const [seqIndex, setSeqIndex] = useState(0);
   const [boxes, setBoxes] = useState<Box[]>([]);
   const scrolledFor = useRef<string | null>(null);
+  // v6.24: the ring shows once its target is in the clear band (after the gentle scroll), so it never
+  // appears off screen or under the caption, even for a moment (after Back, or when a beat moves it).
+  const [readyKey, setReadyKey] = useState<string | null>(null);
   const bandRef = useRef(band);
   useEffect(() => {
     bandRef.current = band;
@@ -180,8 +183,20 @@ export function HighlightLayer({
   useEffect(() => {
     if (paused || active.length === 0) return;
     const key = `${focusKey}:${activeKey}`;
-    if (scrolledFor.current === key) return;
+    if (scrolledFor.current === key) {
+      // Already brought into view (the effect ran again, e.g. after a pause): just show the ring.
+      const t = window.setTimeout(() => setReadyKey(key), 0);
+      return () => window.clearTimeout(t);
+    }
     let tries = 0;
+    const later: number[] = [];
+    let userMoved = false;
+    const moved = () => {
+      userMoved = true;
+    };
+    window.addEventListener("wheel", moved, { passive: true });
+    window.addEventListener("touchmove", moved, { passive: true });
+    window.addEventListener("keydown", moved);
     const id = window.setInterval(() => {
       tries += 1;
       const hits = (sequence ? active : all)
@@ -193,10 +208,57 @@ export function HighlightLayer({
       }
       window.clearInterval(id);
       scrolledFor.current = key;
-      if (hits.every((h) => h.dx === 0 && inFixed(h.el))) return;
-      const rects = hits.map((h) => {
+      if (hits.every((h) => h.dx === 0 && inFixed(h.el))) {
+        setReadyKey(key);
+        return;
+      }
+      // v6.24: bring it into view now, and check again twice as the screen settles (a screen that is
+      // still drawing, or that scrolls itself, can push the target back out of sight, as after Back).
+      // Never if the visitor has scrolled in the meantime.
+      const moving = bring(hits);
+      if (!moving) setReadyKey(key);
+      else later.push(window.setTimeout(() => setReadyKey(key), window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 60 : 520));
+      // Keep it in view while the screen settles (an envelope opening, a section growing), for up to
+      // 6 s, unless the visitor scrolls.
+      let checks = 0;
+      const guard = window.setInterval(() => {
+        checks += 1;
+        if (userMoved || checks > 15) {
+          window.clearInterval(guard);
+          return;
+        }
+        const again = (sequence ? active : all).map(find).filter((h): h is NonNullable<ReturnType<typeof find>> => h !== null);
+        if (again.length) bring(again);
+      }, 400);
+      later.push(guard);
+    }, 120);
+    function bring(hits: NonNullable<ReturnType<typeof find>>[]): boolean {
+      // v6.24: a target inside its own scrolling panel (a side sheet, the game card) is scrolled into
+      // that panel's view first, gently, so the spotlight never points at something out of sight.
+      const bandNow = bandRef.current;
+      const panelShift = hits.map((h) => {
+        let c: HTMLElement | null = h.el.parentElement;
+        while (c && c !== document.body) {
+          const st = getComputedStyle(c);
+          if (/(auto|scroll)/.test(st.overflowY) && c.scrollHeight > c.clientHeight + 2) break;
+          c = c.parentElement;
+        }
+        if (!c || c === document.body) return 0;
+        const cr = c.getBoundingClientRect();
         const r = h.el.getBoundingClientRect();
-        return { top: r.top + h.dy, bottom: r.bottom + h.dy };
+        const lo = Math.max(cr.top, bandNow.top) + 12;
+        const hi = Math.min(cr.bottom, window.innerHeight - bandNow.bottom) - 12;
+        let d = 0;
+        if (r.bottom > hi) d = Math.min(r.bottom - hi, r.top - lo);
+        else if (r.top < lo) d = r.top - lo;
+        const max = c.scrollHeight - c.clientHeight - c.scrollTop;
+        d = Math.max(-c.scrollTop, Math.min(max, d));
+        if (Math.abs(d) > 1) c.scrollBy({ top: d, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+        return d;
+      });
+      const rects = hits.map((h, i) => {
+        const r = h.el.getBoundingClientRect();
+        return { top: r.top + h.dy - panelShift[i], bottom: r.bottom + h.dy - panelShift[i] };
       });
       const top = Math.min(...rects.map((r) => r.top));
       const bottom = Math.max(...rects.map((r) => r.bottom));
@@ -206,7 +268,7 @@ export function HighlightLayer({
       const stickyBottom = sticky ? sticky.getBoundingClientRect().bottom : 0;
       const clearTop = Math.max(b.top, stickyBottom) + 16;
       const clearBottom = window.innerHeight - b.bottom - 16;
-      if (top >= clearTop && bottom <= clearBottom) return;
+      if (top >= clearTop && bottom <= clearBottom) return panelShift.some((d) => Math.abs(d) > 1);
       const room = clearBottom - clearTop;
       const height = bottom - top;
       // Center it in the clear band; if it's taller than the band, line up its top.
@@ -219,13 +281,22 @@ export function HighlightLayer({
         top: Math.max(0, window.scrollY + shift),
         behavior: reduce ? "auto" : "smooth",
       });
-    }, 120);
-    return () => window.clearInterval(id);
+      return true;
+    }
+    return () => {
+      window.clearInterval(id);
+      later.forEach((t) => { window.clearTimeout(t); window.clearInterval(t); });
+      window.removeEventListener("wheel", moved);
+      window.removeEventListener("touchmove", moved);
+      window.removeEventListener("keydown", moved);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusKey, activeKey, paused]);
 
+  const focusNow = focusKey + ":" + activeKey;
   if (
     typeof document === "undefined" ||
+    readyKey !== focusNow ||
     paused ||
     active.length === 0 ||
     boxes.length === 0

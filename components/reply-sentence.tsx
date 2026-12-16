@@ -5,6 +5,7 @@ import type { GuestShow } from "@/lib/guest-filter";
  * v6.21: one sentence instead of the big Replies dashboard:
  * "5 coming in person, 2 joining online, 3 can't make it, 18 haven't answered".
  * Each part is a link that shows just those guests in the guest list.
+ * v6.24: the link scrolls down to the list (it used to stay put, so nothing visible changed).
  */
 export type ReplyPart = { show: GuestShow; count: number; words: string };
 
@@ -25,7 +26,6 @@ export function ReplySentence({ parts, total, replied, basePath }: { parts: Repl
             {i > 0 && <span className="text-muted">{i === shown.length - 1 ? (shown.length > 2 ? ", and " : " and ") : ", "}</span>}
             <Link
               href={basePath + "?show=" + p.show + "#guests"}
-              scroll={false}
               data-testid={"reply-part-" + p.show}
               className="rounded-md underline decoration-gold decoration-2 underline-offset-4 hover:text-berry"
             >

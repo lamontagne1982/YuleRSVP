@@ -127,7 +127,10 @@ async function PublicInviteView({ params }: { params: Promise<{ token: string }>
   const v611Res = await supabase.rpc("get_invite_v611", { p_token: token });
   // v6.21: who's bringing what, and the optional animated background (null before migration 018).
   const bringRes = await supabase.rpc("bring_list_for_guest", { p_token: token });
-  const bring = bringRes.error ? null : ((bringRes.data ?? null) as { enabled: boolean; items: { id: string; label: string; mine: boolean; name: string | null }[] } | null);
+  const bring = bringRes.error ? null : ((bringRes.data ?? null) as { enabled: boolean; items: { id: string; label: string; mine: boolean; name: string | null; by_host?: boolean }[] } | null);
+  // v6.24 (021): how the note for guests is shown ('plain' before 021).
+  const formatRes = await supabase.rpc("invite_message_format", { p_token: token });
+  const messageFormat = !formatRes.error && formatRes.data === "basic" ? ("basic" as const) : ("plain" as const);
   const lookRes = await supabase.rpc("card_look_for_guest", { p_token: token });
   const look = lookRes.error ? null : ((lookRes.data ?? null) as { animated_background?: string | null; party_kind?: string | null } | null);
   // v6.22 (019): gifts for the guest of honor. Before 019 the setting reads as null (the kind's default).
@@ -137,7 +140,7 @@ async function PublicInviteView({ params }: { params: Promise<{ token: string }>
     ? { firstName: honoreeFirstName(invite.honoree_name), tag: siteAmazonTag() }
     : null;
   const v611 = v611Res.error ? null : ((v611Res.data ?? null) as { reply_by: string | null; replies_closed: boolean; is_host: boolean } | null);
-  const card = <InviteCard invite={invite} token={token} shared={shared?.ok ? shared.items : []} giftV2={giftV2} shop={shop} extras={extras} dialin={dialin} replyBy={v611?.reply_by ?? null} repliesClosed={v611?.replies_closed ?? false} isHost={v611?.is_host ?? false} bring={bring} partyKind={look?.party_kind === "online" ? "online" : "gathering"} honoreeGifts={honoreeGifts} />;
+  const card = <InviteCard invite={invite} token={token} shared={shared?.ok ? shared.items : []} giftV2={giftV2} shop={shop} extras={extras} dialin={dialin} replyBy={v611?.reply_by ?? null} repliesClosed={v611?.replies_closed ?? false} isHost={v611?.is_host ?? false} bring={bring} partyKind={look?.party_kind === "online" ? "online" : "gathering"} honoreeGifts={honoreeGifts} messageFormat={messageFormat} />;
   const effect = isEffect(invite.effect) ? invite.effect : "none";
   const intensity = isIntensity(invite.effect_intensity) ? invite.effect_intensity : "medium";
 

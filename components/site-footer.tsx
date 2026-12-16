@@ -6,11 +6,11 @@ export function SiteFooter() {
     <footer className="bg-pine-950 text-cream/70">
       <div className="mx-auto grid max-w-6xl gap-8 px-4 py-12 sm:px-6 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
         <div>
-          <Link href="/" aria-label="YuleRSVP home" className="inline-block">
+          <Link href="/" aria-label="YuleRSVP home" className="inline-flex min-h-11 items-center sm:min-h-0">
             <Logo tone="light" size="md" />
           </Link>
           <p className="mt-4 max-w-xs text-sm leading-relaxed">
-            Holiday invitations with private RSVP links, a little magic, and
+            Holiday invitations with private reply links, a little magic, and
             every reply in one place.
           </p>
         </div>
@@ -20,17 +20,17 @@ export function SiteFooter() {
           </p>
           <ul className="mt-3 space-y-2 text-sm">
             <li>
-              <a href="#how" className="hover:text-cream">
+              <a href="#how" className="inline-flex min-h-11 items-center hover:text-cream sm:min-h-0">
                 How it works
               </a>
             </li>
             <li>
-              <a href="#features" className="hover:text-cream">
+              <a href="#features" className="inline-flex min-h-11 items-center hover:text-cream sm:min-h-0">
                 Features
               </a>
             </li>
             <li>
-              <a href="#faq" className="hover:text-cream">
+              <a href="#faq" className="inline-flex min-h-11 items-center hover:text-cream sm:min-h-0">
                 FAQ
               </a>
             </li>
@@ -42,17 +42,17 @@ export function SiteFooter() {
           </p>
           <ul className="mt-3 space-y-2 text-sm">
             <li>
-              <Link href="/login?mode=signup" className="hover:text-cream">
+              <Link href="/login?mode=signup" className="inline-flex min-h-11 items-center hover:text-cream sm:min-h-0">
                 Create an account
               </Link>
             </li>
             <li>
-              <Link href="/login" className="hover:text-cream">
+              <Link href="/login" className="inline-flex min-h-11 items-center hover:text-cream sm:min-h-0">
                 Sign in
               </Link>
             </li>
             <li>
-              <Link href="/dashboard" className="hover:text-cream">
+              <Link href="/dashboard" className="inline-flex min-h-11 items-center hover:text-cream sm:min-h-0">
                 Dashboard
               </Link>
             </li>
@@ -61,9 +61,9 @@ export function SiteFooter() {
         <div>
           <p className="text-xs font-semibold tracking-[0.2em] text-gold-300 uppercase">Legal</p>
           <ul className="mt-3 space-y-2 text-sm">
-            <li><Link href="/privacy" className="hover:text-cream">Privacy</Link></li>
-            <li><Link href="/terms" className="hover:text-cream">Terms</Link></li>
-            <li><Link href="/sms-terms" className="hover:text-cream">SMS terms</Link></li>
+            <li><Link href="/privacy" className="inline-flex min-h-11 items-center hover:text-cream sm:min-h-0">Privacy</Link></li>
+            <li><Link href="/terms" className="inline-flex min-h-11 items-center hover:text-cream sm:min-h-0">Terms</Link></li>
+            <li><Link href="/sms-terms" className="inline-flex min-h-11 items-center hover:text-cream sm:min-h-0">Text message terms</Link></li>
           </ul>
         </div>
       </div>

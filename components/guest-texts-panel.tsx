@@ -30,8 +30,8 @@ export type GuestTextRow = {
 };
 
 export const TEXT_STATUS_LABEL: Record<TextStatus, string> = {
-  not_opted_in: "Not opted in",
-  opted_in: "Opted in",
+  not_opted_in: "Doesn't get texts",
+  opted_in: "Gets texts",
   unsubscribed: "Unsubscribed",
   erased: "Erased their details",
 };
@@ -159,8 +159,8 @@ export function GuestTextsPanel({
           </p>
         </div>
         <p className="flex flex-wrap gap-1.5 text-xs" aria-label="Text status summary">
-          <span className={`invite-chip py-0.5 ${TEXT_STATUS_TONE.opted_in}`}>{counts.opted_in ?? 0} opted in</span>
-          <span className={`invite-chip py-0.5 ${TEXT_STATUS_TONE.not_opted_in}`}>{counts.not_opted_in ?? 0} not opted in</span>
+          <span className={`invite-chip py-0.5 ${TEXT_STATUS_TONE.opted_in}`}>{counts.opted_in ?? 0} get texts</span>
+          <span className={`invite-chip py-0.5 ${TEXT_STATUS_TONE.not_opted_in}`}>{counts.not_opted_in ?? 0} don&apos;t get texts</span>
           <span className={`invite-chip py-0.5 ${TEXT_STATUS_TONE.unsubscribed}`}>{counts.unsubscribed ?? 0} unsubscribed</span>
         </p>
       </div>
@@ -168,7 +168,7 @@ export function GuestTextsPanel({
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         <div className="rounded-2xl border border-line/60 bg-white/70 p-4 text-sm">
           <p className="flex items-center gap-2 font-semibold text-pine">
-            <Icon name="mail" className="h-4 w-4 text-berry" /> Not opted in? Email the invitation.
+            <Icon name="mail" className="h-4 w-4 text-berry" /> Doesn&apos;t get texts? Email the invitation.
           </p>
           <p className="mt-1 text-muted">
             Use <strong className="font-semibold text-pine">Send invite</strong> in the guest list. Their invitation page has a “Get texts about parties” checkbox they can tick if they want texts.
@@ -176,7 +176,7 @@ export function GuestTextsPanel({
         </div>
         <div className="rounded-2xl border border-pine/30 bg-pine/5 p-4 text-sm">
           <p className="flex items-center gap-2 font-semibold text-pine">
-            <Icon name="message" className="h-4 w-4 text-berry" /> Opted in? Text them directly.
+            <Icon name="message" className="h-4 w-4 text-berry" /> Gets texts? Text them directly.
           </p>
           <p className="mt-1 text-muted">
             No email needed: text the invitation link instead, then a party-day reminder{secretSanta ? " and their Secret Santa notice" : ""}. Only you can choose to send these.
@@ -227,9 +227,9 @@ export function GuestTextsPanel({
             onClick={() => send("all", notYetTexted.map((r) => ({ invitationId: r.invitationId, kind: "invitation" as const })))}
           >
             <Icon name="send" className="h-3.5 w-3.5" />
-            {pendingKey === "all" ? "Sending…" : `Text the invitation to ${notYetTexted.length} opted-in guests`}
+            {pendingKey === "all" ? "Sending…" : `Text the invitation to ${notYetTexted.length} guests who get texts`}
           </button>
-          <span className="text-xs text-muted">Only guests who opted in and haven&apos;t been texted for this party.</span>
+          <span className="text-xs text-muted">Only guests who get texts and haven&apos;t been texted for this party.</span>
         </div>
       )}
 
@@ -240,12 +240,12 @@ export function GuestTextsPanel({
             className="btn btn-sm btn-pine h-auto whitespace-normal text-left"
             disabled={blocked || pendingKey !== null}
             onClick={() => {
-              if (!window.confirm("Text “The party is today at " + partyTime + "” to " + notReminded.length + (notReminded.length === 1 ? " guest" : " guests") + " who opted in?")) return;
+              if (!window.confirm("Text “The party is today at " + partyTime + "” to " + notReminded.length + (notReminded.length === 1 ? " guest" : " guests") + " who get texts?")) return;
               send("remind-all", notReminded.map((r) => ({ invitationId: r.invitationId, kind: "reminder" as const })));
             }}
           >
             <Icon name="clock" className="h-3.5 w-3.5" />
-            {pendingKey === "remind-all" ? "Sending…" : `Text the party-day reminder to the ${notReminded.length} who opted in`}
+            {pendingKey === "remind-all" ? "Sending…" : `Text the party-day reminder to the ${notReminded.length} who get texts`}
           </button>
           <span className="text-xs text-muted">Says “The party is today at {partyTime}” with their link. Once per guest.</span>
         </div>

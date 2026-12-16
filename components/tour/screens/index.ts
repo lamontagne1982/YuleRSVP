@@ -16,7 +16,8 @@ import { HonoreeInviteScreen } from "@/components/tour/screens/v622";
 import { GameRoomScreen } from "@/components/tour/screens/v623";
 import type { ScreenProps } from "@/components/tour/screens/screen-props";
 import { FindInviteScreen, GuestContactsScreen, InvitedPartiesScreen } from "@/components/tour/screens/v620";
-import { JoinWaysScreen, PartyMailScreen, PartyTextScreen, PhoneDialScreen, RecipeSiteScreen } from "@/components/tour/screens/v613";
+import { JoinWaysScreen, PartyTextScreen, PhoneDialScreen, RecipeSiteScreen } from "@/components/tour/screens/v613";
+import { AmazonExampleScreen, CohostJoinScreen, CohostMailScreen, PartyMailScreen } from "@/components/tour/screens/v624";
 import { HostCheckScreen, JoeGiftScreen, LobbyScreen, OwnInviteScreen, PartyDayScreen, RecipeAddScreen, RoomScreen, ShopScreen, StoreScreen } from "@/components/tour/screens/v611";
 
 /**
@@ -62,6 +63,9 @@ export const SCREENS: Record<string, ComponentType<ScreenProps>> = {
   giftIdeas: GiftIdeasScreen,
   honoreeInvite: HonoreeInviteScreen,
   gameRoom: GameRoomScreen,
+  cohostMail: CohostMailScreen,
+  cohostJoin: CohostJoinScreen,
+  amazonExample: AmazonExampleScreen,
 };
 
 /**
@@ -101,6 +105,9 @@ export const SCREEN_BG: Record<string, string> = {
   amazonResults: "bg-[#eceae6]",
   honoreeInvite: "bg-[#13294b]",
   gameRoom: "bg-pine-950",
+  cohostMail: "bg-[#f4f1ea]",
+  cohostJoin: "bg-cream",
+  amazonExample: "bg-[#eaeded]",
   giftGroups: "bg-cream-50",
   dropInInvite: "bg-pine-950",
   findInvite: "bg-cream",

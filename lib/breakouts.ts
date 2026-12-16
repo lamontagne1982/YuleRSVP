@@ -10,7 +10,7 @@ export type BreakoutRoom = {
 };
 
 /** What guests and the room see (no guest lists). */
-export type BreakoutPublic = { id: string; name: string; emoji: string | null; grownUp: boolean; count?: number | null };
+export type BreakoutPublic = { id: string; name: string; emoji: string | null; grownUp: boolean; count?: number | null; team?: number };
 
 export const BREAKOUT_MAX = 12;
 

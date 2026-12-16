@@ -121,7 +121,7 @@ export function DemoInviteCard({ invite }: { invite: PublicInvite }) {
                   </dt>
                   <dd className="mt-0.5 font-medium">
                     {invite.in_person
-                      ? "You can switch to the virtual gathering any time, even on the day."
+                      ? "You can switch to dropping in by video any time, even on the day."
                       : "Online. A private video room just for this gathering; no app or account needed."}
                   </dd>
                   {invite.virtual_opens_minutes !== 0 && (

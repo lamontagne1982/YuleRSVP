@@ -41,7 +41,7 @@ export function GuestFilter({
   order.push("all");
   return (
     <nav aria-label="Show guests" data-testid="guest-filter" data-active={active} className="mt-3">
-      <ul className="flex flex-wrap gap-2 max-sm:gap-1.5">
+      <ul className="flex flex-wrap gap-2 max-sm:-mx-4 max-sm:flex-nowrap max-sm:gap-1.5 max-sm:overflow-x-auto max-sm:px-4 max-sm:pb-1 max-sm:[&>li]:shrink-0" data-testid="guest-filter-row">
         {order.map((key) => {
           const on = key === active;
           const n = counts[key];

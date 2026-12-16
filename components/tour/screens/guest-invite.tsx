@@ -16,7 +16,7 @@ import { JOIN_SENTENCE } from "@/lib/joining";
 import { categoryOf } from "@/lib/occasions";
 import { timeZoneCity } from "@/lib/party-time";
 import { browserZone, featuredGuest } from "@/lib/tour/helpers";
-import type { TourReply } from "@/lib/tour/types";
+import type { TourData, TourReply } from "@/lib/tour/types";
 
 type Pick = Exclude<TourReply, "pending">;
 type Choice = {
@@ -58,6 +58,12 @@ const OPEN_MS = 2650;
  * around a copy of the invitation card (invite-card.tsx) and its reply form, on the same
  * backdrop as app/invite/[token]/page.tsx. Nothing is sent.
  */
+function replyMessage(pick: Pick, partyKind: TourData["partyKind"]): string {
+  return pick === "virtual"
+    ? (partyKind !== "online" ? "Wonderful! You can drop in by video or phone. Come back to this page when the room opens." : "Wonderful! You're joining online. Come back to this page when the room opens.")
+    : "Thank you! Your reply was sent to your host. You can change it any time with this same link.";
+}
+
 export function GuestInviteScreen({ data, update, act, props }: ScreenProps) {
   const santa = props.as === "santa";
   const guest = featuredGuest(data);
@@ -69,20 +75,25 @@ export function GuestInviteScreen({ data, update, act, props }: ScreenProps) {
     data.virtual && (data.partyKind !== "online" && data.inPerson ? { ...VIRTUAL, label: "Drop in by video or phone", hint: "Say hi for a few minutes, from wherever you are" } : VIRTUAL),
     DECLINED,
   ].filter(Boolean) as Choice[];
-  const [opened, setOpened] = useState(santa);
+  // v6.24: Back can bring this screen back on a step after the envelope was opened (or after the
+  // reply was sent). It then starts the way it looked on that step instead of a closed envelope.
+  const already = !santa && data.reply !== "pending";
+  const [opened, setOpened] = useState(santa || already || props.opened === true);
   const [pick, setPick] = useState<Pick | null>(
-    santa && data.reply !== "pending" ? data.reply : null,
+    (santa || already) && data.reply !== "pending" ? data.reply : null,
   );
   const [toast, setToast] = useState<{ m: string; n: number } | null>(null);
   // The gift box shows once the reply step is done, so its button belongs to the next step.
-  const [showGift, setShowGift] = useState(santa);
+  const [showGift, setShowGift] = useState(santa || already);
   const say = (m: string) => setToast((t) => ({ m, n: (t?.n ?? 0) + 1 }));
   const [note, setNote] = useState(data.replyNote);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(
     santa
       ? "Thank you! Your reply was sent to your host. You can change it any time with this same link."
-      : null,
+      : already
+        ? replyMessage(data.reply as Pick, data.partyKind)
+        : null,
   );
   const timers = useRef<number[]>([]);
   useEffect(
@@ -138,11 +149,7 @@ export function GuestInviteScreen({ data, update, act, props }: ScreenProps) {
       return;
     }
     setError(null);
-    setMessage(
-      pick === "virtual"
-        ? (data.partyKind !== "online" ? "Wonderful! You can drop in by video or phone. Come back to this page when the room opens." : "Wonderful! You're joining online. Come back to this page when the room opens.")
-        : "Thank you! Your reply was sent to your host. You can change it any time with this same link.",
-    );
+    setMessage(replyMessage(pick, data.partyKind));
     update({ reply: pick, replyNote: note });
     act({ on: "submit", target: "rsvp" });
     // A moment to read the thank-you before we go back to the organizer.
@@ -453,6 +460,7 @@ export function GuestInviteScreen({ data, update, act, props }: ScreenProps) {
               hostName={data.hostName}
               category="christmas"
               effect="none"
+              startOpen={opened}
             >
               {card}
             </EnvelopeReveal>

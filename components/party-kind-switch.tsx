@@ -47,7 +47,7 @@ export function PartyKindSwitch({ cardId, kind }: { cardId: string; kind: "gathe
       <p className="mt-2 text-xs text-muted">
         {k === "gathering"
           ? "A Gathering is an in-person party. Family who can't be there can drop in by video or phone."
-          : "An Online Party is everyone together on screen, with breakout rooms and shared recipes."}
+          : "An Online Party is everyone together on screen, with team activities and shared recipes."}
       </p>
     </div>
   );

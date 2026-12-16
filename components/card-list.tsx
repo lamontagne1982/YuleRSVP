@@ -3,7 +3,7 @@ import { CardArt } from "@/components/card-art";
 import { Icon } from "@/components/icons";
 import { RsvpBar } from "@/components/rsvp-bar";
 import { WhenText } from "@/components/when-text";
-import { DESIGN_LABELS, tallies, type CardListRow } from "@/lib/rsvp";
+import { tallies, type CardListRow } from "@/lib/rsvp";
 
 export function CardList({ cards }: { cards: CardListRow[] }) {
   if (cards.length === 0) {
@@ -54,15 +54,18 @@ export function CardList({ cards }: { cards: CardListRow[] }) {
                   <p className="mt-1.5 flex flex-wrap justify-between gap-x-3 text-xs text-muted">
                     <span>
                       {counts.total === 0
-                        ? "No guests yet"
+                        ? "No guests yet. Add guests"
                         : `${replied} of ${counts.total} replied`}
                     </span>
-                    <span>
-                      {counts.virtual > 0
-                        ? `${counts.in_person} in person · ${counts.virtual} virtual`
-                        : `${counts.accepted} coming`}{" "}
-                      · {DESIGN_LABELS[card.design]}
-                    </span>
+                    {counts.total > 0 && (
+                      <span data-testid="card-list-coming">
+                        {(card as { party_kind?: string | null }).party_kind === "online"
+                          ? `${counts.accepted} coming`
+                          : counts.virtual > 0
+                            ? `${counts.in_person} in person · ${counts.virtual} dropping in`
+                            : `${counts.accepted} coming`}
+                      </span>
+                    )}
                   </p>
                 </div>
               </div>

@@ -53,14 +53,14 @@ export function InviteGroupsPanel({
       <p className="mt-1 text-sm text-muted">
         Each guest&apos;s link only shows what their invitation includes. The address is never sent to guests whose type can&apos;t see it.
       </p>
-      <div className="mt-4 overflow-x-auto">
-        <table className="w-full min-w-[36rem] text-sm">
+      <div className="mt-4 sm:overflow-x-auto">
+        <table className="w-full text-sm sm:min-w-[36rem] max-sm:[&_thead]:hidden max-sm:[&_tr]:grid max-sm:[&_tr]:grid-cols-2 max-sm:[&_tr]:gap-x-3 max-sm:[&_tr]:border-b max-sm:[&_tr]:border-line/40 max-sm:[&_tr]:py-2 max-sm:[&_td]:py-1 max-sm:[&_td:first-child]:col-span-2">
           <thead>
             <tr className="border-b border-line/50 text-left text-[11px] font-semibold tracking-[0.14em] text-muted uppercase">
               <th className="py-2 pr-3 font-semibold">Invite type</th>
               <th className="px-2 py-2 text-right font-semibold">Invited</th>
               <th className="px-2 py-2 text-right font-semibold">In person</th>
-              <th className="px-2 py-2 text-right font-semibold">Virtual</th>
+              <th className="px-2 py-2 text-right font-semibold">By video or phone</th>
               <th className="px-2 py-2 text-right font-semibold">Maybe</th>
               <th className="px-2 py-2 text-right font-semibold">No</th>
               <th className="py-2 pl-2 text-right font-semibold">Waiting</th>

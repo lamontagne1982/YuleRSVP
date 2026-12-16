@@ -1,17 +1,24 @@
 "use client";
 
 import { useActionState, useState, useTransition } from "react";
-import { inviteCohost, removeCohost } from "@/app/cards/[id]/v621-actions";
+import { inviteCohost, removeCohost, resendCohostInvite } from "@/app/cards/[id]/v621-actions";
 import { Icon } from "@/components/icons";
 import { toast } from "@/components/toaster";
 
-export type CohostItem = { id: string; email: string; accepted: boolean };
+export type CohostItem = { id: string; email: string; accepted: boolean; emailed_at?: string | null; email_error?: string | null; sends?: number };
+
+/** "Emailed Dec 14" in the reader's own time. */
+function emailedLabel(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "Emailed" : "Emailed " + d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
 
 /**
  * v6.21: co-hosts. The creator adds a co-host by email; the co-host signs in with their own
  * account. Only the creator can remove a co-host.
+ * v6.24: adding a co-host emails them a link (no account needed first), with Send the invitation again.
  */
-export function CohostsPanel({ cardId, items, isOwner, ready }: { cardId: string; items: CohostItem[]; isOwner: boolean; ready: boolean }) {
+export function CohostsPanel({ cardId, items, isOwner, ready, canEmail = false }: { cardId: string; items: CohostItem[]; isOwner: boolean; ready: boolean; canEmail?: boolean }) {
   const [state, action, pending] = useActionState(inviteCohost, { ok: false, message: null, error: null });
   const [busy, start] = useTransition();
   const [removed, setRemoved] = useState<string[]>([]);
@@ -23,7 +30,7 @@ export function CohostsPanel({ cardId, items, isOwner, ready }: { cardId: string
         Co-hosts
       </h3>
       <p className="mt-1 text-sm text-muted">
-        A co-host signs in with their own account and can see replies, copy and share the invite link, send invitations and reminders, and add or remove guests.
+        We email your co-host a link. If they&apos;re new to YuleRSVP, they only add their name and a password. A co-host can see replies, copy and share the invite link, send invitations and reminders, and add or remove guests.
         Only you can delete the party or remove a co-host.
       </p>
       {!ready ? (
@@ -35,14 +42,30 @@ export function CohostsPanel({ cardId, items, isOwner, ready }: { cardId: string
               {shown.map((c) => (
                 <li key={c.id} className="flex flex-wrap items-center gap-2 px-4 py-2.5 text-sm" data-testid="cohost-row">
                   <span className="min-w-0 flex-1 break-all font-medium text-pine">{c.email}</span>
-                  <span className={"rounded-full px-2.5 py-0.5 text-[11px] font-semibold " + (c.accepted ? "bg-pine/10 text-pine" : "bg-gold/20 text-gold-900")}>
-                    {c.accepted ? "Helping" : "Invited, not signed in yet"}
+                  <span className={"rounded-full px-2.5 py-0.5 text-[11px] font-semibold " + (c.accepted ? "bg-pine/10 text-pine" : c.email_error ? "bg-berry/10 text-berry" : "bg-gold/20 text-gold-900")} data-testid="cohost-status">
+                    {c.accepted ? "Helping" : c.email_error ? "The email didn't go through" : c.emailed_at ? emailedLabel(c.emailed_at) + ", not joined yet" : "Invited, not joined yet"}
                   </span>
+                  {isOwner && !c.accepted && canEmail && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      className="min-h-9 text-xs font-semibold text-pine hover:underline"
+                      data-testid="cohost-resend"
+                      onClick={() =>
+                        start(async () => {
+                          const r = await resendCohostInvite(cardId, c.id);
+                          toast(r.ok ? (r.message ?? "Sent") : (r.error ?? "We couldn't send it."), r.ok ? "success" : "error");
+                        })
+                      }
+                    >
+                      Send the invitation again
+                    </button>
+                  )}
                   {isOwner && (
                     <button
                       type="button"
                       disabled={busy}
-                      className="text-xs font-semibold text-berry hover:underline"
+                      className="min-h-9 text-xs font-semibold text-berry hover:underline"
                       data-testid="cohost-remove"
                       onClick={() => {
                         if (!window.confirm("Remove " + c.email + " as a co-host?")) return;
@@ -68,7 +91,7 @@ export function CohostsPanel({ cardId, items, isOwner, ready }: { cardId: string
               </label>
               <input id="cohost-email" name="email" type="email" required placeholder="Co-host's email address" className="input h-11 min-w-0 flex-1" data-testid="cohost-email" />
               <button type="submit" disabled={pending} className="btn btn-pine h-11 shrink-0" data-testid="cohost-add">
-                {pending ? "Adding…" : "Add a co-host"}
+                {pending ? "Adding…" : canEmail ? "Add and email them" : "Add a co-host"}
               </button>
             </form>
           ) : (
@@ -77,12 +100,12 @@ export function CohostsPanel({ cardId, items, isOwner, ready }: { cardId: string
             </p>
           )}
           {state.error && (
-            <p role="alert" className="mt-2 text-sm text-berry">
+            <p role="alert" className="mt-2 text-sm text-berry" data-testid="cohost-result">
               {state.error}
             </p>
           )}
           {state.ok && state.message && (
-            <p role="status" className="mt-2 text-sm text-pine">
+            <p role="status" className="mt-2 text-sm text-pine" data-testid="cohost-result">
               {state.message}
             </p>
           )}

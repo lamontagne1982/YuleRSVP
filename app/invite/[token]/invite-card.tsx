@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { CardArt } from "@/components/card-art";
+import { RichText, type MessageFormat } from "@/lib/rich-text";
 import { GuestLocalTime } from "@/components/guest-local-time";
 import { Icon } from "@/components/icons";
 import { PartyCountdown } from "@/components/party-countdown";
@@ -52,7 +53,10 @@ export function InviteCard({
   bring = null,
   partyKind = "gathering",
   honoreeGifts = null,
+  messageFormat = "plain",
 }: {
+  /** v6.24: how the note for guests is shown. */
+  messageFormat?: MessageFormat;
   /** v6.22: "Gifts for <first name>" (null: not shown). tag null = Amazon links off, ideas without links. */
   honoreeGifts?: { firstName: string; tag: string | null } | null;
   /** v6.11: replies close after this day (null: open until the party). */
@@ -63,7 +67,7 @@ export function InviteCard({
   /** v6.21: who's bringing what, when the host turned it on. */
   /** v6.21: a Gathering shows the video and phone add-on as "drop in". */
   partyKind?: "gathering" | "online";
-  bring?: { enabled: boolean; items: { id: string; label: string; mine: boolean; name: string | null }[] } | null;
+  bring?: { enabled: boolean; items: { id: string; label: string; mine: boolean; name: string | null; by_host?: boolean }[] } | null;
   /** v6.9 moments, grab bag status, dial-in (null before migration 012). */
   extras?: InviteExtras | null;
   /** v6.9 phone dial-in line (null unless the site has dial-in set up). */
@@ -253,7 +257,9 @@ export function InviteCard({
                 <Icon name="star" className="mt-0.5 h-5 w-5 shrink-0 text-berry" />
                 <div>
                   <dt className="text-[11px] font-semibold tracking-[0.24em] text-muted uppercase">Good to know</dt>
-                  <dd className="mt-0.5 whitespace-pre-wrap">{invite.special_instructions}</dd>
+                  <dd className="mt-0.5">
+                    <RichText text={invite.special_instructions} format={messageFormat} />
+                  </dd>
                 </div>
               </div>
             )}

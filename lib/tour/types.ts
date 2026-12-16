@@ -39,9 +39,10 @@ export type TourTrigger =
  * saves `set` into the tour data, and later steps use `when` to follow that path.
  */
 export type TourChoice = {
-  label: string;
+  /** v6.24: may depend on the tour's data, so the button names the same guest as the narration. */
+  label: string | ((d: TourData) => string);
   /** v6.12: one short line saying what's different about this path. */
-  detail?: string;
+  detail?: string | ((d: TourData) => string);
   icon?: string;
   set: Partial<TourData>;
 };
@@ -264,6 +265,12 @@ export type TourData = {
   opensAt?: string;
   /** v6.16: the moments the guest we follow picked (keys). */
   moments616?: string[];
+  /** v6.24: the guest saved the gift's tracking link (only the giver ever sees it). */
+  tracked?: boolean;
+  /** v6.24: the party's teams (player keys), made by the host and reused by Yule Know It. */
+  gameTeams?: string[][];
+  /** v6.24: the teams are in their own video spaces. */
+  teamsApart?: boolean;
 };
 
 export type TourDefinition = {

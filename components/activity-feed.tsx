@@ -8,7 +8,7 @@ const ICON: Record<ActivityKind, { name: "mail" | "alert" | "message" | "check" 
   email_failed: { name: "alert", tone: "text-berry", tag: "Email" },
   text: { name: "message", tone: "text-pine", tag: "Text" },
   text_failed: { name: "alert", tone: "text-berry", tag: "Text" },
-  rsvp: { name: "check", tone: "text-pine", tag: "RSVP" },
+  rsvp: { name: "check", tone: "text-pine", tag: "Reply" },
   link_open: { name: "eye", tone: "text-muted", tag: "Invite link" },
   link_match: { name: "link", tone: "text-pine", tag: "Invite link" },
   link_rsvp: { name: "check", tone: "text-pine", tag: "Invite link" },

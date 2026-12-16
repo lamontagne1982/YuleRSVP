@@ -45,7 +45,10 @@ import { RoomStage, TileView, type ModerateAction } from "./tile";
 import type { BreakoutPublic } from "@/lib/breakouts";
 import type { TrackerKind } from "@/lib/occasions";
 import { showPanelTabs, type PanelTab } from "@/lib/room-panels";
-import { BreakoutBar, CookPanel, PanelTabs, RecallBanner, RoomsSheet, SantaCountdown, SantaPanel, SantaShareRow, useBreakoutList, useRoomShow, type ShowState } from "./room-extras";
+import { CookPanel, PanelTabs, SantaCountdown, SantaPanel, SantaShareRow, useRoomShow, type ShowState } from "./room-extras";
+import { TeamBar, TeamsSheet, useTeams } from "./teams";
+import { groupTeams } from "@/lib/teams";
+import { teamNamesFor } from "@/lib/game/kinds";
 
 type Floating = { id: number; emoji: Reaction; x: number; drift: number };
 
@@ -204,7 +207,7 @@ export function PartyRoom({
   /** v6.13: the presenter's zoom and scroll per document. */
   const [views, setViews] = useState<Record<string, { zoom: number; x: number; y: number }>>({});
   /* ---- v6.7: rooms, Santa tracker, Cook together ---- */
-  const [overlay, setOverlay] = useState<null | "rooms" | "santa" | "cook" | "schedule" | "game">(breakout?.name === "Santa watch" ? "santa" : null);
+  const [overlay, setOverlay] = useState<null | "teams" | "santa" | "cook" | "schedule" | "game">(null);
   const [cookId, setCookId] = useState<string | null>(null);
   const [showUnseen, setShowUnseen] = useState(0);
   const overlayPanelRef = useRef<{ panel: typeof panel; overlay: typeof overlay }>({ panel: null, overlay: null });
@@ -240,7 +243,10 @@ export function PartyRoom({
     }
   }, []);
   const { show, update: updateShow } = useRoomShow(isHost, onShowChange);
-  const { list: roomList, refresh: refreshRooms } = useBreakoutList(isHost ? { cardId } : { inviteToken }, !partyCam && Boolean(onHop));
+  /* ---- v6.24: host-made teams (Online Parties only). Guests never choose or switch; the host moves everyone. ---- */
+  const teamsOn = Boolean(game) && !partyCam && Boolean(onHop);
+  const { teams: teamState, ready: teamsReady, call: teamCall } = useTeams({ cardId, inviteToken, isHost, enabled: teamsOn });
+  const myTeam = breakout?.team ?? null;
 
   /* ---- v6.23: Yule Know It (Online Parties only, never in a breakout room) ---- */
   const gameAllowed = Boolean(game) && !breakout;
@@ -630,7 +636,8 @@ export function PartyRoom({
           onName: (key, name) => setPhoneNames((m) => ({ ...m, [key]: name })),
         }
       : null;
-  const inOtherRooms = breakout ? 0 : roomList.rooms.reduce((n, r) => n + (r.count ?? 0), 0);
+  const inOtherRooms =
+    breakout || teamState?.status !== "apart" ? 0 : Object.keys(teamState.assignments ?? {}).filter((k) => !participants.some((p) => p.identity === k)).length;
   const lastStart = useRef<{ settings: GameSettings; teams: string[][] | null } | null>(null);
   async function startGame(settings: GameSettings, teams: string[][] | null): Promise<string | null> {
     const players = participants.flatMap((p) => {
@@ -641,6 +648,13 @@ export function PartyRoom({
     });
     const res = await yk.start({ settings, players, avoid: playedPrompts.current });
     if (!res.ok) return res.error;
+    // v6.24: the game's teams are the party's teams, so a change in the game sheet is saved for the party too.
+    if (teams && isHost && teamsOn) {
+      const assignments: Record<string, number> = { ...(teamState?.assignments ?? {}) };
+      teams.forEach((t, i) => t.forEach((k) => (assignments[k] = i)));
+      const names = teamNamesFor(game?.category ?? null, teams.length);
+      void teamCall({ action: "save", names, assignments, activity: teamState?.activity ?? "Yule Know It" });
+    }
     lastStart.current = { settings, teams };
     setGameDismissed(null);
     setMomentMenu(false);
@@ -654,14 +668,14 @@ export function PartyRoom({
   const pendingStart = useRef<number | null>(null);
   useEffect(() => () => window.clearTimeout(pendingStart.current ?? undefined), []);
   function recallAndStart(settings: GameSettings, teams: string[][] | null) {
-    void admin({ action: "recall" });
+    void teamCall({ action: "together" });
     setOverlay(null);
-    toast("Everyone is coming back. The game starts in 20 seconds.", "info");
+    toast("Everyone is coming back together. The game starts in a few seconds.", "info");
     window.clearTimeout(pendingStart.current ?? undefined);
     pendingStart.current = window.setTimeout(() => {
       pendingStart.current = null;
       void startRef.current(settings, teams).then((err) => err && toast(err, "error"));
-    }, 21_000);
+    }, 8_000);
   }
   function playAgain() {
     if (lastStart.current) void startGame(lastStart.current.settings, lastStart.current.teams).then((err) => err && toast(err, "error"));
@@ -771,29 +785,67 @@ export function PartyRoom({
     return () => window.removeEventListener("keydown", onKey);
   }, [reactionsOpen]);
 
-  function openOverlay(o: "rooms" | "santa" | "cook" | "schedule" | "game") {
+  function openOverlay(o: "teams" | "santa" | "cook" | "schedule" | "game") {
     setPanel(null);
     setOverlay((cur) => (cur === o ? null : o));
-    if (o === "rooms") void refreshRooms();
   }
   const hop = (target: BreakoutPublic | null) => {
     setOverlay(null);
     onHop?.(target, { camOn: isCameraEnabled, micOn: isMicrophoneEnabled });
   };
+  const teamTarget = (i: number): BreakoutPublic => ({ id: "team-" + i, name: teamState?.names[i] ?? "Team", emoji: null, grownUp: false, team: i });
+  // Guests go where the host sends them: their team's space while the teams are apart, everyone together otherwise.
+  const hopRef = useRef(hop);
+  useEffect(() => {
+    hopRef.current = hop;
+  });
+  const hostWasApart = useRef(false);
+  const myIdentity = localParticipant.identity;
+  useEffect(() => {
+    if (!teamsOn || !teamsReady) return;
+    const apart = teamState?.status === "apart";
+    if (isHost) {
+      if (!apart) {
+        hostWasApart.current = false;
+        if (myTeam !== null) hopRef.current(null);
+        return;
+      }
+      // v6.24: a host who is on a team goes with their team when the teams are sent off. After that the host
+      // moves freely (Drop in on this team), until everyone is brought back together.
+      if (!hostWasApart.current) {
+        hostWasApart.current = true;
+        const own = teamState?.assignments?.[myIdentity];
+        if (typeof own === "number" && myTeam === null) hopRef.current({ id: "team-" + own, name: teamState?.names[own] ?? "Team", emoji: null, grownUp: false, team: own });
+      }
+      return;
+    }
+    const want = apart && typeof teamState?.mine === "number" ? teamState.mine : null;
+    if (want === myTeam) return;
+    hopRef.current(want === null ? null : { id: "team-" + want, name: teamState?.names[want] ?? "Team", emoji: null, grownUp: false, team: want });
+  }, [teamsOn, teamsReady, teamState, myTeam, isHost, myIdentity]);
+  // Names of people the host has seen in the party, so the Teams sheet can list people who are away with their team.
+  const seenNames = useRef<Record<string, string>>({});
+  for (const p of participants) if (p.kind !== ParticipantKind.SIP && attr(p, ATTR.cam) !== "party") seenNames.current[p.identity] = personName(p);
+  const teamPeople = Object.entries({
+    ...Object.fromEntries(Object.keys(teamState?.assignments ?? {}).map((k) => [k, seenNames.current[k] ?? "Guest"])),
+    ...seenNames.current,
+  })
+    .filter(([k]) => participants.some((p) => p.identity === k) || k in (teamState?.assignments ?? {}))
+    .map(([key, name]) => ({ key, name }));
+  const partyTeams =
+    teamState && teamState.names.length <= 4 && teamState.assignments ? groupTeams(teamState.names, teamState.assignments, sheetPeople.map((p) => p.key)) : null;
   const hostName = participants.find((p) => isHostIdentity(p.identity) && attr(p, ATTR.cam) !== "party")?.name || "the host";
   const cookItem = cookId ? sharedItems.find((i) => i.id === cookId && i.kind === "recipe") ?? null : null;
   // v6.13: room for the side panel, so it never covers anyone's face.
   // v6.15: tabs only when there is both a recipe and the occasion's tracker (lib/room-panels.ts).
   const panelTabs: PanelTab[] = [...(cookItem ? (["cook"] as const) : []), ...(santa ? (["tracker"] as const) : [])];
   const widePanel = overlay === "santa" || (overlay === "cook" && cookItem !== null) || (panel === "shared" && focusId !== null);
-  const narrowPanel = !widePanel && (panel !== null || overlay === "rooms" || overlay === "schedule" || overlay === "game");
+  const narrowPanel = !widePanel && (panel !== null || overlay === "teams" || overlay === "schedule" || overlay === "game");
   const stageInset = widePanel
     ? "sm:mr-[calc(var(--side-w)+0.75rem)] max-sm:mb-[calc(56dvh-4.5rem)]"
     : narrowPanel
       ? "sm:mr-[25rem] max-sm:mb-[calc(56dvh-4.5rem)]"
       : "";
-  const roomsAvailable = Boolean(onHop) && !partyCam && roomList.ready && (isHost || roomList.rooms.length > 0 || Boolean(breakout));
-  const openRooms = roomList.rooms.filter((r) => r.open).length;
   const mobileLike = cameras.length > 1 || (typeof navigator !== "undefined" && navigator.maxTouchPoints > 0);
   const closePanel = useCallback(() => setPanel(null), []);
 
@@ -837,8 +889,17 @@ export function PartyRoom({
         }
       />
 
-      {breakout && <BreakoutBar room={breakout} count={participants.length} onBack={() => hop(null)} />}
-      <RecallBanner active={Boolean(breakout)} onReturn={() => hop(null)} />
+      {breakout && myTeam !== null && (
+        <TeamBar
+          name={breakout.name}
+          team={myTeam}
+          activity={teamState?.activity ?? null}
+          count={participants.length}
+          isHost={isHost}
+          onBack={() => hop(null)}
+          onTogether={() => void teamCall({ action: "together" })}
+        />
+      )}
       {show.countdownTo && (
         <SantaCountdown
           key={show.countdownTo}
@@ -923,7 +984,7 @@ export function PartyRoom({
 
       {ordered.length === 1 && !liveGame && (
         <p className={`pointer-events-none absolute inset-x-0 z-10 px-4 text-center text-sm text-cream/75 ${breakout ? "top-40" : "top-24"}`}>
-          {breakout ? `You're the first one in ${breakout.name}. Others can come in from Rooms.` : isHost ? "Waiting for guests to join…" : "You're the first one here. Others will pop in soon."}
+          {breakout ? `You're the first one in ${breakout.name}. Your teammates will be here in a moment.` : isHost ? "Waiting for guests to join…" : "You're the first one here. Others will pop in soon."}
         </p>
       )}
 
@@ -1025,20 +1086,32 @@ export function PartyRoom({
           rematch={yk.lastWinner}
           onRecallAndStart={recallAndStart}
           onStart={startGame}
+          partyTeams={partyTeams}
           onClose={() => setOverlay(null)}
         />
       )}
-      {overlay === "rooms" && (
-        <RoomsSheet
-          list={roomList}
-          here={breakout}
-          hereCount={participants.length}
-          isHost={isHost}
-          cardId={cardId}
-          onJoin={(r) => (r?.id === breakout?.id || (!r && !breakout) ? setOverlay(null) : hop(r))}
+      {overlay === "teams" && isHost && teamsOn && (
+        <TeamsSheet
+          category={game?.category ?? null}
+          people={teamPeople}
+          teams={teamState}
+          here={myTeam}
+          onSave={async (names, assignments, activity) => (await teamCall({ action: "save", names, assignments, activity })).error}
+          onApart={async () => {
+            const r = await teamCall({ action: "apart" });
+            if (!r.error) {
+              setOverlay(null);
+              toast("The teams are on their way to their own video spaces.", "info");
+            }
+            return r.error;
+          }}
+          onTogether={async () => {
+            const r = await teamCall({ action: "together" });
+            if (!r.error) setOverlay(null);
+            return r.error;
+          }}
+          onVisit={(i) => hop(i === null ? null : teamTarget(i))}
           onClose={() => setOverlay(null)}
-          onRefresh={() => void refreshRooms()}
-          onAdmin={(body) => admin(body)}
         />
       )}
       {overlay === "santa" && (
@@ -1159,8 +1232,8 @@ export function PartyRoom({
 {schedule.some((m) => m.at) && (
             <DockButton icon="clock" label="Schedule" onClick={() => openOverlay("schedule")} active={overlay !== "schedule"} pressed={overlay === "schedule"} />
           )}
-          {roomsAvailable && (
-            <DockButton icon="grid" label={breakout ? "Rooms (you're in a breakout room)" : "Rooms"} onClick={() => openOverlay("rooms")} active={overlay !== "rooms"} pressed={overlay === "rooms"} badge={breakout ? 0 : openRooms} />
+          {isHost && teamsOn && (
+            <DockButton icon="grid" label={teamState?.status === "apart" ? "Teams (the teams are apart)" : "Teams"} onClick={() => openOverlay("teams")} active={overlay !== "teams"} pressed={overlay === "teams"} />
           )}
                     <DockButton icon="users" label="People" onClick={() => openPanel("people")} active={panel !== "people"} pressed={panel === "people"} />
           {isHost && <DockButton icon="micOff" label="Mute everyone" onClick={() => void muteAll()} />}

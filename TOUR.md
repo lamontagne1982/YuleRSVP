@@ -327,3 +327,12 @@ A browser walk of both paths at 1920, 1440, 1280 and 390 wide lives outside the 
 - Screens: `components/tour/screens/v620.tsx` (findInvite, guestContacts, invitedParties). The tour's host has the surname Morgan so the full name shows.
 - Narration: 4 new lines. All 195 v6.19 lines are unchanged, so `npm run tour:audio` records only the 4 new ones. The dry run now lists the lines it still has to make.
 - The link preview in the Messages screen (the hint variant) shows the In person / By video / By phone pills and the full-name title, matching the real preview.
+
+## v6.24: a fuller Online Party tour, teams, tracking and co-hosts
+
+- `/tour/online-party` is 53 steps (`ONLINE_STORY` in `lib/tour/tours/send-an-invitation.ts`): envelope, reply, Secret Santa, Amazon (each Amazon screen is labelled an example page), checkout, the giver adds tracking, the host's gift counts, adding a co-host, the co-host's email and prefilled sign-up, prep, recipe, Plan the game, the party-day email, arriving, host-made teams, a team's own video space, bringing everyone back, and Yule Know It with the same teams.
+- New refreshers: `online-invite`, `track-a-gift`, `add-a-co-host` (listed on `/tour` and `/demo`, each with its own 1200x630 preview image). Updated: `online-cooking-party`, `online-party-page`, `online-gift-ideas`, `play-a-game`.
+- The guest the tour follows comes from `featuredGuest` (Uncle Joe, then Aunt Linda, then the first guest the visitor picked), and every name on screen and in the narration follows it.
+- Captions: `captionHoldMs` in `lib/tour/caption.ts` holds each caption 300 ms per word plus 1,500 ms, at least 3,500 ms. Pause also pauses the caption.
+- The spotlight scrolls the target's own scrolling panel first, so it is never off screen or under the caption.
+- Narration: 88 new lines (new-tour-lines-6.24.txt). The 216 lines reused from v6.23 are word for word the same, so `npm run tour:audio` records only the new ones.

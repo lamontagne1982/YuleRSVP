@@ -4,7 +4,7 @@ import { GuestTextLink } from "@/components/guest-text-link";
 import { inviteShareBody } from "@/lib/share";
 
 const segment =
-  "inline-flex flex-1 items-center justify-center gap-1.5 lg:flex-none whitespace-nowrap px-3 py-1.5 text-xs font-semibold text-pine transition hover:bg-cream-50 hover:text-berry focus-visible:relative focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-gold";
+  "inline-flex flex-auto items-center justify-center gap-1.5 lg:flex-none whitespace-nowrap px-3 py-1.5 text-xs font-semibold text-pine transition hover:bg-cream-50 hover:text-berry focus-visible:relative focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-gold";
 
 /**
  * One compact, single-row group: Copy · Open · Text.

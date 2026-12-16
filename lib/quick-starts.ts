@@ -99,9 +99,8 @@ export const QUICK_STARTS: QuickStart[] = [
   {
     id: "reunion",
     title: "Family reunion",
-    line: "In person and online, 11 AM to 6 PM, breakout rooms for each branch.",
+    line: "In person, 11 AM to 6 PM, and family far away can drop in by video.",
     icon: "heart",
-    breakouts: true,
     values: {
       title: "Family reunion",
       category: "reunion",

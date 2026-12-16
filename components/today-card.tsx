@@ -128,7 +128,7 @@ export function HostTodayCard({
   const items: Item[] = [];
   if (hasRoom) items.push({ key: "camera", label: "Test your camera and microphone", href: checkHref, linkText: "Test" });
   if (hasRoom && inPerson) items.push({ key: "partycam", label: "Set up a party cam so online guests can see the room", href: "#plan", linkText: "How" });
-  if (textableGuests > 0) items.push({ key: "texts", label: `Text the party-day reminder to ${textableGuests} opted-in ${textableGuests === 1 ? "guest" : "guests"}`, href: "#texts", linkText: "Texts", auto: remindersSent });
+  if (textableGuests > 0) items.push({ key: "texts", label: `Text the party-day reminder to the ${textableGuests} ${textableGuests === 1 ? "guest who gets" : "guests who get"} texts`, href: "#texts", linkText: "Texts", auto: remindersSent });
   if (giftDrawn !== null) items.push({ key: "gift", label: `${giftWord} names drawn`, href: "#gift", linkText: "Open", auto: giftDrawn });
   if (hasRoom && morningEmail) {
     items.push(

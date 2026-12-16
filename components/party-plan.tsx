@@ -59,7 +59,7 @@ export function PartyPlan({
     icon: "refresh",
     title: "When plans change",
     body: inPerson && virtual
-      ? "Guests can change their reply from their link any time. In-person guests with a virtual backup can switch to joining by video, even on the day."
+      ? "Guests can change their reply from their link any time. In-person guests who can also drop in can switch to dropping in by video or phone, even on the day."
       : "Guests can change their reply from their link any time, and you'll see it here right away.",
   });
   return (

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { redirect } from "next/navigation";
 import { CardList } from "@/components/card-list";
 import { HostShell } from "@/components/host-shell";
 import { Icon, type IconName } from "@/components/icons";
@@ -38,6 +39,9 @@ export default function DashboardPage({ searchParams }: { searchParams: Promise<
 async function Dashboard({ searchParams }: { searchParams: Promise<{ notice?: string | string[]; tour?: string }> }) {
   const { notice, tour } = await searchParams;
   const { supabase, email } = await requireUser();
+  // v6.24: a new co-host who just confirmed their email goes straight to the party they were invited to (once).
+  const landing = await supabase.rpc("cohost_fresh_landing");
+  if (!landing.error && typeof landing.data === "string" && landing.data) redirect("/cards/" + landing.data + "?notice=cohost_welcome");
 
   const [{ data: profile }, { cards, error }, contactsRes, activity, promptRes, invited] = await Promise.all([
     supabase.from("profiles").select("*").maybeSingle<Profile>(),
@@ -88,7 +92,7 @@ async function Dashboard({ searchParams }: { searchParams: Promise<{ notice?: st
     {
       done: overall.total > 0,
       title: "Put guests on the card",
-      body: "Each guest gets their own private RSVP link.",
+      body: "Each guest gets their own private reply link.",
       href: `${firstCardHref}#add-guests`,
       cta: "Add guests",
     },

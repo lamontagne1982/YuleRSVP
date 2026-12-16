@@ -84,7 +84,7 @@ export function PartyCountdown({
         <span className="absolute inline-flex h-full w-full rounded-full bg-berry opacity-60 motion-safe:animate-ping" />
         <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-berry" />
       </span>
-      Join the virtual gathering
+      {roomWord && /drop/i.test(roomWord) ? "Drop in now" : "Join the party"}
     </Link>
   );
 
@@ -126,8 +126,8 @@ export function PartyCountdown({
       </p>
       <div className="mt-3 grid grid-cols-4 gap-2" role="timer" aria-live="off">
         <Unit value={days} label={days === "1" ? "Day" : "Days"} tone={tone} />
-        <Unit value={hours} label="Hrs" tone={tone} />
-        <Unit value={mins} label="Min" tone={tone} />
+        <Unit value={hours} label="Hours" tone={tone} />
+        <Unit value={mins} label="Minutes" tone={tone} />
         <Unit value={secs} label="Sec" tone={tone} />
       </div>
       {liveHref && (joinButton || !bare) && (
@@ -135,7 +135,7 @@ export function PartyCountdown({
           {joinButton || (
             <p className={`mt-3 flex items-center justify-center gap-1.5 text-xs ${dark ? "text-cream/60" : "text-muted"}`}>
               <Icon name="video" className="h-3.5 w-3.5" />
-              {roomWord ?? "The virtual room opens"} {opensPhrase(opensMinutes)}
+              {roomWord ?? "The video room opens"} {opensPhrase(opensMinutes)}
             </p>
           )}
         </div>

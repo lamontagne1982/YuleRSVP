@@ -22,6 +22,9 @@ import { RecipePreview } from "@/components/recipe-preview";
 import { featuredGuest, giftRecipient, shortName } from "@/lib/tour/helpers";
 import type { TourData } from "@/lib/tour/types";
 import { TOUR_DIALIN } from "@/lib/tour/dialin";
+import { EXAMPLE_TRACKING_LINK } from "@/lib/tour/examples";
+import { GiftTracking } from "@/components/gift-tracking";
+import { detectTracking, type Tracking } from "@/lib/tracking";
 import type { ScreenProps } from "@/components/tour/screens/screen-props";
 
 /**
@@ -71,9 +74,17 @@ export function useToast() {
   return { say, node };
 }
 
-export function useLater() {
+export function useLater(key?: unknown) {
   const timers = useRef<number[]>([]);
-  useEffect(() => () => timers.current.forEach((t) => window.clearTimeout(t)), []);
+  // v6.24: a screen's pending timers end when it goes away, and also when its stage (key) changes,
+  // so nothing from an earlier step can fire into a later one (or after Back).
+  useEffect(
+    () => () => {
+      timers.current.forEach((t) => window.clearTimeout(t));
+      timers.current = [];
+    },
+    [key],
+  );
   return (fn: () => void, ms: number) => {
     timers.current.push(window.setTimeout(fn, ms));
   };
@@ -309,6 +320,29 @@ export function ShopScreen({ data, update, act, props }: ScreenProps) {
                 act({ on: "click", target: "chip" });
               }}
             />
+            {props.track === true && data.bought && (
+              <div
+                onClickCapture={(e) => {
+                  const t = (e.target as Element).closest("[data-tour]")?.getAttribute("data-tour");
+                  if (t === "track-paste" || t === "track-save") later(() => act({ on: "click", target: t }), 0);
+                }}
+              >
+              <GiftTracking
+                recipient={name}
+                tour
+                tourPaste={EXAMPLE_TRACKING_LINK}
+                initial={data.tracked ? { ...(detectTracking(EXAMPLE_TRACKING_LINK) as Tracking), added_at: "" } : null}
+                save={async (raw) => {
+                  if (!raw) return { data: null, error: null };
+                  const t = detectTracking(raw);
+                  if ("error" in t) return { data: null, error: t.error };
+                  update({ tracked: true } as Partial<TourData>);
+                  later(() => act({ on: "event", target: "tracking-saved" }), 1400);
+                  return { data: { ...t, added_at: new Date().toISOString() }, error: null };
+                }}
+              />
+              </div>
+            )}
             {!data.bought && !back && (
               <GiftCatalog
                 tag={null}
@@ -343,7 +377,9 @@ const STORE_FIELDS: { id: Exclude<ShipField, "all">; label: string }[] = [
   { id: "postal", label: "ZIP code" },
 ];
 
-export function StoreScreen({ data, update, act }: ScreenProps) {
+export function StoreScreen({ data, update, act, props }: ScreenProps) {
+  // v6.24: the Online Party tour shows an example Amazon checkout (labelled as an example page).
+  const amazon = props.brand === "amazon";
   const later = useLater();
   const [filled, setFilled] = useState<string[]>(data.storeFilled);
   const [ordered, setOrdered] = useState(false);
@@ -368,10 +404,14 @@ export function StoreScreen({ data, update, act }: ScreenProps) {
   return (
     <div className="min-h-[calc(100dvh-var(--yt-top,52px))] bg-[#f6f7f9] text-[#1d2733]" data-testid="sample-store">
       <div className="bg-[#fff4d6] px-4 py-2 text-center text-xs font-semibold text-[#6b4e00]" data-tour="store-label">
-        Example checkout · a made-up store, to show how it works. Real stores look different.
+        {amazon ? "An example page, to show how it works. The real Amazon checkout looks different." : "Example checkout · a made-up store, to show how it works. Real stores look different."}
       </div>
       <header className="flex items-center justify-between border-b border-[#e3e6ea] bg-white px-5 py-3">
-        <p className="text-lg font-bold tracking-tight">Maple &amp; Co. <span className="text-xs font-normal text-[#6b7480]">(example store)</span></p>
+        {amazon ? (
+          <p className="text-lg font-bold tracking-tight">Amazon checkout <span className="text-xs font-normal text-[#6b7480]">(an example page)</span></p>
+        ) : (
+          <p className="text-lg font-bold tracking-tight">Maple &amp; Co. <span className="text-xs font-normal text-[#6b7480]">(example store)</span></p>
+        )}
         <p className="text-sm text-[#6b7480]">Secure checkout</p>
       </header>
       <div className="mx-auto grid max-w-5xl gap-5 px-4 py-6 lg:grid-cols-[1fr_20rem]">
@@ -583,7 +623,7 @@ export function PartyDayScreen({ data, act, props }: ScreenProps) {
           <div className="mt-3 flex flex-wrap items-center gap-3 rounded-2xl bg-pine/5 px-4 py-3 ring-1 ring-pine/20" data-testid="party-day-text-all">
             <button type="button" className="btn btn-sm btn-pine h-auto whitespace-normal text-left" onClick={() => act({ on: "click", target: "party-day-text-all" })}>
               <Icon name="clock" className="h-3.5 w-3.5" />
-              Text the party-day reminder to the {opted} who opted in
+              Text the party-day reminder to the {opted} who get texts
             </button>
             <span className="text-xs text-muted">Says &ldquo;The party is today at {timeLabel(start).replace(":00 ", "").replace(" PM", "pm").replace(" AM", "am").toLowerCase()}&rdquo; with their link. Once per guest.</span>
           </div>
@@ -672,7 +712,7 @@ export function RoomScreen({ data, act, props, settled = true }: ScreenProps) {
   const g = featuredGuest(data);
   const [arrived, setArrived] = useState(mode !== "arrive" && mode !== "phoneArrive");
   const [celebrate, setCelebrate] = useState<number | null>(null);
-  const [tab, setTab] = useState<"cook" | "tracker">(mode === "bunny" ? "tracker" : "cook");
+  const [tab, setTab] = useState<"cook" | "tracker">(mode === "bunny" || mode === "santa" ? "tracker" : "cook");
   const [ready, setReady] = useState<null | "ready" | "wait">(null);
   const [big, setBig] = useState(false);
   // v6.15: phone callers can only talk. When one "says" something it shows as sound ripples on her tile and a caption bubble.
@@ -680,7 +720,7 @@ export function RoomScreen({ data, act, props, settled = true }: ScreenProps) {
   const [step, setStep] = useState(1);
   const [counts, setCounts] = useState({ ready: 3, wait: 1 });
   const [doc, setDoc] = useState({ page: mode === "docJoe" ? 2 : 1, zoom: mode === "docJoe" ? 1.5 : 1, y: mode === "docJoe" ? 0.12 : 0 });
-  const [panelOpen, setPanelOpen] = useState(mode !== "arrive" && mode !== "moment" && mode !== "phoneArrive" && mode !== "bunny" && mode !== "schedule");
+  const [panelOpen, setPanelOpen] = useState(mode !== "arrive" && mode !== "moment" && mode !== "phoneArrive" && mode !== "bunny" && mode !== "schedule" && mode !== "santa");
   // v6.16: the room's Schedule (the real ScheduleSheet), Now / Up next, in the same side-panel place.
   const [sched, setSched] = useState(false);
   const [startedKeys, setStartedKeys] = useState<string[]>([]);
@@ -723,23 +763,24 @@ export function RoomScreen({ data, act, props, settled = true }: ScreenProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per mode (the room stays on screen between steps)
   }, [mode, settled]);
   const phoneTile = (name: string) => ({ name, phone: true });
+  const online = data.partyKind === "online";
   const tiles: Tile[] = [
-    { name: data.hostName + "'s living room", host: true },
+    // v6.24: at an Online Party there is no party cam, so the host is one tile like everyone else.
+    ...(online && hostView ? [] : [{ name: online ? data.hostName : data.hostName + "'s living room", host: true }]),
     ...(arrived || mode === "arrive" ? [] : []),
     ...(mode === "phoneArrive"
       ? [...(caller === "Grandma Rose" ? [] : [phoneTile("Grandma Rose")]), ...(arrived ? [phoneTile(caller)] : [])]
       : arrived
-        ? [phoneTile("Grandma Rose"), ...(joePhone ? [phoneTile("Uncle Joe")] : [])]
+        ? [...(g?.name === "Grandma Rose" ? [] : [phoneTile("Grandma Rose")]), ...(joePhone ? [phoneTile("Uncle Joe")] : [])]
         : []),
-    { name: "Aunt Linda" },
-    ...(mode !== "arrive" || arrived ? [{ name: "Maya Chen" }] : []),
-    { name: "Chris Rivera" },
+    // v6.24: the guest we follow appears once, as their own tile.
+    ...[{ name: "Aunt Linda" }, ...(mode !== "arrive" || arrived ? [{ name: "Maya Chen" }] : []), { name: "Chris Rivera" }].filter((t) => t.name !== g?.name),
     hostView ? { name: data.hostName, host: true, you: true } : { name: g?.name ?? "You", you: true },
   ];
   const phones = tiles.filter((t) => t.phone).length;
   const bunny = mode === "bunny" || data.occasion === "easter";
   const isDoc = mode === "doc" || mode === "docJoe";
-  const hasRecipe = mode !== "bunny" && (data.partyKind === "online" || (data as { recipeStory?: boolean }).recipeStory === true);
+  const hasRecipe = mode !== "bunny" && (isDoc || mode === "cook" || mode === "cookHost" || data.partyKind === "online" || (data as { recipeStory?: boolean }).recipeStory === true);
   const open = panelOpen || sched;
   const schedTimes = demoTimes(data.time);
   const schedMoments = demoMoments(data.time);
@@ -882,7 +923,7 @@ export function RoomScreen({ data, act, props, settled = true }: ScreenProps) {
               </button>
             </div>
           )}
-          {tab === "tracker" ? (
+          {tab === "tracker" || !hasRecipe ? (
             <TourTrackerPanel bunny={bunny} />
           ) : isDoc ? (
             <TourDocViewer

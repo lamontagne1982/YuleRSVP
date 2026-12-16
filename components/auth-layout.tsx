@@ -46,8 +46,8 @@ export function AuthLayout({ children, footnote, tourLink = true }: { children: 
             </h2>
             <ul className="mt-6 space-y-3 text-cream/75">
               {[
-                "A private RSVP link for every guest",
-                "Come in person, or join the virtual gathering",
+                "A private reply link for every guest",
+                "Come in person, or drop in by video from far away",
                 "Every reply and note in one place",
               ].map((item) => (
                 <li key={item} className="flex items-center gap-3">

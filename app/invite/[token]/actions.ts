@@ -17,6 +17,7 @@ import { amazonImagesOn, amazonLinksFor, resolveAmazonLink, siteAmazonTag, type 
 import { runGiftSends, sendJoinRequestNotice, sendQuestionNotice } from "@/lib/messaging/gift-sends";
 import { isUuid } from "@/lib/validation";
 import { isSchemaOutdated } from "@/lib/db-error";
+import { detectTracking, type Carrier } from "@/lib/tracking";
 import type { GiftAddress, PublicRsvpResult, RsvpPick, SecretSantaMatch, WishlistItem } from "@/lib/types";
 
 const PICKS: readonly RsvpPick[] = ["in_person", "virtual", "declined"];
@@ -250,6 +251,33 @@ export async function giftMarkBought(token: string, on: boolean, note: string | 
   if (error) return { data: null, error: isSchemaOutdated(error) ? "This needs the site's latest update." : guestError(error) };
   revalidatePath(`/invite/${token}`);
   return { data: data as { bought: boolean; bought_note: string | null }, error: null };
+}
+
+/** v6.24: tracking for the gift this guest is sending. Only the giver sees it; the person getting the gift never does. */
+export type MyTracking = { url: string; carrier: Carrier; number: string | null; added_at: string } | null;
+
+export async function giftTrackingLoad(token: string): Promise<GuestResult<MyTracking>> {
+  if (badToken(token)) return { data: null, error: "Invite not found." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("gift_tracking_mine", { p_token: token });
+  if (error) return { data: null, error: isSchemaOutdated(error) ? "schema" : guestError(error) };
+  return { data: (data as MyTracking) ?? null, error: null };
+}
+
+export async function giftTrackingSave(token: string, raw: string | null): Promise<GuestResult<MyTracking>> {
+  if (badToken(token)) return { data: null, error: "Invite not found." };
+  let t: { carrier: Carrier; url: string; number: string | null } | null = null;
+  if (raw !== null) {
+    const d = detectTracking(raw);
+    if ("error" in d) return { data: null, error: d.error };
+    t = d;
+  }
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("gift_tracking_set", { p_token: token, p_url: t?.url ?? null, p_carrier: t?.carrier ?? null, p_number: t?.number ?? null });
+  if (error) return { data: null, error: isSchemaOutdated(error) ? "Tracking needs the site's latest update." : guestError(error) };
+  revalidatePath("/invite/" + token);
+  const r = data as { url: string | null; carrier: Carrier | null; number: string | null; added_at: string | null };
+  return { data: r.url && r.carrier ? { url: r.url, carrier: r.carrier, number: r.number, added_at: r.added_at ?? "" } : null, error: null };
 }
 
 /** v6.11: the guest's own mailing address in parts (prefilled from an earlier party with the same host). */

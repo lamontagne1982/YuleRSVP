@@ -46,6 +46,9 @@ export function useNarrator(muted: boolean) {
   const mutedRef = useRef(muted);
   const tokenRef = useRef(0);
   const timerRef = useRef<number | null>(null);
+  /** v6.24: the safety timer's job and due time, so a pause can stop it and a resume re-arm it. */
+  const timerJob = useRef<{ fn: () => void; due: number; left?: number } | null>(null);
+  const pausedRef = useRef(false);
   /** Ends the line that is playing now (used when the visitor moves on or mutes). */
   const settleRef = useRef<(() => void) | null>(null);
 
@@ -68,6 +71,8 @@ export function useNarrator(muted: boolean) {
 
   const stop = useCallback(() => {
     tokenRef.current += 1;
+    pausedRef.current = false;
+    timerJob.current = null;
     if (timerRef.current !== null) {
       window.clearTimeout(timerRef.current);
       timerRef.current = null;
@@ -105,6 +110,11 @@ export function useNarrator(muted: boolean) {
         };
         const armTimer = (ms: number, then: () => void = finish) => {
           clearTimer();
+          timerJob.current = { fn: then, due: Date.now() + ms };
+          if (pausedRef.current) {
+            timerJob.current.left = ms;
+            return;
+          }
           timerRef.current = window.setTimeout(then, ms);
         };
 
@@ -183,5 +193,35 @@ export function useNarrator(muted: boolean) {
     [stop],
   );
 
-  return { speak, stop };
+  /** v6.24: Pause the tour: the line stops where it is and carries on from there on resume. */
+  const pause = useCallback(() => {
+    if (pausedRef.current) return;
+    pausedRef.current = true;
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+      if (timerJob.current) timerJob.current.left = Math.max(0, timerJob.current.due - Date.now());
+    }
+    try {
+      audioRef.current?.pause();
+    } catch {
+      /* nothing playing */
+    }
+    if (typeof window !== "undefined" && "speechSynthesis" in window && typeof window.speechSynthesis.pause === "function") window.speechSynthesis.pause();
+  }, []);
+  const resume = useCallback(() => {
+    if (!pausedRef.current) return;
+    pausedRef.current = false;
+    const job = timerJob.current;
+    if (job && job.left !== undefined) {
+      const ms = job.left;
+      delete job.left;
+      job.due = Date.now() + ms;
+      timerRef.current = window.setTimeout(job.fn, ms);
+    }
+    if (audioRef.current) void audioRef.current.play().catch(() => undefined);
+    if (typeof window !== "undefined" && "speechSynthesis" in window && typeof window.speechSynthesis.resume === "function") window.speechSynthesis.resume();
+  }, []);
+
+  return { speak, stop, pause, resume };
 }

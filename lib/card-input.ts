@@ -111,6 +111,7 @@ export function readCardForm(formData: FormData): CardFormValues {
     opens_v616: formString(formData, "opens_v616") === "1" ? "1" : "",
     welcome_on: formString(formData, "welcome_on") === "on",
     welcome_text: formString(formData, "welcome_text").slice(0, 400),
+    message_format: formString(formData, "message_format") === "basic" ? "basic" : "plain",
     welcome_v616: formString(formData, "welcome_v616") === "1" ? "1" : "",
     quick_start: formString(formData, "quick_start").slice(0, 30),
     v622: formString(formData, "v622") === "1" ? "1" : "",
@@ -287,6 +288,7 @@ export function cardToFormValues(card: {
   virtual_opens_anchor?: string | null;
   welcome_on?: boolean | null;
   welcome_text?: string | null;
+  message_format?: string | null;
   gift_mode: GiftMode;
   gift_budget: number | string | null;
   gift_currency: string;
@@ -327,6 +329,7 @@ export function cardToFormValues(card: {
     virtual_opens_anchor: card.virtual_opens_anchor ?? "",
     welcome_on: card.welcome_on === true,
     welcome_text: card.welcome_text ?? "",
+    message_format: card.message_format === "basic" ? "basic" : "plain",
     gift_mode: card.gift_mode,
     gift_grab_bag: card.gift_grab_bag ?? card.gift_mode === "grab_bag",
     gift_secret_santa: card.gift_secret_santa ?? card.gift_mode === "secret_santa",

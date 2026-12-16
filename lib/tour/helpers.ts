@@ -104,7 +104,7 @@ export function pronounsFor(c: TourContact | null): GuestPronouns {
     be: plural ? "are" : "is",
     have: plural ? "have" : "has",
     doesnt: plural ? "don't" : "doesn't",
-    v: (verb: string) => (plural ? verb : verb.endsWith("s") || verb.endsWith("sh") || verb.endsWith("ch") ? verb + "es" : verb + "s"),
+    v: (verb: string) => (plural ? verb : /[^aeiou]y$/.test(verb) ? verb.slice(0, -1) + "ies" : verb.endsWith("s") || verb.endsWith("sh") || verb.endsWith("ch") || verb.endsWith("x") ? verb + "es" : verb + "s"),
   };
 }
 
@@ -124,6 +124,8 @@ export function giftRecipient(data: TourData): TourContact | null {
     others.find((g) => g.id === data.giftRecipientId) ??
     others.find((g) => g.id === "maya") ??
     others[0] ??
+    // v6.24: with only one guest picked, the example person to shop for is still someone else.
+    data.contacts.find((c) => c.id === (me?.id === "maya" ? "sam" : "maya")) ??
     null
   );
 }

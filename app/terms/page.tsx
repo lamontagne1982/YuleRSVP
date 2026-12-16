@@ -26,7 +26,7 @@ export default function TermsPage() {
         <ul className="list-disc space-y-1 pl-5">
           <li>Only add people you know and who would expect to hear from you about your event.</li>
           <li>Don&apos;t use {LEGAL.brand} for spam, marketing, or anything unlawful, harassing or hateful.</li>
-          <li>Hosts can&apos;t sign guests up for texts. Only text guests marked Opted in (they ticked the box themselves), and only about your party.</li>
+          <li>Hosts can&apos;t sign guests up for texts. Only text guests marked Gets texts (they ticked the box themselves), and only about your party.</li>
           <li>You&apos;re responsible for what you write on your cards and for keeping your password safe.</li>
         </ul>
       </LegalSection>

@@ -224,7 +224,7 @@ export function GiftShopView({
   return (
     <div className="space-y-4 text-left" data-testid="gift-shop">
       {/* v6.21: the clean gift view, shown right under the revealed name. */}
-      <GiftIdeasView name={name} budget={budget} budgetLabel={budgetLabel} wishes={wishes} tag={tag} onOpenStore={onOpenStore ? (href) => onOpenStore(null, href) : undefined} />
+      <GiftIdeasView name={name} showName={false} budget={budget} budgetLabel={budgetLabel} wishes={wishes} tag={tag} onOpenStore={onOpenStore ? (href) => onOpenStore(null, href) : undefined} />
       <details className="rounded-2xl bg-white/60 ring-1 ring-line/60" data-testid="shop-more">
         <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-pine">See {name}&apos;s full wish list and older lists</summary>
         <div className="space-y-4 px-3 pb-4">

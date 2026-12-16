@@ -29,7 +29,7 @@ export const metadata: Metadata = {
     template: "%s · YuleRSVP",
   },
   description:
-    "Beautiful Christmas party invitations with private RSVP links. Guests open an animated envelope, reply in a tap, and you see every answer in one place.",
+    "Beautiful Christmas party invitations with private reply links. Guests open an animated envelope, reply in a tap, and you see every answer in one place.",
   applicationName: "YuleRSVP",
   appleWebApp: {
     capable: true,

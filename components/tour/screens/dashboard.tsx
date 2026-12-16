@@ -57,7 +57,7 @@ export function DashboardScreen({ data, act, props }: ScreenProps) {
     {
       done: overall.total > 0,
       title: "Put guests on the card",
-      body: "Each guest gets their own private RSVP link.",
+      body: "Each guest gets their own private reply link.",
       cta: "Add guests",
     },
     {

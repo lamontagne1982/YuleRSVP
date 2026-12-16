@@ -44,7 +44,7 @@ const FEATURES: { icon: IconName; title: string; body: string }[] = [
   {
     icon: "check",
     title: "Replies in one tap",
-    body: "Coming in person, joining virtually, or can't make it. Guests add a note and can change their answer any time.",
+    body: "Coming in person, dropping in by video, or can't make it. Guests add a note and can change their answer any time.",
   },
   {
     icon: "chart",
@@ -64,12 +64,12 @@ const FEATURES: { icon: IconName; title: string; body: string }[] = [
   {
     icon: "clock",
     title: "Drop in for a moment",
-    body: "Can't stay all evening? Guests pick the toast or the gift opening and drop into the video room for just that, with the same link.",
+    body: "Can't stay all evening? Guests pick the gift opening or a quick hello and drop into the video room for just that, with the same link.",
   },
   {
     icon: "grid",
-    title: "Breakout rooms",
-    body: "Split a big gathering into smaller video rooms, like each branch of the family or a kids' room. One tap back to the main room.",
+    title: "Teams in an Online Party",
+    body: "Split everyone into teams for a game or any activity. Each team gets its own video space, and one tap brings everyone back together.",
   },
   {
     icon: "book",
@@ -98,8 +98,8 @@ const FAQ = [
     a: "No. Everything works in the web browser on a phone, tablet or computer, including the video room. No app and no sign-up for guests.",
   },
   {
-    q: "Can someone just drop in for the toast?",
-    a: "Yes. On their invitation, guests who can't stay pick one or two moments, like the toast or the gift opening. You see who's coming for which, and on the day they open the same link and tap Join the room.",
+    q: "Can someone just drop in for one part of the party?",
+    a: "Yes. On their invitation, guests who can't stay pick one or two moments, like the welcome or the gift opening. You see who's coming for which, and on the day they open the same link and tap Join the room.",
   },
   {
     q: "Is the video room free?",
@@ -570,7 +570,7 @@ const WHY: { title: string; us: string; others: string }[] = [
   },
   {
     title: "Drop in for a short moment",
-    us: "Guests who can't stay pick the toast or the gift opening and drop into the video room for just that.",
+    us: "Guests who can't stay pick the gift opening or a quick hello and drop into the video room for just that.",
     others: "A usual reply is all or nothing: coming, or not.",
   },
   {

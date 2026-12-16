@@ -38,7 +38,7 @@ export function GuestTextLink({
         className={className}
         disabled={pending}
         aria-busy={pending}
-        title={"Text " + name + " the invitation from YuleRSVP (they opted in to texts)"}
+        title={"Text " + name + " the invitation from YuleRSVP (they get texts from YuleRSVP)"}
         data-testid="guest-text-send"
         onClick={() => {
           if (!window.confirm("Text " + name + " the invitation link from YuleRSVP now?")) return;

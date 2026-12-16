@@ -73,14 +73,17 @@ export function StartGameSheet({
   onStart,
   onClose,
   tour = false,
+  partyTeams = null,
 }: {
   category: string | null;
   plan: GamePlan | null;
   ownCount: number;
   /** Everyone in the main room who can play (not the party cam). */
   people: SheetPerson[];
-  /** People in breakout rooms right now. */
+  /** People away with their team right now (v6.24 host-made teams). */
   inOtherRooms: number;
+  /** v6.24: the party's teams (host-made), grouped by player key. The game uses the same teams. */
+  partyTeams?: string[][] | null;
   showHowHref: string | null;
   rematch: string | null;
   onRecallAndStart: (settings: GameSettings, teams: string[][] | null) => void;
@@ -90,9 +93,9 @@ export function StartGameSheet({
 }) {
   const k = kindGame(category);
   const memories = k.mode === "memories";
-  const [s, setS] = useState<GameSettings>(() => defaultSettings(category, plan, ownCount));
+  const [s, setS] = useState<GameSettings>(() => ({ ...defaultSettings(category, plan, ownCount), ...(partyTeams && k.mode !== "memories" ? { playAs: "teams" as const } : {}) }));
   const [open, setOpen] = useState(false);
-  const [teams, setTeams] = useState<string[][] | null>(null);
+  const [teams, setTeams] = useState<string[][] | null>(partyTeams);
   const [picked, setPicked] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -152,7 +155,7 @@ export function StartGameSheet({
         {rematch && <p className="text-sm font-semibold text-gold-300" data-testid="game-sheet-rematch">Rematch! Last time {rematch} won.</p>}
         {inOtherRooms > 0 ? (
           <div className="rounded-2xl bg-white/[0.06] p-3 ring-1 ring-white/15" data-testid="game-recall">
-            <p className="text-sm">{inOtherRooms === 1 ? "1 person is in another room." : inOtherRooms + " people are in other rooms."}</p>
+            <p className="text-sm">{inOtherRooms === 1 ? "1 person is away with their team." : inOtherRooms + " people are away with their teams."}</p>
             <button type="button" className="btn btn-gold mt-2 w-full" onClick={() => onRecallAndStart(s, s.playAs === "teams" ? (teams ?? makeTeams(people.map((p) => p.key), teamCount(people.length))) : null)} data-testid="game-recall-start">
               Bring everyone back and start
             </button>
@@ -235,6 +238,11 @@ export function StartGameSheet({
                   </button>
                   {picked && <span className="text-xs text-cream/80">Now tap the team for {nameOf(picked)}.</span>}
                 </div>
+                {partyTeams && (
+                  <p className="text-xs text-cream/80" data-testid="game-party-teams">
+                    These are the party&apos;s teams. A change here changes them for the whole party.
+                  </p>
+                )}
                 {teams && (
                   <div className={"grid gap-2 " + (teams.length > 2 ? "grid-cols-2" : "grid-cols-2")}>
                     {teams.map((t, i) => (

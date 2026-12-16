@@ -8,7 +8,8 @@ import { toast } from "@/components/toaster";
 import { formatBudget, linkHost } from "@/lib/gift";
 import { addDays, giftName, longDay, monthDay, mailByDate } from "@/lib/gift-v2";
 import type { InviteGiftV2, PublicGift, RsvpStatus, SecretSantaMatch } from "@/lib/types";
-import { askToJoinGift, giftMarkBought, loadGiftAddress, revealMatch, saveGiftAddress, saveShipping, setGiftOptIn } from "./actions";
+import { askToJoinGift, giftMarkBought, giftTrackingLoad, giftTrackingSave, loadGiftAddress, revealMatch, saveGiftAddress, saveShipping, setGiftOptIn } from "./actions";
+import { GiftTracking } from "@/components/gift-tracking";
 import { GiftShopView } from "@/components/gift-shop-view";
 import { GiftAddressConfirm } from "@/components/gift-address-confirm";
 import { ShowMeHow } from "@/components/show-me-how";
@@ -103,6 +104,7 @@ function ShopBelow({ token, match, giftWord }: { token: string; match: SecretSan
           })
         }
       />
+      {bought && <GiftTracking recipient={match.recipient_name} load={() => giftTrackingLoad(token)} save={(raw) => giftTrackingSave(token, raw)} />}
     </div>
   );
 }

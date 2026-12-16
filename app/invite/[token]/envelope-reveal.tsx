@@ -26,6 +26,7 @@ export function EnvelopeReveal({
   effect = "none",
   intensity = "medium",
   sound = false,
+  startOpen = false,
   children,
 }: {
   recipientName: string;
@@ -36,9 +37,11 @@ export function EnvelopeReveal({
   effect?: EffectId;
   intensity?: EffectIntensity;
   sound?: boolean;
+  /** v6.24: show the invitation already open (the walkthrough uses this when Back returns to it). */
+  startOpen?: boolean;
   children: ReactNode;
 }) {
-  const [phase, setPhase] = useState<Phase>("closed");
+  const [phase, setPhase] = useState<Phase>(startOpen ? "done" : "closed");
   const [play, setPlay] = useState(0);
   const cat = categoryOf(category);
   const themed = cat.id !== "christmas";

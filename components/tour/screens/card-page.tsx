@@ -25,7 +25,7 @@ import type { AttendMode, RsvpStatus } from "@/lib/types";
 
 /** components/guest-share-links.tsx */
 const segment =
-  "inline-flex flex-1 items-center justify-center gap-1.5 lg:flex-none whitespace-nowrap px-3 py-1.5 text-xs font-semibold text-pine transition hover:bg-cream-50 hover:text-berry";
+  "inline-flex flex-auto items-center justify-center gap-1.5 lg:flex-none whitespace-nowrap px-3 py-1.5 text-xs font-semibold text-pine transition hover:bg-cream-50 hover:text-berry";
 
 function badgeOf(reply: TourReply): {
   status: RsvpStatus;
@@ -262,7 +262,11 @@ export function CardPageScreen({ data, update, act, props }: ScreenProps) {
             { key: "pending", count: counts.pending, words: "haven't answered" },
           ]}
           active={filter}
-          onPick={(k) => setFilter(filter === k ? "all" : k)}
+          onPick={(k) => {
+            setFilter(filter === k ? "all" : k);
+            // v6.24: bring the list into view, so the visitor sees what the tap did.
+            window.setTimeout(() => document.getElementById("guests")?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
+          }}
         />
       </section>
 
@@ -380,6 +384,12 @@ export function CardPageScreen({ data, update, act, props }: ScreenProps) {
             </ul>
           </nav>
         )}
+        {filter !== "all" && (
+          <p className="mt-2 text-xs text-muted" aria-live="polite" data-testid="guest-filter-note">
+            Showing {shownReplies.filter(({ contact, reply }) => matches(contact.name, contact.email, reply)).length} of {shownReplies.length} guests.{" "}
+            <button type="button" className="font-semibold text-berry hover:underline" onClick={() => setFilter("all")}>Show everyone</button>
+          </p>
+        )}
         <div className="surface mt-3 max-h-[42rem] overflow-y-auto overscroll-contain" id="guest-list-box" data-tour="guest-list">
           <ul className="divide-y divide-line/40" data-testid="guest-rows">
             {shownReplies.filter(({ contact, reply }) => matches(contact.name, contact.email, reply)).map(({ contact, reply, note }) => {
@@ -389,10 +399,10 @@ export function CardPageScreen({ data, update, act, props }: ScreenProps) {
               return (
                 <li
                   key={contact.id}
-                  className={`px-4 py-4 sm:px-5 ${isFeatured ? "yt-row-glow" : ""}`}
+                  className={`relative px-4 py-4 sm:px-5 ${isFeatured ? "yt-row-glow" : ""}`}
                   data-testid="guest-row"
                 >
-                  <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-6">
+                  <div className="grid gap-3 pr-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-6">
                     <div className="flex min-w-0 items-start gap-3">
                       <Avatar name={contact.name} />
                       <div className="min-w-0 flex-1">
@@ -448,7 +458,7 @@ export function CardPageScreen({ data, update, act, props }: ScreenProps) {
                       />
                       {sent ? "Resend" : "Send invite"}
                     </button>
-                    <div className="min-w-0 flex-1 sm:flex-none">
+                    <div className="flex min-w-0 basis-full sm:basis-auto sm:flex-none">
                       <div className="flex min-w-0 flex-1 divide-x divide-line/60 overflow-hidden rounded-full border border-line/80 bg-white shadow-sm lg:inline-flex lg:flex-none">
                         <button type="button" className={segment}>
                           <Icon
@@ -519,7 +529,7 @@ export function CardPageScreen({ data, update, act, props }: ScreenProps) {
                         )}
                       </div>
                     )}
-                    <span className="ml-auto">
+                    <span className="absolute top-3 right-3 sm:right-4">
                       <button
                         type="button"
                         className="icon-btn text-muted hover:bg-berry/10 hover:text-berry"

@@ -26,7 +26,7 @@ export default function OptOutPage({ params }: Props) {
         <nav aria-label="Legal" className="mt-8 flex gap-4 text-xs text-muted">
           <Link href="/privacy" className="hover:text-berry">Privacy</Link>
           <Link href="/terms" className="hover:text-berry">Terms</Link>
-          <Link href="/sms-terms" className="hover:text-berry">SMS terms</Link>
+          <Link href="/sms-terms" className="hover:text-berry">Text message terms</Link>
         </nav>
       </div>
     </div>

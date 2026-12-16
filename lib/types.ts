@@ -72,6 +72,8 @@ export type Card = {
   /** v6.16 (016): the optional welcome line on the invitation; null text = standard wording. */
   welcome_on?: boolean;
   welcome_text?: string | null;
+  /** v6.24 (021): how the note for guests is shown. */
+  message_format?: string | null;
   gift_mode: GiftMode;
   /** numeric(10,2) comes back as a number or string depending on the driver. */
   gift_budget: number | string | null;

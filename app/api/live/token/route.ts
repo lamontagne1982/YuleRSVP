@@ -8,6 +8,7 @@ import type { LiveAccess } from "@/lib/types";
 import { isUuid } from "@/lib/validation";
 import { cleanFrom, createLiveToken, isLiveConfigured, liveRoomName, liveServerUrl, HOST_IDENTITY_PREFIX } from "@/lib/live";
 import { breakoutRoomName, type BreakoutPublic } from "@/lib/breakouts";
+import { teamRoomName, type TeamsState } from "@/lib/teams";
 
 /**
  * POST { inviteToken } → a guest token (identity = invitation id, name = guest name)
@@ -16,6 +17,8 @@ import { breakoutRoomName, type BreakoutPublic } from "@/lib/breakouts";
  * Optional { from } on either: "Grandma · Boston", shown under the name.
  * v6.7: optional { breakoutId } on either → a token for that breakout room instead
  *   (same checks as the main room, plus the room must be open and allow this guest).
+ * v6.24: optional { team } (a number) on either → a token for that team's own video space while the
+ *   host has the teams apart. Guests only ever get their own team; the host or a co-host can visit any team.
  * No admin database key: guests are checked by the get_live_access RPC, hosts by RLS.
  */
 export async function POST(request: NextRequest) {
@@ -26,7 +29,7 @@ export async function POST(request: NextRequest) {
     return json({ error: "Video isn't set up yet.", code: "not_configured" }, 503);
   }
 
-  let body: { inviteToken?: unknown; cardId?: unknown; from?: unknown; partyCam?: unknown; breakoutId?: unknown };
+  let body: { inviteToken?: unknown; cardId?: unknown; from?: unknown; partyCam?: unknown; breakoutId?: unknown; team?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -35,6 +38,8 @@ export async function POST(request: NextRequest) {
 
   const breakoutId = typeof body.breakoutId === "string" && body.breakoutId ? body.breakoutId : null;
   if (breakoutId && !isUuid(breakoutId)) return json({ error: "That room could not be found.", code: "no_breakout" }, 404);
+  const team = typeof body.team === "number" && Number.isInteger(body.team) && body.team >= 0 && body.team < 6 && !breakoutId ? body.team : null;
+  if (body.team !== undefined && body.team !== null && team === null) return json({ error: "That team could not be found.", code: "no_team" }, 404);
 
   const supabase = await createClient();
   const now = Date.now();
@@ -56,23 +61,31 @@ export async function POST(request: NextRequest) {
       return json({ error: "Video needs the site's latest database update (see the update notes).", code: "schema" }, 409);
     }
     if (!card) return json({ error: "Card not found" }, 404);
-    if (!card.live_room_enabled) return json({ error: "Add a virtual gathering to this card first.", code: "disabled" }, 403);
+    if (!card.live_room_enabled) return json({ error: "Turn on the video room for this party first.", code: "disabled" }, 403);
 
     const win = partyWindow(card);
     const ttl = win && win.endsAt > now ? (win.endsAt - now) / 1000 + 3600 : 4 * 3600;
     // The party cam stays in the main room.
-    const partyCam = body.partyCam === true && !breakoutId;
+    const partyCam = body.partyCam === true && !breakoutId && team === null;
     let breakout: BreakoutPublic | null = null;
     if (breakoutId) {
       const { data: b } = await supabase.from("live_breakouts").select("id, name, emoji, grown_up_recommended").eq("id", breakoutId).eq("card_id", card.id).maybeSingle();
       if (!b) return json({ error: "That room could not be found.", code: "no_breakout" }, 404);
       breakout = { id: b.id, name: b.name, emoji: b.emoji, grownUp: b.grown_up_recommended };
     }
+    let teamRoom: string | null = null;
+    if (team !== null) {
+      const { data: ts } = await supabase.rpc("team_state", { p_card: card.id, p_token: null });
+      const t = (ts as { teams: TeamsState | null } | null)?.teams ?? null;
+      if (!t || t.status !== "apart" || team >= t.names.length) return json({ error: "The teams are all together right now.", code: "no_team" }, 409);
+      teamRoom = teamRoomName(card.id, t.id, team);
+      breakout = { id: "team-" + team, name: t.names[team], emoji: null, grownUp: false, team };
+    }
     // v6.5: the room shows "Daniel L." (never a username); "Host" if there's no name yet.
     const host = await loadHostName(supabase, { userId, email: typeof claimsData?.claims?.email === "string" ? claimsData.claims.email : null });
     const hostName = host.neutral ? "Host" : host.short;
     const token = await createLiveToken({
-      room: breakout ? breakoutRoomName(card.id, breakout.id) : liveRoomName(card.id),
+      room: teamRoom ?? (breakout ? breakoutRoomName(card.id, breakout.id) : liveRoomName(card.id)),
       // Two host devices (party cam + phone) need different identities.
       identity: `${HOST_IDENTITY_PREFIX}${userId}${partyCam ? ":cam" : ""}`,
       name: partyCam ? "Party cam" : hostName,
@@ -93,7 +106,7 @@ export async function POST(request: NextRequest) {
     if (access.can_join_virtually === false) {
       return json({ error: "The video room isn't part of your invitation.", code: "not_invited" }, 403);
     }
-    if (!access.live_room_enabled) return json({ error: "This party doesn't have a virtual gathering.", code: "disabled" }, 403);
+    if (!access.live_room_enabled) return json({ error: "This party doesn't have a video room.", code: "disabled" }, 403);
     const dropIn = access.rsvp_status !== "accepted" && (await isDropInGuest(supabase, body.inviteToken));
     if (access.rsvp_status === "declined" && !dropIn) {
       return json({ error: "You replied that you can't make it. Update your reply to join.", code: "declined" }, 403);
@@ -119,9 +132,18 @@ export async function POST(request: NextRequest) {
       if (!b) return json({ error: "That room is closed or not open to you.", code: "no_breakout" }, 403);
       breakout = { id: b.id, name: b.name, emoji: b.emoji, grownUp: b.grown_up };
     }
+    let teamRoom: string | null = null;
+    if (team !== null) {
+      const { data: ts } = await supabase.rpc("team_state", { p_card: access.card_id, p_token: body.inviteToken });
+      const t = (ts as { teams: TeamsState | null } | null)?.teams ?? null;
+      // Guests never pick a team: only the one the host put them on, and only while the teams are apart.
+      if (!t || t.status !== "apart" || t.mine !== team) return json({ error: "Your host hasn't sent you to that team.", code: "no_team" }, 403);
+      teamRoom = teamRoomName(access.card_id, t.id, team);
+      breakout = { id: "team-" + team, name: t.names[team], emoji: null, grownUp: false, team };
+    }
 
     const token = await createLiveToken({
-      room: breakout ? breakoutRoomName(access.card_id, breakout.id) : liveRoomName(access.card_id),
+      room: teamRoom ?? (breakout ? breakoutRoomName(access.card_id, breakout.id) : liveRoomName(access.card_id)),
       identity: access.invitation_id,
       name: access.recipient_name,
       role: "guest",

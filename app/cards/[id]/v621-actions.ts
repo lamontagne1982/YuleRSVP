@@ -5,6 +5,7 @@ import { requireUser } from "@/lib/auth";
 import type { ActionResult } from "@/lib/form-state";
 import { isSchemaOutdated } from "@/lib/db-error";
 import { isUuid } from "@/lib/validation";
+import { sendCohostInvite } from "@/lib/cohost-invite";
 
 const fail = (error: string): ActionResult => ({ ok: false, message: null, error });
 const ok = (message: string): ActionResult => ({ ok: true, message, error: null });
@@ -72,7 +73,22 @@ export async function inviteCohost(_prev: ActionResult, formData: FormData): Pro
   const r = data as { ok?: boolean; error?: string; added?: boolean } | null;
   if (!r?.ok) return fail(r?.error ?? "We couldn't add that co-host.");
   revalidatePath("/cards/" + cardId);
-  return ok(r.added ? "Co-host added. They can sign in with " + email + " to help." : "That co-host is already added.");
+  if (!r.added) return ok("That co-host is already added.");
+  // v6.24: email them right away. Without migration 021 the add still works and we say they weren't emailed.
+  const { data: row } = await supabase.from("card_cohosts").select("id").eq("card_id", cardId).eq("email", email).maybeSingle();
+  const sent = row?.id ? await sendCohostInvite(supabase, cardId, row.id as string) : { sent: false as const, error: "" };
+  return sent.sent
+    ? ok("Co-host added. We emailed " + email + " a link to help host.")
+    : fail("Co-host added, but we couldn't email " + email + ". " + (sent.error || "Use Send the invitation again below."));
+}
+
+/** v6.24: the creator sends the co-host invitation email again. */
+export async function resendCohostInvite(cardId: string, cohostId: string): Promise<ActionResult> {
+  if (!isUuid(cardId) || !isUuid(cohostId)) return fail("That co-host could not be found.");
+  const { supabase } = await requireUser();
+  const r = await sendCohostInvite(supabase, cardId, cohostId);
+  revalidatePath("/cards/" + cardId);
+  return r.sent ? ok("Sent. We emailed them the invitation again.") : fail(r.error);
 }
 
 export async function removeCohost(cardId: string, cohostId: string): Promise<ActionResult> {

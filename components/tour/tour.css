@@ -252,9 +252,10 @@ html:has(.yt-root) .gb-overlay {
 }
 
 /* Another person: fade to dark, caption card, fade in. */
+/* v6.24: the card starts below the tour bar, so Pause, Back and Sound stay usable while it shows. */
 .yt-person {
   position: fixed;
-  inset: 0;
+  inset: var(--yt-top, 0px) 0 0 0;
   z-index: 70;
   display: flex;
   align-items: center;

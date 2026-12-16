@@ -62,7 +62,7 @@ export function InviteSummary({ invite, gathering = false }: { invite: PublicInv
 /** Short guest tips: how the link works, changing plans, privacy. */
 export function GuestTips({ invite, token }: { invite: PublicInvite; token: string }) {
   const tips: string[] = [
-    "This link is just for you. Bookmark it: it's how you RSVP, change your answer, and come back later.",
+    "This link is just for you. Bookmark it: it's how you reply, change your answer, and come back later.",
     invite.in_person && invite.live_room_enabled
       ? "Plans change? Switch to “Joining online” any time, even on the day."
       : "Plans change? Update your reply any time and your host sees it right away.",

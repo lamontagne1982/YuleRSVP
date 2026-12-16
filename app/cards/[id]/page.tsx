@@ -50,7 +50,9 @@ import { BulkInviteEmailButton, EmailedStamp, InviteEmailButton } from "@/compon
 import { Icon } from "@/components/icons";
 import { LocalTime } from "@/components/local-time";
 import { ActivityFeed } from "@/components/activity-feed";
-import { BreakoutRoomsRow } from "@/components/breakout-setup";
+import { TeamsInfoRow } from "@/components/teams-info";
+import { RichText } from "@/lib/rich-text";
+import { GiftTrackingSummary, type TrackingSummary } from "@/components/gift-tracking-summary";
 import { ShareInRoomRow } from "@/components/share-in-room";
 import { TipCard } from "@/components/tip-card";
 import { loadTipsSeen } from "@/lib/tips";
@@ -130,6 +132,7 @@ type GuestRow = {
 
 const NOTICES: Record<string, { text: string; tone: "success" | "error" }> = {
   created: { text: "Card created. Now share each guest's link.", tone: "success" },
+  cohost_welcome: { text: "Welcome! You're now helping host this party.", tone: "success" },
   saved: { text: "Changes saved", tone: "success" },
   own_invite_failed: { text: "Your own invitation needs the site's latest update (migration 014).", tone: "error" },
   removed: { text: "Guest removed", tone: "success" },
@@ -277,7 +280,7 @@ async function CardDetail({ params, searchParams }: PageProps) {
   // v6.7 (migration 010): each read ignores errors so an older database still loads the page.
   // v6.8 (migration 011): Amazon gift ideas show when the card has a gift exchange.
   const amazonOn = amazonWishlistOn() && Boolean(card.gift_grab_bag || card.gift_secret_santa || card.gift_mode === "grab_bag" || card.gift_mode === "secret_santa");
-  const [joinRequests, householdCount, tipsSeen, giftEvents, contactGroups, lastParty, breakouts, morningRes, picksRes, shopRes] = await Promise.all([
+  const [joinRequests, householdCount, tipsSeen, giftEvents, contactGroups, lastParty, , morningRes, picksRes, shopRes] = await Promise.all([
     giftV2 ? loadGiftJoinRequests(supabase, id) : Promise.resolve([]),
     giftV2 ? countHouseholdGroups(supabase) : Promise.resolve(0),
     loadTipsSeen(supabase, userId),
@@ -301,6 +304,9 @@ async function CardDetail({ params, searchParams }: PageProps) {
     (g) => ({ id: g.id, name: g.name, members: (g.gift_group_members ?? []).map((m) => m.invitation_id) }),
   );
   const giftProgress = (progressRes.data ?? null) as GiftV2Progress | null;
+  // v6.24 (021): gift tracking counts. Ignored on an older database.
+  const trackRes = await supabase.rpc("gift_tracking_summary", { p_card_id: id });
+  const trackSummary = (trackRes.error ? null : trackRes.data) as TrackingSummary | null;
   // v6.12 (015): who already had their one reminder email. Ignored on an older database.
   const remindRes = await supabase.rpc("gift_remind_status", { p_card_id: id });
   const emailedIds = remindRes.error ? [] : (((remindRes.data as { emailed_ids?: string[] } | null)?.emailed_ids ?? []) as string[]);
@@ -313,12 +319,15 @@ async function CardDetail({ params, searchParams }: PageProps) {
   const mailReady = emailConfigured();
   // v6.21: kind of party, co-hosts, who's bringing what. Each read ignores errors before migration 018.
   const v621 = card as Card & { party_kind?: string | null; bring_list_enabled?: boolean | null; animated_background?: string | null };
-  const [cohostsRes, bringRes] = await Promise.all([
-    supabase.rpc("cohosts_for_card", { p_card_id: id }),
+  const [cohosts624, bringRes] = await Promise.all([
+    supabase.rpc("cohosts_for_card_v624", { p_card_id: id }),
     supabase.rpc("bring_list_for_host", { p_card_id: id }),
   ]);
+  // v6.24 (021) adds the email status; before 021 runs, the v6.21 list is used.
+  const cohostsRes = cohosts624.error ? await supabase.rpc("cohosts_for_card", { p_card_id: id }) : cohosts624;
+  const cohostMail = !cohosts624.error;
   const v621Ready = !cohostsRes.error && "party_kind" in card;
-  const cohosts = (cohostsRes.data ?? null) as { is_owner: boolean; items: { id: string; email: string; accepted: boolean }[] } | null;
+  const cohosts = (cohostsRes.data ?? null) as { is_owner: boolean; items: { id: string; email: string; accepted: boolean; emailed_at?: string | null; email_error?: string | null; sends?: number }[] } | null;
   const isOwner = card.owner_id === userId;
   const bring = (bringRes.data ?? null) as { enabled: boolean; items: { id: string; label: string; invitation_id: string | null; name: string | null; by_host: boolean }[] } | null;
   const partyKind: "gathering" | "online" = v621.party_kind === "online" ? "online" : "gathering";
@@ -474,9 +483,6 @@ async function CardDetail({ params, searchParams }: PageProps) {
     ? { on: card.party_morning_email !== false, sent: morningRes.count ?? 0, people: morningPeople }
     : null;
   const guestContactIds = new Set(guests.map((g) => g.contact_id).filter(Boolean));
-  const branchSuggestions = contactGroups.groups
-    .map((gr) => ({ name: gr.name, invitationIds: guests.filter((g) => g.contact_id && gr.memberIds.includes(g.contact_id)).map((g) => g.id) }))
-    .filter((b) => b.invitationIds.length >= 3);
   const quickGroups = quickGroupsFrom(contactGroups.groups, lastParty)
     .map((q) => ({ ...q, memberIds: q.memberIds.filter((m) => !guestContactIds.has(m)) }))
     .filter((q) => q.memberIds.length > 0);
@@ -580,7 +586,7 @@ async function CardDetail({ params, searchParams }: PageProps) {
               Each guest has a private link. <strong className="font-semibold text-pine">Send invite</strong> emails a
               polished invitation from {viaDisplayName(hostInfo)} with replies coming to you. <strong className="font-semibold text-pine">Copy</strong>{" "}
               and <strong className="font-semibold text-pine">Text</strong> let you share a link yourself (Text opens Messages on your phone). Guests marked{" "}
-              <strong className="font-semibold text-pine">Opted in</strong> chose YuleRSVP texts, so for them Text sends the invitation from YuleRSVP instead of emailing. More text options are in{" "}
+              <strong className="font-semibold text-pine">Gets texts</strong> means they chose YuleRSVP texts, so for them Text sends the invitation from YuleRSVP instead of emailing. More text options are in{" "}
               <a href="#texts" className="font-semibold text-berry hover:underline">Texts</a> below. Everyone else gets it by email, with an optional text sign-up on their invitation page. Nothing goes out until you click.
             </p>
           </div>
@@ -729,8 +735,8 @@ async function CardDetail({ params, searchParams }: PageProps) {
                   />
                 ) : null;
                 return (
-                  <li key={guest.id} className="px-4 py-4 transition hover:bg-cream-50/70 sm:px-5" data-testid="guest-row" data-guest-search={[guest.recipient_name, contact?.email ?? "", contact?.phone ?? "", smsById.get(guest.id)?.phone ?? ""].join(" ")}>
-                    <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-6">
+                  <li key={guest.id} className="relative px-4 py-4 transition hover:bg-cream-50/70 sm:px-5" data-testid="guest-row" data-guest-search={[guest.recipient_name, contact?.email ?? "", contact?.phone ?? "", smsById.get(guest.id)?.phone ?? ""].join(" ")}>
+                    <div className="grid gap-3 pr-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-6">
                       {/* Who, and their reply */}
                       <div className="flex min-w-0 items-start gap-3">
                         <Avatar name={guest.recipient_name} />
@@ -778,7 +784,7 @@ async function CardDetail({ params, searchParams }: PageProps) {
                             </span>
                           )}
                           {textStatusOf(guest) !== "erased" && (
-                            <a href="#texts" className="hover:opacity-80" title={textStatusOf(guest) === "opted_in" ? "Opted in to texts: you can text the invitation instead of emailing it" : "Not texting: email the invitation"}>
+                            <a href="#texts" className="hover:opacity-80" title={textStatusOf(guest) === "opted_in" ? "Gets texts: you can text the invitation instead of emailing it" : "Not texting: email the invitation"}>
                               <TextStatusChip status={textStatusOf(guest)} />
                             </a>
                           )}
@@ -804,7 +810,7 @@ async function CardDetail({ params, searchParams }: PageProps) {
                         optedOut={optedOut.has(guest.id)}
                         needsName={hostInfo.neutral}
                       />
-                      <div className="min-w-0 flex-1 sm:flex-none">
+                      <div className="flex min-w-0 basis-full sm:basis-auto sm:flex-none">
                         <GuestShareLinks
                           url={url}
                           recipientName={guest.recipient_name}
@@ -827,7 +833,7 @@ async function CardDetail({ params, searchParams }: PageProps) {
                           dropIn={!online}
                         />
                       )}
-                      <form action={removeInvitation} className="ml-auto">
+                      <form action={removeInvitation} className="absolute top-3 right-3 sm:right-4">
                         <input type="hidden" name="card_id" value={card.id} />
                         <input type="hidden" name="invitation_id" value={guest.id} />
                         <ConfirmButton
@@ -850,7 +856,7 @@ async function CardDetail({ params, searchParams }: PageProps) {
 
 
       {/* v6.11: the host is a guest at their own party too. */}
-      <section className="mb-6 flex flex-wrap items-center gap-3 rounded-2xl bg-parchment/60 px-4 py-3 ring-1 ring-gold/30" data-testid="own-invitation" aria-label="Your own invitation">
+      <section className="mt-6 mb-6 flex flex-wrap items-center gap-3 rounded-2xl bg-parchment/60 px-4 py-3 ring-1 ring-gold/30" data-testid="own-invitation" aria-label="Your own invitation">
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-berry text-cream">
           <Icon name="envelope" className="h-4 w-4" />
         </span>
@@ -898,7 +904,13 @@ async function CardDetail({ params, searchParams }: PageProps) {
       {/* v6.21: the tools each kind of party uses. */}
       {!online && (
         <div className="mt-6 grid gap-6" data-testid="gathering-tools">
-          <BringListHost cardId={card.id} enabled={Boolean(bring?.enabled)} items={bring?.items ?? []} ready={v621Ready && !bringRes.error} />
+          <BringListHost
+            cardId={card.id}
+            enabled={Boolean(bring?.enabled)}
+            items={bring?.items ?? []}
+            ready={v621Ready && !bringRes.error}
+            guests={guests.filter((g) => !g.guest_erased_at && statusOf(g) !== "declined").map((g) => ({ id: g.id, name: g.recipient_name }))}
+          />
           {!offers.grab_bag && (
             <p className="rounded-2xl bg-parchment/50 px-5 py-3 text-sm text-muted" data-testid="no-grab-bag">
               No grab bag for this party.{" "}
@@ -982,14 +994,7 @@ async function CardDetail({ params, searchParams }: PageProps) {
                   </>
                 )}
               </p>
-              {breakouts.ready && card.live_room_enabled && (
-                <BreakoutRoomsRow
-                  cardId={card.id}
-                  rooms={breakouts.rooms}
-                  guests={guests.filter((g) => !g.guest_erased_at).map((g) => ({ id: g.id, name: g.recipient_name }))}
-                  branches={branchSuggestions}
-                />
-              )}
+              {card.live_room_enabled && (card as { party_kind?: string | null }).party_kind === "online" && <TeamsInfoRow />}
               {gamePlan && card.live_room_enabled && (
                 <PlanGameRow cardId={card.id} category={card.category ?? ""} honoreeName={card.honoree_name ?? null} plan={gamePlan.plan} own={gamePlan.own} />
               )}
@@ -1025,7 +1030,9 @@ async function CardDetail({ params, searchParams }: PageProps) {
             instant={instantMatch}
             addressIds={addressIds}
           />
-        ) : (
+        ) : null}
+        {giftV2 && trackSummary && trackSummary.givers > 0 && <GiftTrackingSummary s={trackSummary} />}
+        {giftV2 ? null : (
           <div id="gift" className="scroll-mt-24">
             <GiftHostPanel
               card={card}
@@ -1123,7 +1130,7 @@ async function CardDetail({ params, searchParams }: PageProps) {
                 )}
                 {card.special_instructions && (
                   <DetailRow icon="gift" label="Good to know">
-                    <span className="whitespace-pre-wrap text-muted">{card.special_instructions}</span>
+                    <RichText text={card.special_instructions} format={card.message_format === "basic" ? "basic" : "plain"} className="text-muted" />
                   </DetailRow>
                 )}
               </dl>
@@ -1346,7 +1353,7 @@ async function CardDetail({ params, searchParams }: PageProps) {
       </section>
 
           <div className="surface mt-6 p-5 sm:p-6">
-            <CohostsPanel cardId={card.id} items={cohosts?.items ?? []} isOwner={isOwner} ready={!cohostsRes.error} />
+            <CohostsPanel cardId={card.id} items={cohosts?.items ?? []} isOwner={isOwner} ready={!cohostsRes.error} canEmail={cohostMail && mailReady} />
           </div>
         </div>
       </details>

@@ -35,6 +35,7 @@ export function GiftIdeasView({
   tag,
   onOpenStore,
   products,
+  showName = true,
 }: {
   name: string;
   budget: number | null;
@@ -44,6 +45,8 @@ export function GiftIdeasView({
   onOpenStore?: (href: string) => void;
   /** Filled later by a product source (see lib/gift-products.ts). */
   products?: Record<string, GiftProduct[]>;
+  /** v6.24: false when the name is already shown just above (the revealed name card), so it isn't said twice. */
+  showName?: boolean;
 }) {
   const [price, setPrice] = useState<PriceFilter>(budget !== null ? "limit" : "any");
   const [who, setWho] = useState<"anyone" | "kid" | "teen" | "adult">("anyone");
@@ -78,11 +81,15 @@ export function GiftIdeasView({
 
   return (
     <div className="space-y-5 text-left" data-testid="gift-ideas-view">
-      <div className="rounded-2xl bg-pine px-5 py-4 text-cream">
-        <p className="text-[11px] font-semibold tracking-[0.2em] text-gold-300 uppercase">You&apos;re shopping for</p>
-        <p className="font-display text-2xl font-semibold" data-testid="gift-ideas-name">{name}</p>
-        {budgetLabel && <p className="mt-1 text-sm text-cream/80">Price limit: {budgetLabel}</p>}
-      </div>
+      {showName ? (
+        <div className="rounded-2xl bg-pine px-5 py-4 text-cream">
+          <p className="text-[11px] font-semibold tracking-[0.2em] text-gold-300 uppercase">You&apos;re shopping for</p>
+          <p className="font-display text-2xl font-semibold" data-testid="gift-ideas-name">{name}</p>
+          {budgetLabel && <p className="mt-1 text-sm text-cream/80">Price limit: {budgetLabel}</p>}
+        </div>
+      ) : (
+        budgetLabel && <p className="inline-flex rounded-full bg-pine px-3.5 py-1.5 text-sm font-semibold text-cream" data-testid="gift-ideas-limit">Price limit: {budgetLabel}</p>
+      )}
 
       {wishes.length > 0 && (
         <section data-testid="gift-ideas-wishes">
@@ -92,7 +99,7 @@ export function GiftIdeasView({
               const href = amazonSearchHref(w.label.slice(0, 120), null, tag);
               return (
                 <li key={w.label + i}>
-                  <a href={href} target="_blank" rel="sponsored noopener" onClick={(e) => open(e, href)} className="flex items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3 ring-1 ring-line/60 hover:ring-pine/40" data-testid="gift-wish">
+                  <a href={href} target="_blank" rel="sponsored noopener" onClick={(e) => open(e, href)} className="flex items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3 ring-1 ring-line/60 hover:ring-pine/40" data-testid="gift-wish" data-tour={onOpenStore ? "wish-open-" + i : undefined}>
                     <span className="min-w-0">
                       <span className="block font-semibold text-pine">{w.label}</span>
                       {w.note && <span className="block text-xs text-muted">{w.note}</span>}
@@ -160,7 +167,7 @@ export function GiftIdeasView({
           const href = real?.href ?? amazonSearchHref(i.search, i.amazonDept, tag);
           return (
             <li key={i.id}>
-              <a href={href} target="_blank" rel="sponsored noopener" onClick={(e) => open(e, href)} className="flex h-full flex-col overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-line/60 transition hover:-translate-y-0.5 hover:shadow-lift motion-reduce:transform-none" data-testid="gift-idea">
+              <a href={href} target="_blank" rel="sponsored noopener" onClick={(e) => open(e, href)} className="flex h-full flex-col overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-line/60 transition hover:-translate-y-0.5 hover:shadow-lift motion-reduce:transform-none" data-testid="gift-idea" data-tour={onOpenStore ? "idea-open-" + i.id : undefined}>
                 <span className="relative flex aspect-[4/3] items-center justify-center" style={{ background: `linear-gradient(135deg, ${t.from}, ${t.to})` }}>
                   {real?.imageUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element -- product photos come from the product source later

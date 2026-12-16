@@ -15,6 +15,7 @@ import { ShareDemoButton, WALKTHROUGH } from "@/components/tour/share-demo";
 import { useSignedIn } from "@/components/tour/use-signed-in";
 import { savedTrack, TourMusic, TRACKS, type TrackId } from "@/components/tour/music";
 import { featuredGuest } from "@/lib/tour/helpers";
+import { captionHoldMs } from "@/lib/tour/caption";
 import { tourBySlug } from "@/lib/tour/tours";
 import {
   captionOf,
@@ -73,6 +74,9 @@ function reduceMotion() {
  * scrolls, taps or explores. Only Back, Skip ahead, Start over, the sound switch and
  * the next step's line stop it.
  */
+/** v6.24: a steady clock for the paused timers (read in event handlers, never while drawing). */
+const monoNow = () => performance.now();
+
 export function TourPlayer({ slug, part: partId = null, demoSlug, demoTitle, preset }: { slug: string; part?: string | null; demoSlug?: string; demoTitle?: string; /** v6.21: a full tour for one kind of party skips the opening question. */ preset?: Partial<TourData> }) {
   const found = tourBySlug(slug);
   if (!found) throw new Error(`Unknown tour: ${slug}`);
@@ -98,7 +102,7 @@ export function TourPlayer({ slug, part: partId = null, demoSlug, demoTitle, pre
   const [coachH, setCoachH] = useState(140);
   // v6.13: the branded title card before the scene-setter, and the sparkle close at the end.
   const [brand, setBrand] = useState<null | "intro" | "outro">(null);
-  const { speak, stop } = useNarrator(muted);
+  const { speak, stop, pause: pauseVoice, resume: resumeVoice } = useNarrator(muted);
   // v6.11 background music (Web Audio), independent of the voice.
   const music = useRef<TourMusic | null>(null);
   const [track, setTrack] = useState<TrackId>("fireside");
@@ -112,7 +116,10 @@ export function TourPlayer({ slug, part: partId = null, demoSlug, demoTitle, pre
 
   const live = useRef({ index, beat, phase });
   const dataRef = useRef<TourData | null>(null);
-  const timers = useRef<number[]>([]);
+  /** v6.24: timers remember when they're due, so Pause can stop them and Play can carry on. */
+  const timers = useRef<{ id: number; fn: () => void; due: number; left?: number }[]>([]);
+  const pausedRef = useRef(false);
+  const [userPaused, setUserPaused] = useState(false);
   const nonce = useRef(0);
   const coachRef = useRef<HTMLDivElement>(null);
   // The gift browser opens in a portal on <body>; it reads these to fit between the bars.
@@ -131,7 +138,7 @@ export function TourPlayer({ slug, part: partId = null, demoSlug, demoTitle, pre
   }, [index, beat, phase]);
 
   useEffect(
-    () => () => timers.current.forEach((t) => window.clearTimeout(t)),
+    () => () => timers.current.forEach((t) => window.clearTimeout(t.id)),
     [],
   );
 
@@ -146,18 +153,68 @@ export function TourPlayer({ slug, part: partId = null, demoSlug, demoTitle, pre
     return () => ro.disconnect();
   }, [phase]);
 
+  function arm(t: { id: number; fn: () => void; due: number; left?: number }, ms: number) {
+    t.due = monoNow() + ms;
+    t.id = window.setTimeout(() => {
+      timers.current = timers.current.filter((x) => x !== t);
+      t.fn();
+    }, ms);
+  }
+
   function later(fn: () => void, ms: number) {
-    timers.current.push(window.setTimeout(fn, ms));
+    const t: { id: number; fn: () => void; due: number; left?: number } = { id: 0, fn, due: 0 };
+    timers.current.push(t);
+    if (pausedRef.current) t.left = ms;
+    else arm(t, ms);
   }
 
   function clearTimers() {
-    timers.current.forEach((t) => window.clearTimeout(t));
+    timers.current.forEach((t) => window.clearTimeout(t.id));
     timers.current = [];
+  }
+
+  /** v6.24: Pause stops the voice, the caption cards and every timed step; Play carries on from there. */
+  function pauseTour() {
+    if (pausedRef.current) return;
+    pausedRef.current = true;
+    const now = monoNow();
+    timers.current = timers.current.map((t) => {
+      if (t.left !== undefined) return t;
+      window.clearTimeout(t.id);
+      return { ...t, left: Math.max(0, t.due - now) };
+    });
+    pauseVoice();
+    setUserPaused(true);
+  }
+  function resumeTour() {
+    if (!pausedRef.current) return;
+    pausedRef.current = false;
+    const list = timers.current;
+    timers.current = [];
+    for (const t of list) {
+      if (t.left === undefined) {
+        timers.current.push(t);
+        continue;
+      }
+      const fresh: { id: number; fn: () => void; due: number; left?: number } = { id: 0, fn: t.fn, due: 0 };
+      timers.current.push(fresh);
+      arm(fresh, t.left);
+    }
+    resumeVoice();
+    setUserPaused(false);
   }
 
   /** v6.12: the voice is speaking this step's line; a screen-driven advance waits for it. */
   const voice = useRef<{ step: TourStep | null; speaking: boolean }>({ step: null, speaking: false });
   const pendingAdvance = useRef<{ step: TourStep; next: number } | null>(null);
+  // v6.24: the step the visitor reached with Back. It replays, but never moves on by itself (no auto or
+  // screen-timer advance) until the visitor taps something on it, Continue, or Skip ahead.
+  const backHold = useRef<number | null>(null);
+  // v6.24: what the tour's data was when each step was first shown, so Back shows that step as it was
+  // (for example the invitation before the reply, not after it).
+  const shownWith = useRef<Map<number, TourData>>(new Map());
+  const [heldBack, setHeldBack] = useState<number | null>(null);
+  const holding = () => backHold.current !== null && backHold.current === live.current.index;
 
   function waitsForVoice(s: TourStep): boolean {
     if (s.waitForVoice !== undefined) return s.waitForVoice;
@@ -177,7 +234,7 @@ export function TourPlayer({ slug, part: partId = null, demoSlug, demoTitle, pre
       music.current?.duck(false);
       if (voice.current.step === s) voice.current = { step: s, speaking: false };
       const pending = pendingAdvance.current;
-      if (pending && pending.step === s && live.current.phase === "running" && steps[live.current.index] === s) {
+      if (pending && pending.step === s && live.current.phase === "running" && steps[live.current.index] === s && !holding()) {
         pendingAdvance.current = null;
         later(() => goTo(pending.next, "fwd"), 500);
         return;
@@ -186,7 +243,7 @@ export function TourPlayer({ slug, part: partId = null, demoSlug, demoTitle, pre
       if (s.advanceOn.on !== "auto") return;
       const wait = s.advanceOn.afterMs ?? 600;
       later(() => {
-        if (live.current.phase === "running" && steps[live.current.index] === s)
+        if (live.current.phase === "running" && steps[live.current.index] === s && !holding())
           goTo(live.current.index + 1, "fwd");
       }, wait);
     });
@@ -227,6 +284,11 @@ export function TourPlayer({ slug, part: partId = null, demoSlug, demoTitle, pre
   }
 
   function goTo(next: number, direction: "fwd" | "back") {
+    // Moving on by hand also ends a pause.
+    if (pausedRef.current) {
+      pausedRef.current = false;
+      setUserPaused(false);
+    }
     stop();
     pendingAdvance.current = null;
     voice.current = { step: null, speaking: false };
@@ -234,9 +296,22 @@ export function TourPlayer({ slug, part: partId = null, demoSlug, demoTitle, pre
     setTrans(null);
     setCaptionOn(false);
     let target = Math.max(0, next);
-    if (direction === "fwd")
+    backHold.current = null;
+    if (direction === "fwd") {
       while (target < steps.length && !active(target)) target++;
-    else while (target > 0 && !active(target)) target--;
+      if (dataRef.current) shownWith.current.set(target, dataRef.current);
+    } else {
+      while (target > 0 && !active(target)) target--;
+      // v6.24: never go back to a step this run skipped (like the party-kind question on /tour/online-party).
+      if (!active(target)) target = firstActive();
+      backHold.current = target;
+      const was = shownWith.current.get(target);
+      if (was) {
+        dataRef.current = was;
+        setData(was);
+      }
+    }
+    setHeldBack(backHold.current);
     const s: TourStep | undefined = steps[target];
     const d = dataRef.current;
     // v6.11: every run opens with a scene-setter (the tour's or the refresher's intro).
@@ -263,7 +338,11 @@ export function TourPlayer({ slug, part: partId = null, demoSlug, demoTitle, pre
         kicker: introCaption ? (part ? part.kind : preset?.partyKind === "online" ? "An Online Party, everyone together on screen" : preset?.partyKind === "gathering" ? "A Gathering, in person, with drop-in by video or phone" : tour.kind) : undefined,
       });
       const cover = quick ? 150 : 550;
-      const hold = quick ? 1500 : 2100;
+      // v6.24: long enough to read (300 ms a word plus 1.5 s, at least 3.5 s), with or without motion.
+      const holdCaption = introCaption || (s.transition?.kind === "person" ? resolve(s.transition.caption, d) : "");
+      const holdKicker = introCaption ? (part ? part.kind : preset?.partyKind === "online" ? "An Online Party, everyone together on screen" : preset?.partyKind === "gathering" ? "A Gathering, in person, with drop-in by video or phone" : tour.kind) : null;
+      const hold = captionHoldMs(holdCaption, holdKicker);
+      if (typeof window !== "undefined") (window as unknown as { __tourCaptionHold?: { caption: string; kicker: string | null; hold: number }[] }).__tourCaptionHold?.push({ caption: holdCaption, kicker: holdKicker ?? null, hold });
       const reveal = quick ? 150 : 650;
       later(() => {
         commit(target, false);
@@ -319,6 +398,12 @@ export function TourPlayer({ slug, part: partId = null, demoSlug, demoTitle, pre
   function act(action: TourAction) {
     const { index: i, beat: b, phase: p } = live.current;
     if (p !== "running") return;
+    // v6.24: after Back, the visitor's own tap ends the hold; the screen's own events never move the tour on.
+    if (holding() && action.on === "click") {
+      backHold.current = null;
+      setHeldBack(null);
+    }
+    const held = holding() && action.on === "event";
     const s = steps[i];
     const beats = s.beats ?? [];
     const nextBeat = beats.findIndex(
@@ -333,7 +418,7 @@ export function TourPlayer({ slug, part: partId = null, demoSlug, demoTitle, pre
       say(s, true);
       return;
     }
-    if (triggerMatches(s.advanceOn, action)) {
+    if (!held && triggerMatches(s.advanceOn, action)) {
       // v6.12: a screen timer finishing the step waits for the line to end (never cuts the voice).
       // Before the line has started (transition still playing), it waits too.
       if (action.on === "event" && waitsForVoice(s) && !muted && (voice.current.step !== s || voice.current.speaking)) {
@@ -346,7 +431,7 @@ export function TourPlayer({ slug, part: partId = null, demoSlug, demoTitle, pre
     // Same page, later step (e.g. they clicked Create card before Next): skip ahead to it.
     for (
       let j = i + 1;
-      j < steps.length && steps[j].transition?.kind === "stay";
+      !held && j < steps.length && steps[j].transition?.kind === "stay";
       j++
     ) {
       if (triggerMatches(steps[j].advanceOn, action)) {
@@ -379,6 +464,7 @@ export function TourPlayer({ slug, part: partId = null, demoSlug, demoTitle, pre
     setMuted(!withSound);
     // The first tap starts the music too (browsers allow sound only after one).
     chooseTrack(savedTrack());
+    shownWith.current.clear();
     dataRef.current = freshData();
     setData(dataRef.current);
     introPending.current = true;
@@ -386,8 +472,13 @@ export function TourPlayer({ slug, part: partId = null, demoSlug, demoTitle, pre
   }
 
   function restart() {
+    if (pausedRef.current) {
+      pausedRef.current = false;
+      setUserPaused(false);
+    }
     stop();
     clearTimers();
+    shownWith.current.clear();
     dataRef.current = freshData();
     setData(dataRef.current);
     introPending.current = true;
@@ -469,6 +560,9 @@ export function TourPlayer({ slug, part: partId = null, demoSlug, demoTitle, pre
     : activeBeat
       ? (activeBeat.prompt ?? step?.prompt)
       : step?.prompt;
+  // v6.24: a step reached with Back waits for the visitor, so it offers a way on.
+  const showBackContinue =
+    phase === "running" && heldBack !== null && heldBack === index && !!step && step.advanceOn.on !== "continue" && step.advanceOn.on !== "choice";
   const screen: TourScreen | null =
     phase === "done"
       ? part
@@ -551,13 +645,15 @@ export function TourPlayer({ slug, part: partId = null, demoSlug, demoTitle, pre
               : (data?.hostName ?? "You")
         }
         place={screen?.place ?? null}
-        canBack={!(index === 0 && phase === "running")}
+        canBack={!(phase === "running" && index <= Math.max(0, steps.findIndex((st) => !st.when || !data || st.when(data))))}
         muted={muted}
         onBack={() =>
           goTo(phase === "done" ? steps.length - 1 : index - 1, "back")
         }
         onRestart={restart}
         onMute={() => setMuted((m) => !m)}
+        paused={userPaused}
+        onPause={() => (pausedRef.current ? resumeTour() : pauseTour())}
         track={track}
         onTrack={chooseTrack}
         chapters={part ? [] : chapters}
@@ -595,7 +691,7 @@ export function TourPlayer({ slug, part: partId = null, demoSlug, demoTitle, pre
         highlight={highlight}
         focusKey={`${run}-${beat}`}
         band={{ top: BAR_PX, bottom: coachH }}
-        paused={busy}
+        paused={busy || userPaused}
       />
 
       {/* Same person, another window: it slides in over the old one */}
@@ -827,9 +923,9 @@ export function TourPlayer({ slug, part: partId = null, demoSlug, demoTitle, pre
                   aria-label="Choose a path"
                   data-testid="tour-choices"
                 >
-                  {step.advanceOn.options.map((o) => (
+                  {step.advanceOn.options.map((o, oi) => (
                     <button
-                      key={o.label}
+                      key={oi}
                       type="button"
                       onClick={() => {
                         update(o.set);
@@ -845,14 +941,14 @@ export function TourPlayer({ slug, part: partId = null, demoSlug, demoTitle, pre
                             className="h-3.5 w-3.5"
                           />
                         )}
-                        {o.label}
+                        {data ? resolve(o.label, data) : ""}
                       </span>
-                      {o.detail && <span className="hidden text-[11px] font-normal leading-snug opacity-80 sm:block">{o.detail}</span>}
+                      {o.detail && data && <span className="hidden text-[11px] font-normal leading-snug opacity-80 sm:block">{resolve(o.detail, data)}</span>}
                     </button>
                   ))}
                 </div>
               )}
-              {(prompt || step?.advanceOn.on === "continue") && (
+              {(prompt || step?.advanceOn.on === "continue" || showBackContinue) && (
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
                   {prompt ? (
                     <p
@@ -864,6 +960,17 @@ export function TourPlayer({ slug, part: partId = null, demoSlug, demoTitle, pre
                     </p>
                   ) : (
                     <span />
+                  )}
+                  {showBackContinue && (
+                    <button
+                      type="button"
+                      onClick={() => goTo(index + 1, "fwd")}
+                      className="btn btn-gold btn-sm"
+                      data-testid="tour-back-continue"
+                    >
+                      Continue the walkthrough
+                      <Icon name="arrowRight" className="h-3.5 w-3.5" />
+                    </button>
                   )}
                   {step?.advanceOn.on === "continue" && (
                     <button
@@ -896,6 +1003,8 @@ function TourBar({
   onBack,
   onRestart,
   onMute,
+  paused,
+  onPause,
   track,
   onTrack,
   chapters,
@@ -915,6 +1024,8 @@ function TourBar({
   onBack: () => void;
   onRestart: () => void;
   onMute: () => void;
+  paused: boolean;
+  onPause: () => void;
 }) {
   const guest = side === "guest";
   return (
@@ -991,6 +1102,17 @@ function TourBar({
         >
           <Icon name="arrowRight" className="h-3.5 w-3.5 rotate-180" />
           <span className="hidden lg:inline">Back</span>
+        </button>
+        <button
+          type="button"
+          onClick={onPause}
+          className="btn btn-sm btn-ghost-light px-2.5"
+          aria-pressed={paused}
+          aria-label={paused ? "Play the tour" : "Pause the tour"}
+          data-testid="tour-pause"
+        >
+          <span aria-hidden="true" className="text-[13px] leading-none">{paused ? "▶" : "❚❚"}</span>
+          <span className="hidden lg:inline">{paused ? "Play" : "Pause"}</span>
         </button>
         <button
           type="button"

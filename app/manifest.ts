@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
     id: "/",
     name: "YuleRSVP",
     short_name: "YuleRSVP",
-    description: "Christmas party invitations, RSVPs, Secret Santa and a virtual gathering for family near and far.",
+    description: "Party invitations and replies, gift exchanges, and a video room for family near and far.",
     start_url: "/dashboard",
     scope: "/",
     display: "standalone",

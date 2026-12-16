@@ -2,6 +2,7 @@
 
 import { ShowMeHow } from "@/components/show-me-how";
 import { WelcomeControl } from "@/components/welcome-control";
+import { RichNoteField } from "@/components/rich-toolbar";
 import Link from "next/link";
 import { startTransition, useActionState, useState } from "react";
 import { updateCard } from "@/app/cards/[id]/actions";
@@ -703,14 +704,16 @@ export function CardForm({
               </>
             )}
           </fieldset>
-          <label className="field-label">
-            Special instructions <span className="font-normal text-muted">(optional, shown to every guest)</span>
-            <textarea
+          <div className="field-label">
+            <span>
+              Special instructions <span className="font-normal text-muted">(optional, shown to every guest)</span>
+            </span>
+            <RichNoteField
               name="special_instructions"
-              rows={2}
+              rows={3}
               maxLength={1000}
               defaultValue={v.special_instructions}
-              className="input"
+              format={v.message_format === "basic" ? "basic" : "plain"}
               placeholder={inPerson ? "Dress cozy! Bring a dish to share." : "Grab a mug of cocoa and join us."}
             />
             <span className="mt-1 block text-xs font-normal text-muted">
@@ -718,7 +721,7 @@ export function CardForm({
                 ? "Directions or parking for in-person guests? Put them in the note for in-person guests below."
                 : "Directions or parking for in-person guests? Put them in the in-person invite type\u2019s note instead."}
             </span>
-          </label>
+          </div>
           {welcomeReady && <WelcomeControl on={v.welcome_on === true} text={v.welcome_text ?? ""} />}
         </Section>
 
@@ -901,7 +904,7 @@ export function CardForm({
                     Email them
                   </span>
                   <span className="mt-1 block text-xs leading-relaxed text-muted">
-                    We email each guest a link to their reveal, plus a reminder 3 days before. Guests who opted in to texts can also get a text about their match from Texts on the card page.
+                    We email each guest a link to their reveal, plus a reminder 3 days before. Guests who get texts can also get a text about their match from Texts on the card page.
                   </span>
                 </OptionCard>
               </div>
@@ -1119,7 +1122,7 @@ export function CardForm({
             {shown.virtual && (
               <p className="mt-3 flex items-center justify-center gap-2 rounded-xl bg-frost/10 px-3 py-2 text-xs font-medium text-frost">
                 <Icon name="video" className="h-3.5 w-3.5" />
-                {shown.in_person ? "In person, with a virtual backup" : "Joining by video"}
+                {shown.in_person ? "In person, and can also drop in by video or phone" : "Joining by video"}
               </p>
             )}
             {shown.grab_bag && (

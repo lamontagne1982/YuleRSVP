@@ -44,9 +44,9 @@ export function CountdownBanner({ wall, target }: { wall: number; target: number
   const { d, h, m, s } = splitDuration(target - wall);
   const units: [string, string][] = [
     [String(d), d === 1 ? "day" : "days"],
-    [pad(h), "hrs"],
-    [pad(m), "min"],
-    [pad(s), "sec"],
+    [pad(h), h === 1 ? "hour" : "hours"],
+    [pad(m), m === 1 ? "minute" : "minutes"],
+    [pad(s), s === 1 ? "second" : "seconds"],
   ];
   return (
     <div className="pointer-events-auto flex flex-col items-center gap-2">
@@ -63,11 +63,11 @@ export function CountdownBanner({ wall, target }: { wall: number; target: number
         {units.map(([value, label], i) => (
           <div key={label} className="flex items-center gap-1.5 sm:gap-2">
             {i > 0 && <span className="pb-3 font-display text-xl text-gold-300/70 sm:text-2xl">:</span>}
-            <div className="santa-glass min-w-[3.4rem] rounded-xl px-2 py-1.5 text-center sm:min-w-[4.25rem] sm:px-3">
+            <div className="santa-glass min-w-[4rem] rounded-xl px-1.5 py-1.5 text-center sm:min-w-[5rem] sm:px-3">
               <div className="font-display text-2xl leading-none font-semibold text-cream tabular-nums sm:text-3xl">
                 {value}
               </div>
-              <div className="mt-1 text-[10px] font-semibold tracking-[0.18em] text-cream/55 uppercase">{label}</div>
+              <div className="mt-1 text-xs font-semibold tracking-[0.06em] text-cream/70 uppercase">{label}</div>
             </div>
           </div>
         ))}
